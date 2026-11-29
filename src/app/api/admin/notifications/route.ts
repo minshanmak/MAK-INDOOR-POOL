@@ -1,7 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
-import { getPoolDate, getPoolTime, getPoolHour, getPoolDayBounds } from "@/lib/timezone";
+import { getPoolDate, getPoolTime, getPoolHour } from "@/lib/timezone";
 import { timeToMinutes } from "@/lib/booking-engine";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +18,7 @@ export interface AdminNotification {
   createdAt: string;
 }
 
-export async function GET(req: NextRequest) {
+export async function GET() {
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -29,7 +29,13 @@ export async function GET(req: NextRequest) {
   const currentTimeStr = getPoolTime(now);
   const currentHour = getPoolHour(now);
   const currentMinutes = timeToMinutes(currentTimeStr);
-  const { startOfDay: todayStart, endOfDay: todayEnd } = getPoolDayBounds(todayStr);
+
+  const settings = await prisma.poolSetting.findUnique({
+    where: { id: "singleton_settings" },
+  });
+  const openHour = settings?.openHour ?? 9;
+  const publicEndHour = settings?.publicEndHour ?? 16;
+  const closeHour = settings?.closeHour ?? 23;
 
   const notifications: AdminNotification[] = [];
 
@@ -40,39 +46,38 @@ export async function GET(req: NextRequest) {
   });
   const latestWater = todayReadings[0] || null;
 
-  // 9:00 AM check
-  if (currentHour >= 9 && todayReadings.length === 0) {
+  if (currentHour >= openHour && todayReadings.length === 0) {
     notifications.push({
       id: "water-due-morning",
       category: "SAFETY",
       priority: "URGENT",
       title: "Morning Water Quality Test Due",
-      message: "The 9:00 AM chlorine and pH safety check has not been logged for today.",
-      time: "9:00 AM IST",
+      message: `The ${openHour}:00 AM chlorine and pH safety check has not been logged for today.`,
+      time: `${openHour}:00 AM IST`,
       actionUrl: "/admin/maintenance",
       actionLabel: "Log Water Test",
-      createdAt: `${todayStr}T09:00:00+05:30`,
+      createdAt: `${todayStr}T${String(openHour).padStart(2, "0")}:00:00+05:30`,
     });
   }
 
-  // 3:00 PM check
-  if (currentHour >= 15 && todayReadings.length < 2) {
+  const afternoonHour = Math.max(openHour + 4, publicEndHour - 1);
+  if (currentHour >= afternoonHour && todayReadings.length < 2) {
     notifications.push({
       id: "water-due-afternoon",
       category: "SAFETY",
       priority: "URGENT",
       title: "Afternoon Water Quality Test Due",
-      message: "The mandatory 3:00 PM second water safety reading is due.",
-      time: "3:00 PM IST",
+      message: "The mandatory afternoon second water safety reading is due.",
+      time: `${afternoonHour > 12 ? afternoonHour - 12 : afternoonHour}:00 PM IST`,
       actionUrl: "/admin/maintenance",
       actionLabel: "Log Water Test",
-      createdAt: `${todayStr}T15:00:00+05:30`,
+      createdAt: `${todayStr}T${String(afternoonHour).padStart(2, "0")}:00:00+05:30`,
     });
   }
 
-  // Out of range water alert
   if (latestWater) {
-    const isChlorineOutOfRange = latestWater.chlorinePpm < 1.5 || latestWater.chlorinePpm > 3.0;
+    const isChlorineOutOfRange =
+      latestWater.chlorinePpm < 1.5 || latestWater.chlorinePpm > 3.0;
     const isPhOutOfRange = latestWater.phLevel < 7.2 || latestWater.phLevel > 7.6;
     if (isChlorineOutOfRange || isPhOutOfRange) {
       notifications.push({
@@ -89,18 +94,24 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // 2. 3:45 PM Public Swimming Turnover Notice
-  if (currentTimeStr >= "15:45" && currentTimeStr < "16:00") {
+  // 2. Public Swimming Turnover Notice (15 min before publicEndHour)
+  const turnoverStartMin = publicEndHour * 60 - 15;
+  if (
+    !Number.isNaN(currentMinutes) &&
+    currentMinutes >= turnoverStartMin &&
+    currentMinutes < publicEndHour * 60
+  ) {
+    const pubLabel = `${publicEndHour > 12 ? publicEndHour - 12 : publicEndHour}:00 PM`;
     notifications.push({
-      id: "pool-turnover-345pm",
+      id: "pool-turnover-notice",
       category: "OPERATIONS",
       priority: "URGENT",
       title: "Clear Pool: Public Session Ending",
-      message: "Public swimming ends at 4:00 PM. Please prompt swimmers to exit the pool for 15-minute filtration turnover before private family sessions.",
-      time: "3:45 PM IST",
-      actionUrl: "/admin",
-      actionLabel: "Go to Dashboard",
-      createdAt: `${todayStr}T15:45:00+05:30`,
+      message: `Public swimming ends at ${pubLabel}. Prompt swimmers to exit for filtration turnover before private family sessions.`,
+      time: "Turnover",
+      actionUrl: "/admin/operations",
+      actionLabel: "Open Operations",
+      createdAt: now.toISOString(),
     });
   }
 
@@ -113,7 +124,6 @@ export async function GET(req: NextRequest) {
     const durationMs = (w.durationHours || 1) * 3600000;
     const plannedEndMs = w.checkInTime.getTime() + durationMs;
     const diffMin = Math.round((now.getTime() - plannedEndMs) / 60000);
-    // 5-minute grace period
     if (diffMin > 5) {
       notifications.push({
         id: `overdue-walkin-${w.id}`,
@@ -122,7 +132,7 @@ export async function GET(req: NextRequest) {
         title: `Overstay: Walk-in (${w.visitorCount} Guests)`,
         message: `${w.customerName || "Walk-in guest"} is overdue by ${diffMin} minutes. Extend session or complete check-out.`,
         time: `${diffMin}m overtime`,
-        actionUrl: "/admin",
+        actionUrl: "/admin/operations",
         actionLabel: "Manage Session",
         createdAt: new Date(plannedEndMs).toISOString(),
       });
@@ -133,11 +143,10 @@ export async function GET(req: NextRequest) {
     where: { bookingDate: todayStr },
   });
 
-  // Checked-in bookings that have exceeded their slot
   for (const b of todayBookings) {
-    if (b.checkInStatus === "CHECKED_IN") {
+    if (b.checkInStatus === "CHECKED_IN" && b.status === "CONFIRMED") {
       const endMin = timeToMinutes(b.endTime);
-      if (currentMinutes > endMin + 5) {
+      if (!Number.isNaN(endMin) && currentMinutes > endMin + 5) {
         const diffMin = currentMinutes - endMin;
         notifications.push({
           id: `overdue-booking-${b.id}`,
@@ -146,7 +155,7 @@ export async function GET(req: NextRequest) {
           title: `Overstay: ${b.customerName} (${b.guestCount} Guests)`,
           message: `${b.type === "FAMILY" ? "Private" : "Public"} session ended at ${b.endTime}. Overdue by ${diffMin} minutes.`,
           time: `${diffMin}m overtime`,
-          actionUrl: "/admin",
+          actionUrl: "/admin/operations",
           actionLabel: "Check out",
           createdAt: `${todayStr}T${b.endTime}:00+05:30`,
         });
@@ -156,19 +165,20 @@ export async function GET(req: NextRequest) {
 
   // 4. Pending Counter Balances on Arrival
   const bookingsWithBalance = todayBookings.filter(
-    (b) => b.status === "CONFIRMED" && b.balanceAmount > 0 && b.checkInStatus !== "CHECKED_OUT"
+    (b) =>
+      b.status === "CONFIRMED" &&
+      b.balanceAmount > 0 &&
+      b.checkInStatus !== "CHECKED_OUT"
   );
   for (const b of bookingsWithBalance) {
-    const isToday = b.bookingDate === todayStr;
     const startMin = timeToMinutes(b.startTime);
-    // Flag if session starts within 60 mins or is ongoing
-    if (isToday && currentMinutes >= startMin - 60) {
+    if (!Number.isNaN(startMin) && currentMinutes >= startMin - 60) {
       notifications.push({
         id: `balance-due-${b.id}`,
         category: "FINANCE",
         priority: "IMPORTANT",
         title: `Counter Balance Due: ${b.customerName}`,
-        message: `Session ${b.startTime}–${b.endTime}: ₹${b.balanceAmount} balance due on arrival (Total ₹${b.totalAmount}, Advance ₹${b.totalPaid} paid).`,
+        message: `Session ${b.startTime}–${b.endTime}: ₹${b.balanceAmount} balance due on arrival (Total ₹${b.totalAmount}, Paid ₹${b.totalPaid}).`,
         time: b.startTime,
         actionUrl: `/admin/scan?code=${encodeURIComponent(b.id)}`,
         actionLabel: "Collect & Admit",
@@ -177,21 +187,24 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // 5. Upcoming Private Session (Turnover Prep within 30 min)
+  // 5. Upcoming Private Session
   const upcomingPrivateBookings = todayBookings.filter(
-    (b) => b.type === "FAMILY" && b.status === "CONFIRMED" && b.checkInStatus === "PENDING"
+    (b) =>
+      b.type === "FAMILY" &&
+      b.status === "CONFIRMED" &&
+      b.checkInStatus === "PENDING"
   );
   for (const b of upcomingPrivateBookings) {
     const startMin = timeToMinutes(b.startTime);
-    if (startMin > currentMinutes && startMin - currentMinutes <= 30) {
+    if (!Number.isNaN(startMin) && startMin > currentMinutes && startMin - currentMinutes <= 30) {
       notifications.push({
         id: `upcoming-private-${b.id}`,
         category: "BOOKING",
         priority: "IMPORTANT",
         title: `Upcoming Private Session: ${b.customerName}`,
-        message: `Exclusive family booking for ${b.guestCount} guests starts in ${startMin - currentMinutes} minutes at ${b.startTime}. Ensure 15-minute cleaning buffer is complete.`,
+        message: `Exclusive family booking for ${b.guestCount} guests starts in ${startMin - currentMinutes} minutes at ${b.startTime}.`,
         time: `Starts in ${startMin - currentMinutes}m`,
-        actionUrl: "/admin",
+        actionUrl: "/admin/operations",
         actionLabel: "View Timeline",
         createdAt: b.createdAt.toISOString(),
       });
@@ -210,7 +223,7 @@ export async function GET(req: NextRequest) {
       category: "FINANCE",
       priority: "IMPORTANT",
       title: `Refund Pending Review: ₹${r.requestedAmount}`,
-      message: `Booking ${r.bookingId} (${r.booking?.customerName || "Customer"}): "${r.reason}". Awaiting management approval.`,
+      message: `Booking ${r.bookingId} (${r.booking?.customerName || "Customer"}): "${r.reason}". Awaiting owner approval.`,
       time: "Pending Approval",
       actionUrl: "/admin/cancellations",
       actionLabel: "Review Refund",
@@ -239,7 +252,7 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  // 7. Open Complaints / Customer Feedback
+  // 7. Open Complaints
   const openComplaints = await prisma.complaint.findMany({
     where: { status: "OPEN" },
     orderBy: { createdAt: "desc" },
@@ -250,17 +263,22 @@ export async function GET(req: NextRequest) {
       id: `complaint-open-${c.id}`,
       category: "COMPLAINT",
       priority: "IMPORTANT",
-      title: `Open Customer Complaint (${c.ticketNumber})`,
+      title: `Open Complaint / Enquiry (${c.ticketNumber})`,
       message: `Customer ${c.customerName}: "${c.description.slice(0, 80)}${c.description.length > 80 ? "..." : ""}"`,
-      time: c.createdAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }),
+      time: c.createdAt.toLocaleTimeString("en-IN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+        timeZone: "Asia/Kolkata",
+      }),
       actionUrl: "/admin/complaints",
       actionLabel: "View Ticket",
       createdAt: c.createdAt.toISOString(),
     });
   }
 
-  // 8. End-of-Day Closing (After 10:00 PM if not yet submitted)
-  if (currentHour >= 22) {
+  // 8. End-of-Day Closing (1 hour before closeHour)
+  if (currentHour >= closeHour - 1) {
     const todayClosing = await prisma.endOfDayClosing.findUnique({
       where: { date: todayStr },
     });
@@ -270,16 +288,15 @@ export async function GET(req: NextRequest) {
         category: "FINANCE",
         priority: "URGENT",
         title: "Daily Register Closing Pending",
-        message: "Operating hours end at 11:00 PM. Front-desk blind cash reconciliation and daily closing register must be balanced.",
+        message: "Operating hours are concluding. Complete blind cash and UPI register reconciliation.",
         time: "EOD Close",
         actionUrl: "/admin/closing",
         actionLabel: "Balance Register",
-        createdAt: `${todayStr}T22:00:00+05:30`,
+        createdAt: `${todayStr}T${String(closeHour - 1).padStart(2, "0")}:00:00+05:30`,
       });
     }
   }
 
-  // Sort: URGENT first, then IMPORTANT, then INFO
   const priorityOrder = { URGENT: 0, IMPORTANT: 1, INFO: 2 };
   notifications.sort((a, b) => {
     if (priorityOrder[a.priority] !== priorityOrder[b.priority]) {
@@ -294,4 +311,3 @@ export async function GET(req: NextRequest) {
     notifications,
   });
 }
-

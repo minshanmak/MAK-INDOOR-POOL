@@ -3,7 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { checkAvailability, timeToMinutes } from "@/lib/booking-engine";
 import { calculateBookingPrice } from "@/lib/pricing";
 import { notificationService } from "@/lib/notifications";
-import { getPoolDateTime } from "@/lib/timezone";
+import { getPoolDate, getPoolDateTime, getPoolHour } from "@/lib/timezone";
+import { doesPhoneMatch, isValidIsoDate, isValidTimeSlot } from "@/lib/phone";
 
 export async function POST(req: NextRequest) {
   try {
@@ -16,22 +17,60 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (
+      !isValidIsoDate(newDate) ||
+      !isValidTimeSlot(newStartTime) ||
+      !isValidTimeSlot(newEndTime, true)
+    ) {
+      return NextResponse.json(
+        { error: "Invalid new date or time format." },
+        { status: 400 }
+      );
+    }
+
+    const now = new Date();
+    const todayStr = getPoolDate(now);
+    const currentISTHour = getPoolHour(now);
+    const newStartHour = parseInt(newStartTime.split(":")[0], 10);
+    if (
+      newDate < todayStr ||
+      (newDate === todayStr && newStartHour <= currentISTHour)
+    ) {
+      return NextResponse.json(
+        { error: "Cannot reschedule to a date or time that has already passed." },
+        { status: 400 }
+      );
+    }
+
     const booking = await prisma.booking.findUnique({
-      where: { id: bookingId },
+      where: { id: String(bookingId).trim() },
     });
 
     if (!booking) {
       return NextResponse.json({ error: "Booking not found." }, { status: 404 });
     }
 
-    // IDOR verification
-    const normalizedBookingPhone = booking.customerPhone.replace(/\D/g, "");
-    const normalizedQueryPhone = phone.replace(/\D/g, "");
-    if (!normalizedBookingPhone.endsWith(normalizedQueryPhone) && !normalizedQueryPhone.endsWith(normalizedBookingPhone)) {
-      return NextResponse.json({ error: "Authorization failed for this booking." }, { status: 403 });
+    if (!doesPhoneMatch(booking.customerPhone, phone)) {
+      return NextResponse.json(
+        { error: "Authorization failed for this booking." },
+        { status: 403 }
+      );
     }
 
-    // Cutoff check
+    if (booking.status !== "CONFIRMED") {
+      return NextResponse.json(
+        { error: `Only confirmed bookings can be rescheduled (current status: ${booking.status}).` },
+        { status: 400 }
+      );
+    }
+
+    if (booking.checkInStatus !== "PENDING") {
+      return NextResponse.json(
+        { error: "Cannot reschedule after a session has already checked in or completed." },
+        { status: 400 }
+      );
+    }
+
     const settings = await prisma.poolSetting.findUnique({
       where: { id: "singleton_settings" },
     });
@@ -41,31 +80,36 @@ export async function POST(req: NextRequest) {
 
     if (hoursUntilBooking < cutoff) {
       return NextResponse.json(
-        { error: `Rescheduling is allowed only up to ${cutoff} hours before booking start time. (Current: ${Math.round(hoursUntilBooking * 10) / 10}h remaining)` },
+        {
+          error: `Rescheduling is allowed only up to ${cutoff} hours before booking start time. (Current: ${Math.round(hoursUntilBooking * 10) / 10}h remaining)`,
+        },
         { status: 400 }
       );
     }
 
-    // Check availability of new slot
+    // Check availability of new slot excluding the booking being rescheduled
     const avail = await checkAvailability({
-      bookingType: booking.type as any,
+      bookingType: booking.type as "PUBLIC" | "FAMILY",
       date: newDate,
       startTime: newStartTime,
       endTime: newEndTime,
       guestCount: booking.guestCount,
+      excludeBookingId: booking.id,
     });
 
     if (!avail.available) {
-      return NextResponse.json({ error: avail.reason || "The requested new time slot is not available." }, { status: 400 });
+      return NextResponse.json(
+        { error: avail.reason || "The requested new time slot is not available." },
+        { status: 400 }
+      );
     }
 
     const startMin = timeToMinutes(newStartTime);
     const endMin = timeToMinutes(newEndTime);
     const durationHours = (endMin - startMin) / 60;
 
-    // Recalculate price if duration changed
     const pricing = calculateBookingPrice(
-      booking.type as any,
+      booking.type as "PUBLIC" | "FAMILY",
       durationHours,
       booking.guestCount,
       {
@@ -77,8 +121,12 @@ export async function POST(req: NextRequest) {
       }
     );
 
-    const newBalance = Math.max(0, Math.round((pricing.totalPrice - booking.totalPaid) * 100) / 100);
-    const newPaymentStatus = newBalance <= 0 ? "PAID" : (booking.totalPaid > 0 ? "PARTIAL" : "UNPAID");
+    const newBalance = Math.max(
+      0,
+      Math.round((pricing.totalPrice - booking.totalPaid) * 100) / 100
+    );
+    const newPaymentStatus =
+      newBalance <= 0.01 ? "PAID" : booking.totalPaid > 0 ? "PARTIAL" : "UNPAID";
 
     const updated = await prisma.$transaction(async (tx) => {
       const b = await tx.booking.update({
@@ -91,6 +139,7 @@ export async function POST(req: NextRequest) {
           basePrice: pricing.basePrice,
           extraGuestPrice: pricing.extraGuestPrice,
           totalAmount: pricing.totalPrice,
+          advanceRequired: pricing.advanceRequired,
           balanceAmount: newBalance,
           paymentStatus: newPaymentStatus,
         },
@@ -110,9 +159,12 @@ export async function POST(req: NextRequest) {
       return b;
     });
 
-    // Re-schedule automated notification reminders for the updated date/time
-    await notificationService.cancelObsoleteReminders(booking.id);
-    await notificationService.scheduleBookingReminders(updated.id);
+    try {
+      await notificationService.cancelObsoleteReminders(booking.id);
+      await notificationService.scheduleBookingReminders(updated.id);
+    } catch (remErr) {
+      console.error("Failed updating reminders after reschedule:", remErr);
+    }
 
     return NextResponse.json({
       success: true,
@@ -120,7 +172,9 @@ export async function POST(req: NextRequest) {
       booking: updated,
     });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Failed to reschedule booking." }, { status: 500 });
+    return NextResponse.json(
+      { error: err.message || "Failed to reschedule booking." },
+      { status: 500 }
+    );
   }
 }
-

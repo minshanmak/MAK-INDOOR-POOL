@@ -38,6 +38,7 @@ export default function AdminReportsPage() {
   const [endDate, setEndDate] = useState("");
   const [activeDatePreset, setActiveDatePreset] = useState<string>("7d");
   const [activeAnalyticsTab, setActiveAnalyticsTab] = useState<ActiveTab>("timeline");
+  const [reportSection, setReportSection] = useState<"Revenue" | "Bookings" | "Walk-ins" | "Cancellations" | "Refunds">("Revenue");
   const [tableFilter, setTableFilter] = useState<TableFilter>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedDay, setSelectedDay] = useState<any | null>(null);
@@ -226,16 +227,20 @@ export default function AdminReportsPage() {
 
   return (
     <div className="space-y-4 pb-12 text-slate-800">
-      {/* 1. TOP SUB-TABS & EXPORT ACTIONS (Exact Mockup Match) */}
+      {/* 1. TOP SUB-TABS & EXPORT ACTIONS */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        {/* Sub-tabs matching Image 2 */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          {["Revenue", "Bookings", "Walk-ins", "Cancellations", "Refunds", "Staff"].map((tabName, idx) => (
+          {(["Revenue", "Bookings", "Walk-ins", "Cancellations", "Refunds"] as const).map((tabName) => (
             <button
               key={tabName}
               type="button"
+              onClick={() => {
+                setReportSection(tabName);
+                if (tabName === "Cancellations") setTableFilter("CANCELLED");
+                else if (tabName === "Bookings" || tabName === "Revenue") setTableFilter("ALL");
+              }}
               className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
-                idx === 0
+                reportSection === tabName
                   ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
                   : "bg-white text-slate-600 hover:text-slate-900 border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)]"
               }`}
@@ -245,21 +250,32 @@ export default function AdminReportsPage() {
           ))}
         </div>
 
-        {/* Export Actions (Apple Pill Buttons) */}
+        {/* Export Actions */}
         <div className="flex items-center gap-2 w-full sm:w-auto">
           <button
+            type="button"
             onClick={() => handleDownloadCsv("csv")}
             className="flex-1 sm:flex-none bg-white hover:bg-slate-50 active:scale-95 text-slate-700 font-bold px-3.5 py-2 rounded-2xl text-xs border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)] transition flex items-center justify-center gap-1.5"
             title="Download Bookings CSV"
           >
             <Download className="w-3.5 h-3.5 text-slate-500" />
-            <span>Export CSV</span>
+            <span>Bookings CSV</span>
           </button>
           <button
+            type="button"
+            onClick={() => handleDownloadCsv("payments-csv")}
+            className="flex-1 sm:flex-none bg-white hover:bg-slate-50 active:scale-95 text-slate-700 font-bold px-3.5 py-2 rounded-2xl text-xs border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)] transition flex items-center justify-center gap-1.5"
+            title="Download Payments Ledger CSV"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Payments CSV</span>
+          </button>
+          <button
+            type="button"
             onClick={() => window.print()}
             className="flex-1 sm:flex-none bg-[#1D68BD] hover:bg-[#155299] active:scale-95 text-white font-extrabold px-4 py-2 rounded-2xl text-xs shadow-md shadow-blue-700/20 transition flex items-center justify-center gap-1.5"
           >
-            <span>Export PDF</span>
+            <span>Print Report</span>
           </button>
         </div>
       </div>
@@ -283,7 +299,7 @@ export default function AdminReportsPage() {
                 onClick={() => applyPreset(preset.id)}
                 className={`px-3.5 py-1.5 rounded-xl whitespace-nowrap transition-all active:scale-95 ${
                   activeDatePreset === preset.id
-                    ? "bg-white text-slate-900 shadow-xs font-bold ring-1 ring-black/5"
+                    ? "bg-white text-slate-900 shadow-sm font-bold ring-1 ring-black/5"
                     : "text-slate-500 hover:text-slate-800"
                 }`}
               >
@@ -332,7 +348,7 @@ export default function AdminReportsPage() {
       </div>
 
       {loading ? (
-        <div className="p-16 text-center text-slate-500 bg-white rounded-2xl border border-slate-200/90 shadow-xs flex flex-col items-center justify-center gap-3">
+        <div className="p-16 text-center text-slate-500 bg-white rounded-2xl border border-slate-200/90 shadow-sm flex flex-col items-center justify-center gap-3">
           <div className="w-7 h-7 border-2 border-[#00838F] border-t-transparent rounded-full animate-spin" />
           <span className="text-xs font-semibold">Recalculating real-time pool metrics &amp; timeline trends...</span>
         </div>
@@ -346,7 +362,7 @@ export default function AdminReportsPage() {
                 <span className="text-xs font-semibold text-slate-500">
                   Net Realized Revenue
                 </span>
-                <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-xs">
+                <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-sm">
                   <IndianRupee className="w-4 h-4" />
                 </div>
               </div>
@@ -371,7 +387,7 @@ export default function AdminReportsPage() {
                 <span className="text-xs font-semibold text-slate-500">
                   Total Swimmers
                 </span>
-                <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 text-white flex items-center justify-center shadow-xs">
+                <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 text-white flex items-center justify-center shadow-sm">
                   <Users className="w-4 h-4" />
                 </div>
               </div>
@@ -393,7 +409,7 @@ export default function AdminReportsPage() {
                 <span className="text-xs font-semibold text-slate-500">
                   Total Booked Sessions
                 </span>
-                <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center shadow-xs">
+                <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center shadow-sm">
                   <Calendar className="w-4 h-4" />
                 </div>
               </div>
@@ -413,7 +429,7 @@ export default function AdminReportsPage() {
                 <span className="text-xs font-semibold text-slate-500">
                   Collection Rate
                 </span>
-                <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white flex items-center justify-center shadow-xs">
+                <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white flex items-center justify-center shadow-sm">
                   <TrendingUp className="w-4 h-4" />
                 </div>
               </div>
@@ -437,7 +453,7 @@ export default function AdminReportsPage() {
                 <span className="text-xs font-semibold text-slate-500">
                   Avg. Spend / Session
                 </span>
-                <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-600 text-white flex items-center justify-center shadow-xs">
+                <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-600 text-white flex items-center justify-center shadow-sm">
                   <Sparkles className="w-4 h-4" />
                 </div>
               </div>
@@ -455,7 +471,7 @@ export default function AdminReportsPage() {
                 <span className="text-xs font-semibold text-slate-500">
                   Counter Receivables
                 </span>
-                <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shadow-xs">
+                <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shadow-sm">
                   <CreditCard className="w-4 h-4" />
                 </div>
               </div>
@@ -489,7 +505,7 @@ export default function AdminReportsPage() {
                       onClick={() => setActiveAnalyticsTab(tab.id as ActiveTab)}
                       className={`flex items-center gap-2 py-3 px-3.5 text-xs font-bold border-b-2 whitespace-nowrap transition-all ${
                         isActive
-                          ? "border-[#00838F] text-[#00838F] bg-white rounded-t-lg shadow-xs"
+                          ? "border-[#00838F] text-[#00838F] bg-white rounded-t-lg shadow-sm"
                           : "border-transparent text-slate-600 hover:text-slate-900"
                       }`}
                     >
@@ -527,15 +543,15 @@ export default function AdminReportsPage() {
                   {/* Legend */}
                   <div className="flex flex-wrap items-center gap-3.5 text-xs font-semibold text-slate-600">
                     <span className="flex items-center gap-1.5">
-                      <span className="w-3 h-3 rounded-xs bg-[#00838F]" />
+                      <span className="w-3 h-3 rounded-sm bg-[#00838F]" />
                       <span>Online Gateway</span>
                     </span>
                     <span className="flex items-center gap-1.5">
-                      <span className="w-3 h-3 rounded-xs bg-emerald-600" />
+                      <span className="w-3 h-3 rounded-sm bg-emerald-600" />
                       <span>Counter UPI</span>
                     </span>
                     <span className="flex items-center gap-1.5">
-                      <span className="w-3 h-3 rounded-xs bg-indigo-600" />
+                      <span className="w-3 h-3 rounded-sm bg-indigo-600" />
                       <span>Counter Cash</span>
                     </span>
                   </div>
@@ -888,7 +904,7 @@ export default function AdminReportsPage() {
                         key={d.dayName}
                         className={`p-4 rounded-xl border text-center space-y-2.5 transition ${
                           d.isWeekend
-                            ? "bg-cyan-50/40 border-cyan-200 shadow-xs"
+                            ? "bg-cyan-50/40 border-cyan-200 shadow-sm"
                             : "bg-slate-50/60 border-slate-200/80"
                         }`}
                       >
@@ -1002,7 +1018,7 @@ export default function AdminReportsPage() {
 
                   <div className="space-y-3 text-xs">
                     {/* Family Exclusive */}
-                    <div className="p-3.5 rounded-xl bg-white border border-slate-200/90 shadow-2xs space-y-1">
+                    <div className="p-3.5 rounded-xl bg-white border border-slate-200/90 shadow-sm space-y-1">
                       <div className="flex justify-between font-bold">
                         <span className="text-teal-900">Family Exclusive</span>
                         <span className="text-teal-800 font-mono">
@@ -1016,7 +1032,7 @@ export default function AdminReportsPage() {
                     </div>
 
                     {/* Public Swimming */}
-                    <div className="p-3.5 rounded-xl bg-white border border-slate-200/90 shadow-2xs space-y-1">
+                    <div className="p-3.5 rounded-xl bg-white border border-slate-200/90 shadow-sm space-y-1">
                       <div className="flex justify-between font-bold">
                         <span className="text-sky-900">Daytime Public Swimming</span>
                         <span className="text-slate-900 font-mono">
@@ -1030,7 +1046,7 @@ export default function AdminReportsPage() {
                     </div>
 
                     {/* Walk-ins */}
-                    <div className="p-3.5 rounded-xl bg-white border border-slate-200/90 shadow-2xs space-y-1">
+                    <div className="p-3.5 rounded-xl bg-white border border-slate-200/90 shadow-sm space-y-1">
                       <div className="flex justify-between font-bold">
                         <span className="text-emerald-900">Front Desk Walk-ins</span>
                         <span className="text-emerald-700 font-mono">
@@ -1252,8 +1268,102 @@ export default function AdminReportsPage() {
             )}
           </div>
 
-          {/* 4. COMPREHENSIVE BOOKINGS AUDIT LEDGER */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+          {/* 4. COMPREHENSIVE AUDIT LEDGER (Dynamic per Sub-Tab) */}
+          {reportSection === "Walk-ins" && (
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+              <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/40 flex items-center justify-between">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Counter Walk-Ins Ledger ({(data?.walkIns || []).length})
+                </h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs text-slate-700">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
+                    <tr>
+                      <th className="px-4 py-3">Customer</th>
+                      <th className="px-4 py-3">Guests</th>
+                      <th className="px-4 py-3">Duration</th>
+                      <th className="px-4 py-3">Method</th>
+                      <th className="px-4 py-3">Collected</th>
+                      <th className="px-4 py-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {(data?.walkIns || []).length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-10 text-center text-slate-400">
+                          No walk-ins in selected date range.
+                        </td>
+                      </tr>
+                    ) : (
+                      (data?.walkIns || []).map((w: any) => (
+                        <tr key={w.id} className="hover:bg-slate-50/80">
+                          <td className="px-4 py-3 font-semibold text-slate-900">
+                            {w.customerName || `Walk-In (${w.visitorCount} Guests)`}
+                          </td>
+                          <td className="px-4 py-3 tabular-nums">{w.visitorCount}</td>
+                          <td className="px-4 py-3 tabular-nums">{w.durationHours}h</td>
+                          <td className="px-4 py-3">{w.paymentMethod}</td>
+                          <td className="px-4 py-3 font-bold text-emerald-700 tabular-nums">
+                            ₹{w.collectedAmount}
+                          </td>
+                          <td className="px-4 py-3">{w.status}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {reportSection === "Refunds" && (
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+              <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/40 flex items-center justify-between">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Refunds Ledger ({(data?.refunds || []).length})
+                </h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs text-slate-700">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
+                    <tr>
+                      <th className="px-4 py-3">Booking ID</th>
+                      <th className="px-4 py-3">Requested</th>
+                      <th className="px-4 py-3">Approved</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {(data?.refunds || []).length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-10 text-center text-slate-400">
+                          No refunds in selected date range.
+                        </td>
+                      </tr>
+                    ) : (
+                      (data?.refunds || []).map((r: any) => (
+                        <tr key={r.id} className="hover:bg-slate-50/80">
+                          <td className="px-4 py-3 font-mono font-bold text-[#1D68BD]">{r.bookingId}</td>
+                          <td className="px-4 py-3 tabular-nums">₹{r.requestedAmount}</td>
+                          <td className="px-4 py-3 font-bold text-emerald-700 tabular-nums">
+                            ₹{r.approvedAmount}
+                          </td>
+                          <td className="px-4 py-3">{r.status}</td>
+                          <td className="px-4 py-3 text-slate-600">{r.reason}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* Bookings Ledger */}
+          {(reportSection === "Revenue" || reportSection === "Bookings" || reportSection === "Cancellations") && (
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
             {/* Table Header Filter Toolbar */}
             <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-slate-50/40">
               <div className="flex flex-wrap items-center gap-2">
@@ -1270,7 +1380,7 @@ export default function AdminReportsPage() {
                     onClick={() => setTableFilter(tab.id as TableFilter)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                       tableFilter === tab.id
-                        ? "bg-[#00838F] text-white shadow-xs"
+                        ? "bg-[#00838F] text-white shadow-sm"
                         : "bg-white border border-slate-200 text-slate-600 hover:text-slate-900"
                     }`}
                   >
@@ -1416,6 +1526,7 @@ export default function AdminReportsPage() {
               </table>
             </div>
           </div>
+          )}
         </>
       )}
     </div>

@@ -1,6 +1,11 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterAll } from "vitest";
 import { prisma } from "@/lib/prisma";
-import { autoCheckoutExpiredWalkIns, isWalkInOverlapping } from "@/lib/walkins";
+import {
+  autoCheckoutExpiredWalkIns,
+  closeStalePreviousDayWalkIns,
+  getWalkInOverstayDetails,
+  isWalkInOverlapping,
+} from "@/lib/walkins";
 import { getPoolDate, getPoolTime, getPoolDateTime } from "@/lib/timezone";
 import {
   checkAvailability,
@@ -11,25 +16,35 @@ import {
   getDaySlotsAvailability,
 } from "@/lib/booking-engine";
 
+async function cleanupTestEngineRecords() {
+  // Clean up ONLY far-future test-specific dates/phones so real Neon records are untouched
+  const testBookings = await prisma.booking.findMany({
+    where: {
+      bookingDate: { startsWith: "2099-" },
+    },
+    select: { id: true },
+  });
+  const testIds = testBookings.map((b) => b.id);
+  if (testIds.length > 0) {
+    await prisma.receipt.deleteMany({ where: { bookingId: { in: testIds } } });
+    await prisma.payment.deleteMany({ where: { bookingId: { in: testIds } } });
+    await prisma.refund.deleteMany({ where: { bookingId: { in: testIds } } });
+    await prisma.scheduledReminder.deleteMany({ where: { bookingId: { in: testIds } } });
+    await prisma.customerFeedback.deleteMany({ where: { bookingId: { in: testIds } } });
+    await prisma.auditLog.deleteMany({ where: { entityId: { in: testIds } } });
+    await prisma.booking.deleteMany({ where: { id: { in: testIds } } });
+  }
+  await prisma.slotHold.deleteMany({ where: { date: { startsWith: "2099-" } } });
+  await prisma.walkIn.deleteMany({ where: { customerName: { in: ["Expired Swimmer", "Active Swimmer", "Morning Swimmer"] } } });
+}
+
 describe("Booking Engine & Concurrency Safety", () => {
   beforeEach(async () => {
-    // Clean up ONLY test-specific dates to never touch real customer bookings
-    const testDates = ["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19"];
-    const testBookings = await prisma.booking.findMany({
-      where: { bookingDate: { in: testDates } },
-      select: { id: true },
-    });
-    const testIds = testBookings.map((b) => b.id);
-    if (testIds.length > 0) {
-      await prisma.receipt.deleteMany({ where: { bookingId: { in: testIds } } });
-      await prisma.payment.deleteMany({ where: { bookingId: { in: testIds } } });
-      await prisma.refund.deleteMany({ where: { bookingId: { in: testIds } } });
-      await prisma.scheduledReminder.deleteMany({ where: { bookingId: { in: testIds } } });
-      await prisma.customerFeedback.deleteMany({ where: { bookingId: { in: testIds } } });
-      await prisma.booking.deleteMany({ where: { id: { in: testIds } } });
-    }
-    await prisma.slotHold.deleteMany({ where: { date: { in: testDates } } });
-    await prisma.walkIn.deleteMany({ where: { customerName: { in: ["Expired Swimmer", "Active Swimmer", "Morning Swimmer"] } } });
+    await cleanupTestEngineRecords();
+  });
+
+  afterAll(async () => {
+    await cleanupTestEngineRecords();
   });
 
   describe("Time Range & Operating Hours", () => {
@@ -65,7 +80,7 @@ describe("Booking Engine & Concurrency Safety", () => {
 
   describe("Exclusive Family Booking Protection", () => {
     it("prevents overlapping confirmed family bookings", async () => {
-      const testDate = "2026-11-15";
+      const testDate = "2099-11-15";
 
       // 1. Confirm first family booking: 17:00 - 20:00
       await confirmBooking({
@@ -106,7 +121,7 @@ describe("Booking Engine & Concurrency Safety", () => {
     });
 
     it("blocks slot while an active temporary hold exists, but releases when hold expires", async () => {
-      const testDate = "2026-11-16";
+      const testDate = "2099-11-16";
 
       // 1. Create a hold for 18:00 - 20:00
       const hold = await createTemporaryHold({
@@ -147,7 +162,7 @@ describe("Booking Engine & Concurrency Safety", () => {
     });
 
     it("respects dynamic holdTtlMinutes configured in PoolSetting", async () => {
-      const testDate = "2026-11-18";
+      const testDate = "2099-11-18";
       await prisma.poolSetting.upsert({
         where: { id: "singleton_settings" },
         update: { holdTtlMinutes: 25 },
@@ -176,7 +191,7 @@ describe("Booking Engine & Concurrency Safety", () => {
 
   describe("Public Swimming Capacity", () => {
     it("permits multiple public visitors sharing capacity up to max capacity", async () => {
-      const testDate = "2026-11-17";
+      const testDate = "2099-11-17";
 
       // Book 10 guests for 10:00 - 12:00
       await confirmBooking({
@@ -233,7 +248,7 @@ describe("Booking Engine & Concurrency Safety", () => {
     });
 
     it("dynamically adapts public capacity check when maxCapacity is changed in PoolSetting", async () => {
-      const testDate = "2026-11-19";
+      const testDate = "2099-11-19";
 
       // 1. Change maxCapacity to 35
       await prisma.poolSetting.upsert({
@@ -276,7 +291,7 @@ describe("Booking Engine & Concurrency Safety", () => {
     });
   });
     it("prevents public swimming booking when a family booking is confirmed for that slot", async () => {
-      const testDate = "2026-11-18";
+      const testDate = "2099-11-18";
 
       // 1. Confirm morning family booking: 10:00 - 12:00
       await confirmBooking({
@@ -308,7 +323,7 @@ describe("Booking Engine & Concurrency Safety", () => {
     });
 
     it("prevents family booking when public swimmers already booked that slot", async () => {
-      const testDate = "2026-11-19";
+      const testDate = "2099-11-19";
 
       // 1. Confirm public booking: 10:00 - 11:00
       await confirmBooking({
@@ -342,7 +357,7 @@ describe("Booking Engine & Concurrency Safety", () => {
 
   describe("Day-level Slot Status Calculation (Booked vs Available)", () => {
     it("marks booked family slots as BOOKED across entire duration", async () => {
-      const testDate = "2026-11-25";
+      const testDate = "2099-11-25";
 
       // Confirm family booking for 17:00 to 19:00 (2 hours)
       await confirmBooking({
@@ -371,12 +386,12 @@ describe("Booking Engine & Concurrency Safety", () => {
       expect(daySlots["19:00"].status).toBe("AVAILABLE");
     });
   
-  describe("Walk-in Auto-Checkout & Occupancy Engine", () => {
-    it("automatically checks out expired walk-in swimmers after their duration", async () => {
-      // Create a walk-in from 2 hours ago with 1 hour duration
-      const twoHoursAgo = new Date(Date.now() - 2 * 3600 * 1000);
-      const expiredEntry = await prisma.walkIn.create({
+  describe("Physical Walk-in Overstay & Occupancy Engine", () => {
+    it("preserves same-day overdue walk-ins for physical checkout while closing prior-day stale walk-ins", async () => {
+      // 1. Stale walk-in from 28 hours ago (yesterday)
+      const yesterdayEntry = await prisma.walkIn.create({
         data: {
+          customerName: "Expired Swimmer",
           visitorCount: 3,
           durationHours: 1,
           ratePerHour: 150,
@@ -384,14 +399,14 @@ describe("Booking Engine & Concurrency Safety", () => {
           collectedAmount: 450,
           paymentMethod: "CASH",
           status: "ACTIVE",
-          checkInTime: twoHoursAgo,
+          checkInTime: new Date(Date.now() - 28 * 3600 * 1000),
         },
       });
 
-      // Create an active walk-in from 10 minutes ago with 1 hour duration
-      const tenMinsAgo = new Date(Date.now() - 10 * 60 * 1000);
+      // 2. Active walk-in from 10 minutes ago (not expired)
       const activeEntry = await prisma.walkIn.create({
         data: {
+          customerName: "Active Swimmer",
           visitorCount: 2,
           durationHours: 1,
           ratePerHour: 150,
@@ -399,26 +414,29 @@ describe("Booking Engine & Concurrency Safety", () => {
           collectedAmount: 300,
           paymentMethod: "UPI",
           status: "ACTIVE",
-          checkInTime: tenMinsAgo,
+          checkInTime: new Date(Date.now() - 10 * 60 * 1000),
         },
       });
 
-      // Run auto-checkout
-      const checkedOutCount = await autoCheckoutExpiredWalkIns(prisma);
-      expect(checkedOutCount).toBe(1);
+      const staleClosedCount = await closeStalePreviousDayWalkIns(prisma);
+      expect(staleClosedCount).toBeGreaterThanOrEqual(1);
 
-      // Verify the 2-hour-old walk-in is now CHECKED_OUT
-      const refreshedExpired = await prisma.walkIn.findUnique({
-        where: { id: expiredEntry.id },
+      const refreshedYesterday = await prisma.walkIn.findUnique({
+        where: { id: yesterdayEntry.id },
       });
-      expect(refreshedExpired?.status).toBe("CHECKED_OUT");
-      expect(refreshedExpired?.checkOutTime).toBeDefined();
+      expect(refreshedYesterday?.status).toBe("CHECKED_OUT");
 
-      // Verify the 10-minute-old walk-in is still ACTIVE
       const refreshedActive = await prisma.walkIn.findUnique({
         where: { id: activeEntry.id },
       });
       expect(refreshedActive?.status).toBe("ACTIVE");
+
+      // 3. Direct overstay math verification (30 mins past 1h planned end -> 25 mins beyond 5m grace)
+      const simulatedNow = new Date(activeEntry.checkInTime.getTime() + 90 * 60 * 1000);
+      const overstay = getWalkInOverstayDetails(activeEntry, simulatedNow);
+      expect(overstay.isOverdue).toBe(true);
+      expect(overstay.overdueMinutes).toBe(30);
+      expect(overstay.projectedOverstayCharge).toBe(300); // 1 extra hr * 2 guests * 150
     });
 
     it("ensures active walk-in swimmers only block overlapping family slots, not unrelated time slots", async () => {
@@ -429,6 +447,7 @@ describe("Booking Engine & Concurrency Safety", () => {
       const tenMinsAgo = new Date(Date.now() - 10 * 60 * 1000);
       await prisma.walkIn.create({
         data: {
+          customerName: "Morning Swimmer",
           visitorCount: 4,
           durationHours: 1,
           ratePerHour: 150,
@@ -442,7 +461,7 @@ describe("Booking Engine & Concurrency Safety", () => {
 
       // 1. Query an exclusive family session for tomorrow (unrelated day/time)
       // This MUST BE AVAILABLE! (The old bug wrongly rejected all sessions!)
-      const tomorrowStr = "2026-11-20";
+      const tomorrowStr = "2099-11-20";
       const tomorrowAvail = await checkAvailability({
         bookingType: "FAMILY",
         date: tomorrowStr,

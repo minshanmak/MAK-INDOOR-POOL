@@ -1,6 +1,8 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { notificationService } from "@/lib/notifications";
+import { doesPhoneMatch, normalizeIndianPhone10 } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
 
@@ -13,40 +15,58 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Mobile number is required." }, { status: 400 });
     }
 
-    const cleanPhone = phone.replace(/\D/g, "");
-    if (cleanPhone.length < 10) {
+    const last10 = normalizeIndianPhone10(phone);
+    if (!last10) {
       return NextResponse.json(
         { error: "Please enter a valid 10-digit mobile number." },
         { status: 400 }
       );
     }
 
-    const last10 = cleanPhone.slice(-10);
-
-    // If purpose is LOOKUP, check if any bookings exist for this customer phone
-    const existingBookings = await prisma.booking.findMany({
-      where: {
-        customerPhone: { contains: last10 },
-      },
-      select: { id: true, customerName: true },
-      take: 5,
+    // Cooldown check (45 seconds) to prevent SMS/WhatsApp flooding
+    const existingOtp = await prisma.otpVerification.findUnique({
+      where: { phone: last10 },
     });
+    const cooldownThresholdMs = Date.now() + (5 * 60 - 45) * 1000;
+    if (existingOtp && existingOtp.expiresAt.getTime() > cooldownThresholdMs) {
+      const retrySec = Math.ceil(
+        (existingOtp.expiresAt.getTime() - cooldownThresholdMs) / 1000
+      );
+      return NextResponse.json(
+        {
+          error: `Please wait ${retrySec} seconds before requesting another OTP.`,
+        },
+        { status: 429 }
+      );
+    }
+
+    // Match bookings strictly by trailing 10 digits + phone verifier
+    const candidateBookings = await prisma.booking.findMany({
+      where: {
+        customerPhone: { endsWith: last10 },
+      },
+      select: { id: true, customerName: true, customerPhone: true },
+      take: 10,
+    });
+    const existingBookings = candidateBookings.filter((b) =>
+      doesPhoneMatch(b.customerPhone, last10)
+    );
 
     if (purpose === "LOOKUP" && existingBookings.length === 0) {
       return NextResponse.json(
         {
-          error: "No bookings found matching this mobile number. Please check the number or book a new session.",
+          error:
+            "No bookings found matching this mobile number. Please check the number or book a new session.",
           notFound: true,
         },
         { status: 404 }
       );
     }
 
-    // Generate secure 4-digit numeric OTP
-    const code = Math.floor(1000 + Math.random() * 9000).toString();
+    // CSPRNG 4-digit OTP
+    const code = crypto.randomInt(1000, 10000).toString();
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes TTL
 
-    // Store in DB
     await prisma.otpVerification.upsert({
       where: { phone: last10 },
       create: {
@@ -62,14 +82,16 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    const customerName = name || existingBookings[0]?.customerName || "Customer";
+    const customerName =
+      (typeof name === "string" && name.trim()) ||
+      existingBookings[0]?.customerName ||
+      "Customer";
     const otpMsg =
       `M.A.K INDOOR POOL VERIFICATION CODE\n\n` +
       `Hello ${customerName},\n` +
       `Your one-time mobile verification code is: ${code}\n\n` +
       `This code is valid for 5 minutes. Enter this code to confirm your pool reservation.`;
 
-    // Attempt dispatch via WhatsApp and SMS
     try {
       await notificationService.send({
         recipient: `+91${last10}`,
@@ -93,7 +115,7 @@ export async function POST(req: NextRequest) {
         payload: {
           code,
           customerName,
-          text: `Your M.A.K Indoor Pool verification code is ${code}. Valid for 5 mins.`,
+          message: `Your M.A.K Indoor Pool verification code is ${code}. Valid for 5 mins.`,
         },
       });
     } catch (e) {
@@ -105,8 +127,7 @@ export async function POST(req: NextRequest) {
       message: `Verification code sent to +91 ${last10}`,
       phone: last10,
       bookingsCount: existingBookings.length,
-      // Debug OTP exposed in dev mode for seamless local testing
-      debugOtp: process.env.NODE_ENV !== "production" ? code : undefined,
+      debugOtp: process.env.NODE_ENV === "development" ? code : undefined,
     });
   } catch (err: any) {
     console.error("send-otp error:", err);

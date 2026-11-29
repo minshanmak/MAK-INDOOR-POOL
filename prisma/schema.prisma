@@ -34,20 +34,23 @@ model User {
   endOfDayClosings    EndOfDayClosing[]
   assignedComplaints  Complaint[]
   auditLogs           AuditLog[]
+  issuedMemberPasses  MemberPass[]         @relation("IssuedMemberPasses")
+  admittedMemberCheckIns MemberCheckIn[]   @relation("AdmittedMemberCheckIns")
 }
 
 model Customer {
-  id          String    @id @default(uuid())
-  name        String
-  phone       String    @unique
-  email       String?
-  place       String?   // Customer hometown/city (e.g. Moonniyur, Calicut)
-  isVerified  Boolean   @default(false)
-  notes       String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id           String       @id @default(uuid())
+  name         String
+  phone        String       @unique
+  email        String?
+  place        String?      // Customer hometown/city (e.g. Moonniyur, Calicut)
+  isVerified   Boolean      @default(false)
+  notes        String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
 
-  bookings    Booking[]
+  bookings     Booking[]
+  memberPasses MemberPass[]
 }
 
 model PoolSetting {
@@ -111,6 +114,7 @@ model Booking {
   admittedByUserId  String?
   admittedByUser    User?        @relation("AdmittedBookings", fields: [admittedByUserId], references: [id])
   qrToken           String?      @unique
+  lockerNumber      String?
 
   cancellationReason String?
   cancelledAt       DateTime?
@@ -123,6 +127,7 @@ model Booking {
   receipts          Receipt[]
   reminders         ScheduledReminder[]
   feedbacks         CustomerFeedback[]
+  addonOrders       AddonOrder[]
 }
 
 model SlotHold {
@@ -139,46 +144,56 @@ model SlotHold {
 }
 
 model WalkIn {
-  id               String    @id @default(uuid())
-  visitorCount     Int
-  checkInTime      DateTime  @default(now())
-  checkOutTime     DateTime?
-  durationHours    Float?
-  ratePerHour      Float     @default(150.0)
-  calculatedCharge Float
-  overrideCharge   Float?
-  overrideReason   String?
-  collectedAmount  Float
-  paymentMethod    String    // CASH, UPI
-  status           String    @default("ACTIVE") // ACTIVE, CHECKED_OUT
-  customerName     String?
-  customerPhone    String?
-  staffUserId      String?
-  staffUser        User?     @relation(fields: [staffUserId], references: [id])
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  id                    String    @id @default(uuid())
+  visitorCount          Int
+  checkInTime           DateTime  @default(now())
+  plannedEndTime        DateTime?
+  checkOutTime          DateTime?
+  durationHours         Float?
+  ratePerHour           Float     @default(150.0)
+  calculatedCharge      Float
+  overrideCharge        Float?
+  overrideReason        String?
+  overstayMinutes       Int       @default(0)
+  overstayCharge        Float     @default(0.0)
+  overstaySettledAmount Float     @default(0.0)
+  overstayWaivedReason  String?
+  lockerNumber          String?
+  collectedAmount       Float
+  paymentMethod         String    // CASH, UPI
+  status                String    @default("ACTIVE") // ACTIVE, CHECKED_OUT
+  customerName          String?
+  customerPhone         String?
+  staffUserId           String?
+  staffUser             User?     @relation(fields: [staffUserId], references: [id])
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
-  payments         Payment[]
-  receipts         Receipt[]
+  payments              Payment[]
+  receipts              Receipt[]
+  addonOrders           AddonOrder[]
 }
 
 model Payment {
-  id                String    @id @default(uuid())
+  id                String      @id @default(uuid())
   bookingId         String?
-  booking           Booking?  @relation(fields: [bookingId], references: [id])
+  booking           Booking?    @relation(fields: [bookingId], references: [id])
   walkInId          String?
-  walkIn            WalkIn?   @relation(fields: [walkInId], references: [id])
+  walkIn            WalkIn?     @relation(fields: [walkInId], references: [id])
+  memberPassId      String?
+  memberPass        MemberPass? @relation(fields: [memberPassId], references: [id])
   amount            Float
-  method            String    // CASH, UPI, GATEWAY
-  status            String    @default("SUCCESS") // PENDING, SUCCESS, FAILED, REFUNDED
+  method            String      // CASH, UPI, GATEWAY
+  category          String      @default("SWIM") // SWIM, OVERSTAY, ADDON, DEPOSIT, DEPOSIT_REFUND, MEMBERSHIP
+  status            String      @default("SUCCESS") // PENDING, SUCCESS, FAILED, REFUNDED
   transactionRef    String?
   gatewayPaymentId  String?
   gatewayOrderId    String?
-  idempotencyKey    String?   @unique
+  idempotencyKey    String?     @unique
   notes             String?
   recordedByUserId  String?
-  recordedByUser    User?     @relation(fields: [recordedByUserId], references: [id])
-  createdAt         DateTime  @default(now())
+  recordedByUser    User?       @relation(fields: [recordedByUserId], references: [id])
+  createdAt         DateTime    @default(now())
 
   refunds           Refund[]
 }
@@ -202,19 +217,124 @@ model Refund {
 }
 
 model Receipt {
-  id             String    @id @default(uuid())
-  receiptNumber  String    @unique // e.g. REC-20261029-XXXX
+  id             String      @id @default(uuid())
+  receiptNumber  String      @unique // e.g. REC-20261029-XXXX
   bookingId      String?
-  booking        Booking?  @relation(fields: [bookingId], references: [id])
+  booking        Booking?    @relation(fields: [bookingId], references: [id])
   walkInId       String?
-  walkIn         WalkIn?   @relation(fields: [walkInId], references: [id])
+  walkIn         WalkIn?     @relation(fields: [walkInId], references: [id])
+  memberPassId   String?
+  memberPass     MemberPass? @relation(fields: [memberPassId], references: [id])
   customerName   String
   customerPhone  String
   totalAmount    Float
   paidAmount     Float
   balanceAmount  Float
   paymentMethod  String
-  issuedAt       DateTime  @default(now())
+  itemsSummary   String?     // JSON array of line items for 80mm thermal slip
+  issuedAt       DateTime    @default(now())
+}
+
+model AddonCatalog {
+  id            String       @id @default(uuid())
+  name          String       @unique
+  category      String       @default("RENTAL") // RENTAL, SALE, DEPOSIT
+  unitPrice     Float        @default(0.0)
+  depositAmount Float        @default(0.0)
+  trackLocker   Boolean      @default(false)
+  isActive      Boolean      @default(true)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  orders        AddonOrder[]
+}
+
+model AddonOrder {
+  id              String         @id @default(uuid())
+  addonId         String?
+  addon           AddonCatalog?  @relation(fields: [addonId], references: [id])
+  walkInId        String?
+  walkIn          WalkIn?        @relation(fields: [walkInId], references: [id])
+  bookingId       String?
+  booking         Booking?       @relation(fields: [bookingId], references: [id])
+  memberCheckInId String?
+  memberCheckIn   MemberCheckIn? @relation(fields: [memberCheckInId], references: [id])
+  itemName        String
+  category        String         @default("RENTAL")
+  quantity        Int            @default(1)
+  unitPrice       Float
+  feeTotal        Float          @default(0.0)
+  depositTotal    Float          @default(0.0)
+  lockerNumber    String?
+  depositStatus   String         @default("NONE") // NONE, HELD, REFUNDED, FORFEITED
+  refundMethod    String?        // CASH, UPI
+  returnedAt      DateTime?
+  paymentMethod   String         @default("CASH")
+  staffUserId     String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+}
+
+model MembershipPlan {
+  id                   String       @id @default(uuid())
+  name                 String       @unique
+  planType             String       @default("UNLIMITED_MONTHLY") // UNLIMITED_MONTHLY, SESSION_PACK
+  validityDays         Int          @default(30)
+  totalSessions        Int?         // null = unlimited within validity; integer = session punch count
+  sessionDurationHours Float        @default(1.0)
+  price                Float
+  allowedHours         String       @default("PUBLIC_ONLY")
+  isActive             Boolean      @default(true)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  passes               MemberPass[]
+}
+
+model MemberPass {
+  id                String          @id // e.g. MEM-202611-001
+  planId            String
+  plan              MembershipPlan  @relation(fields: [planId], references: [id])
+  customerId        String?
+  customer          Customer?       @relation(fields: [customerId], references: [id])
+  customerName      String
+  customerPhone     String
+  customerPlace     String?
+  qrToken           String          @unique
+  startDate         String          // YYYY-MM-DD
+  expiryDate        String          // YYYY-MM-DD
+  totalSessions     Int?
+  remainingSessions Int?
+  amountPaid        Float
+  paymentMethod     String          @default("CASH")
+  status            String          @default("ACTIVE") // ACTIVE, EXPIRED, EXHAUSTED, SUSPENDED
+  notes             String?
+  issuedByUserId    String?
+  issuedByUser      User?           @relation("IssuedMemberPasses", fields: [issuedByUserId], references: [id])
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  checkIns          MemberCheckIn[]
+  payments          Payment[]
+  receipts          Receipt[]
+}
+
+model MemberCheckIn {
+  id               String       @id @default(uuid())
+  memberPassId     String
+  memberPass       MemberPass   @relation(fields: [memberPassId], references: [id])
+  checkInTime      DateTime     @default(now())
+  plannedEndTime   DateTime
+  checkOutTime     DateTime?
+  durationHours    Float        @default(1.0)
+  lockerNumber     String?
+  status           String       @default("ACTIVE") // ACTIVE, CHECKED_OUT
+  admittedByUserId String?
+  admittedByUser   User?        @relation("AdmittedMemberCheckIns", fields: [admittedByUserId], references: [id])
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  addonOrders      AddonOrder[]
 }
 
 model MaintenanceChecklist {

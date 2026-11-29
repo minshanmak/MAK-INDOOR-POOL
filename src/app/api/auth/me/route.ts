@@ -1,11 +1,20 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
+import { parseUserPermissions } from "@/lib/permissions";
 
 export async function GET() {
   const session = await getCurrentUser();
   if (!session) {
-    return NextResponse.json({ authenticated: false }, { status: 401 });
+    const response = NextResponse.json({ authenticated: false }, { status: 401 });
+    response.cookies.set("mak_session", "", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 0,
+    });
+    return response;
   }
 
   const user = await prisma.user.findUnique({
@@ -22,8 +31,17 @@ export async function GET() {
   });
 
   if (!user || user.status !== "ACTIVE") {
-    const response = NextResponse.json({ authenticated: false, error: "Account inactive" }, { status: 403 });
-    response.cookies.delete("mak_session");
+    const response = NextResponse.json(
+      { authenticated: false, error: "Account inactive" },
+      { status: 403 }
+    );
+    response.cookies.set("mak_session", "", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 0,
+    });
     return response;
   }
 
@@ -31,8 +49,7 @@ export async function GET() {
     authenticated: true,
     user: {
       ...user,
-      permissions: JSON.parse(user.permissions || "[]"),
+      permissions: parseUserPermissions(user.permissions),
     },
   });
 }
-

@@ -1,12 +1,54 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { notificationService } from "@/lib/notifications";
 
-export async function GET() {
+export const dynamic = "force-dynamic";
+
+function buildReminderText(rem: {
+  reminderType: string;
+  booking: {
+    id: string;
+    customerName: string;
+    bookingDate: string;
+    startTime: string;
+    endTime: string;
+    balanceAmount: number;
+  };
+}): string {
+  const b = rem.booking;
+  if (rem.reminderType === "BALANCE_DUE") {
+    return (
+      `M.A.K Indoor Pool Reminder: Hi ${b.customerName}, you have a pending balance of ₹${b.balanceAmount} ` +
+      `for Booking ${b.id} on ${b.bookingDate} at ${b.startTime}. Please pay online or at the counter before check-in.`
+    );
+  }
+  const lead = rem.reminderType === "BEFORE_24H" ? "tomorrow" : "in 2 hours";
+  return (
+    `M.A.K Indoor Pool Reminder: Hi ${b.customerName}, your swimming session (${b.id}) starts ${lead} ` +
+    `on ${b.bookingDate} from ${b.startTime} to ${b.endTime}. Please carry your Digital QR Pass at entry.`
+  );
+}
+
+export async function GET(req: NextRequest) {
   try {
+    const cronSecret = process.env.CRON_SECRET;
+    if (cronSecret || process.env.NODE_ENV === "production") {
+      const authHeader = req.headers.get("authorization") || "";
+      const headerSecret = req.headers.get("x-cron-secret") || "";
+      const token = authHeader.startsWith("Bearer ")
+        ? authHeader.slice(7).trim()
+        : headerSecret.trim();
+
+      if (!cronSecret || token !== cronSecret) {
+        return NextResponse.json(
+          { error: "Unauthorized cron trigger." },
+          { status: 401 }
+        );
+      }
+    }
+
     const now = new Date();
 
-    // Fetch due reminders
     const dueReminders = await prisma.scheduledReminder.findMany({
       where: {
         status: "SCHEDULED",
@@ -19,7 +61,13 @@ export async function GET() {
     let sentCount = 0;
 
     for (const rem of dueReminders) {
-      // Don't send reminder if booking was cancelled
+      // Claim atomically so overlapping cron runs cannot double-send
+      const claimed = await prisma.scheduledReminder.updateMany({
+        where: { id: rem.id, status: "SCHEDULED" },
+        data: { status: "PROCESSING" },
+      });
+      if (claimed.count !== 1) continue;
+
       if (rem.booking.status === "CANCELLED") {
         await prisma.scheduledReminder.update({
           where: { id: rem.id },
@@ -28,7 +76,6 @@ export async function GET() {
         continue;
       }
 
-      // If balance reminder, check if balance is already 0
       if (rem.reminderType === "BALANCE_DUE" && rem.booking.balanceAmount <= 0) {
         await prisma.scheduledReminder.update({
           where: { id: rem.id },
@@ -37,12 +84,14 @@ export async function GET() {
         continue;
       }
 
-      // Dispatch notification
+      const messageText = buildReminderText(rem);
+
       const result = await notificationService.send({
         recipient: rem.booking.customerPhone,
         channel: "WHATSAPP",
         templateName: rem.reminderType,
         payload: {
+          message: messageText,
           customerName: rem.booking.customerName,
           bookingId: rem.booking.id,
           bookingDate: rem.booking.bookingDate,
@@ -71,4 +120,3 @@ export async function GET() {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }
-

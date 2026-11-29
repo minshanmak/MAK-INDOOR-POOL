@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import { isValidIsoDate } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
 
@@ -12,9 +13,13 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Hard security check: Only POOL_OWNER or SUPER_ADMIN or users with AUDIT_VIEW permission
-    const isOwnerOrAdmin = user.role === "POOL_OWNER" || user.role === "SUPER_ADMIN";
-    const hasAuditPerm = hasPermission(user.role, user.permissions, PERMISSIONS.AUDIT_VIEW);
+    const isOwnerOrAdmin =
+      user.role === "POOL_OWNER" || user.role === "SUPER_ADMIN";
+    const hasAuditPerm = hasPermission(
+      user.role,
+      user.permissions,
+      PERMISSIONS.AUDIT_VIEW
+    );
     if (!isOwnerOrAdmin && !hasAuditPerm) {
       return NextResponse.json(
         { error: "Forbidden: Only Pool Owner or Super Admin can access audit logs" },
@@ -28,9 +33,21 @@ export async function GET(req: NextRequest) {
     const search = searchParams.get("search")?.trim();
     const dateFrom = searchParams.get("dateFrom");
     const dateTo = searchParams.get("dateTo");
-    const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
-    const limit = Math.min(200, Math.max(10, parseInt(searchParams.get("limit") || "50", 10)));
+
+    const parsedPage = parseInt(searchParams.get("page") || "1", 10);
+    const parsedLimit = parseInt(searchParams.get("limit") || "50", 10);
+    const page = Number.isFinite(parsedPage) ? Math.max(1, parsedPage) : 1;
+    const limit = Number.isFinite(parsedLimit)
+      ? Math.min(200, Math.max(10, parsedLimit))
+      : 50;
     const skip = (page - 1) * limit;
+
+    if (dateFrom && !isValidIsoDate(dateFrom)) {
+      return NextResponse.json({ error: "Invalid dateFrom format." }, { status: 400 });
+    }
+    if (dateTo && !isValidIsoDate(dateTo)) {
+      return NextResponse.json({ error: "Invalid dateTo format." }, { status: 400 });
+    }
 
     const where: any = {};
 

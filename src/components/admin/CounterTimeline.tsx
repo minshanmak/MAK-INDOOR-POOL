@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { Clock, Users, ShieldCheck, Sparkles, AlertCircle } from "lucide-react";
-import { formatSlotTime } from "@/lib/timezone";
+import React from "react";
+import { Clock } from "lucide-react";
+import { formatSlotTime, getPoolTime } from "@/lib/timezone";
 
 interface TimelineBooking {
   id: string;
@@ -16,55 +16,70 @@ interface TimelineBooking {
 
 interface CounterTimelineProps {
   bookings: TimelineBooking[];
-  currentTimeStr?: string; // "HH:mm"
+  currentTimeStr?: string; // "HH:mm" in IST
   bufferMinutes?: number;
+  openHour?: number;
+  publicEndHour?: number;
+  closeHour?: number;
+}
+
+function formatHourShort(h: number): string {
+  const period = h >= 12 ? "PM" : "AM";
+  const displayH = h % 12 === 0 ? 12 : h % 12;
+  return `${displayH}:00 ${period}`;
 }
 
 export default function CounterTimeline({
   bookings = [],
-  currentTimeStr = "12:00",
+  currentTimeStr,
   bufferMinutes = 15,
+  openHour = 9,
+  publicEndHour = 16,
+  closeHour = 23,
 }: CounterTimelineProps) {
-  const [nowMinuteOffset, setNowMinuteOffset] = useState<number>(0);
+  const dayStartMinutes = openHour * 60;
+  const publicEndMinutes = Math.max(dayStartMinutes + 60, publicEndHour * 60);
+  const dayEndMinutes = Math.max(publicEndMinutes + 60, closeHour * 60);
+  const totalMinutes = dayEndMinutes - dayStartMinutes;
 
-  // Pool Day runs from 9:00 AM (540 min from midnight) to 11:00 PM (1380 min from midnight)
-  // Total span = 14 hours = 840 minutes
-  const DAY_START_MINUTES = 9 * 60;   // 540 (9:00 AM)
-  const DAY_END_MINUTES = 23 * 60;    // 1380 (11:00 PM)
-  const TOTAL_MINUTES = DAY_END_MINUTES - DAY_START_MINUTES; // 840 mins
-
-  // Time conversion helper
   const parseTimeToMinutes = (timeStr: string): number => {
     if (!timeStr) return 0;
     const [h, m] = timeStr.split(":").map(Number);
     return (h || 0) * 60 + (m || 0);
   };
 
-  useEffect(() => {
-    const updateNow = () => {
-      const now = new Date();
-      const currentMin = now.getHours() * 60 + now.getMinutes();
-      const clamped = Math.max(
-        DAY_START_MINUTES,
-        Math.min(DAY_END_MINUTES, currentMin)
-      );
-      setNowMinuteOffset(((clamped - DAY_START_MINUTES) / TOTAL_MINUTES) * 100);
-    };
+  // Use server IST currentTimeStr or compute current IST HH:mm directly
+  const resolvedNowStr = currentTimeStr || getPoolTime();
+  const nowMinutes = parseTimeToMinutes(resolvedNowStr);
+  const clampedNow = Math.max(dayStartMinutes, Math.min(dayEndMinutes, nowMinutes));
+  const nowMinuteOffset = ((clampedNow - dayStartMinutes) / totalMinutes) * 100;
 
-    updateNow();
-    const interval = setInterval(updateNow, 60000); // Update every minute
-    return () => clearInterval(interval);
-  }, []);
+  const publicWindowWidthPct = Math.min(
+    100,
+    Math.max(0, ((publicEndMinutes - dayStartMinutes) / totalMinutes) * 100)
+  );
+  const privateWindowWidthPct = Math.max(0, 100 - publicWindowWidthPct);
+  const preTurnoverStartM = publicEndMinutes - bufferMinutes;
+  const preTurnoverLeftPct = Math.max(
+    0,
+    ((preTurnoverStartM - dayStartMinutes) / totalMinutes) * 100
+  );
+  const bufferWidthPct = (bufferMinutes / totalMinutes) * 100;
 
   // Filter public vs private bookings
   const publicBookings = bookings.filter((b) => b.type === "PUBLIC");
   const privateBookings = bookings.filter((b) => b.type === "FAMILY");
 
-  // Hourly markers 9:00 AM to 11:00 PM
-  const hours = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+  // Hourly markers from openHour to closeHour
+  const hours = Array.from(
+    { length: Math.max(2, closeHour - openHour + 1) },
+    (_, i) => openHour + i
+  );
+  const publicWindowLabel = `${formatHourShort(openHour)} – ${formatHourShort(publicEndHour)}`;
+  const privateWindowLabel = `${formatHourShort(publicEndHour)} – ${formatHourShort(closeHour)}`;
 
   return (
-    <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-xs space-y-4">
+    <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-sm space-y-4">
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
         <div className="flex items-center gap-2.5">
@@ -76,7 +91,7 @@ export default function CounterTimeline({
               Day Schedule &amp; Turnover Timeline
             </h3>
             <p className="text-[11px] text-slate-500 font-medium">
-              Dual-lane: Public 9 AM–4 PM • Private 4 PM–11 PM (15m buffer)
+              Dual-lane: Public {publicWindowLabel} • Private {privateWindowLabel} ({bufferMinutes}m buffer)
             </p>
           </div>
         </div>
@@ -93,7 +108,7 @@ export default function CounterTimeline({
           </span>
           <span className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-sm border border-dashed border-amber-500 bg-amber-50/80" />
-            <span>15m Turnover</span>
+            <span>{bufferMinutes}m Turnover</span>
           </span>
         </div>
       </div>
@@ -104,7 +119,7 @@ export default function CounterTimeline({
           {/* Hour Labels */}
           <div className="flex justify-between text-[10px] font-mono font-bold text-slate-400 mb-2 px-1">
             {hours.map((h) => {
-              const displayH = h > 12 ? h - 12 : h;
+              const displayH = h % 12 === 0 ? 12 : h % 12;
               const ampm = h >= 12 ? "PM" : "AM";
               return (
                 <span key={h} className="text-center w-8">
@@ -117,26 +132,25 @@ export default function CounterTimeline({
           {/* Lane 1: Public Swimming Lane */}
           <div className="space-y-1 mb-3">
             <div className="text-[10px] font-bold uppercase tracking-wider text-sky-800 flex items-center gap-1">
-              <span>Public Lane (9:00 AM – 4:00 PM)</span>
+              <span>Public Lane ({publicWindowLabel})</span>
             </div>
             <div className="relative h-11 bg-slate-100/80 rounded-2xl overflow-hidden border border-slate-200/60">
-              {/* Public active window 9 AM to 4 PM (540 to 960 mins) => 420 mins out of 840 = 50% width */}
               <div
                 className="absolute left-0 top-0 bottom-0 bg-sky-50/70 border-r-2 border-sky-300"
-                style={{ width: "50%" }}
+                style={{ width: `${publicWindowWidthPct}%` }}
               />
 
               {/* Public Booking Blocks */}
               {publicBookings.map((b) => {
                 const startM = parseTimeToMinutes(b.startTime);
                 const endM = parseTimeToMinutes(b.endTime);
-                const left = Math.max(0, ((startM - DAY_START_MINUTES) / TOTAL_MINUTES) * 100);
-                const width = Math.max(3, ((endM - startM) / TOTAL_MINUTES) * 100);
+                const left = Math.max(0, ((startM - dayStartMinutes) / totalMinutes) * 100);
+                const width = Math.max(3, ((endM - startM) / totalMinutes) * 100);
 
                 return (
                   <div
                     key={b.id}
-                    className="absolute top-1 bottom-1 rounded-xl bg-[#0284C7] text-white px-2 flex items-center justify-between text-[11px] font-bold shadow-xs truncate"
+                    className="absolute top-1 bottom-1 rounded-xl bg-[#0284C7] text-white px-2 flex items-center justify-between text-[11px] font-bold shadow-sm truncate"
                     style={{ left: `${left}%`, width: `${width}%` }}
                     title={`${b.customerName || "Public Swimmers"} (${b.guestCount} guests)`}
                   >
@@ -145,48 +159,67 @@ export default function CounterTimeline({
                   </div>
                 );
               })}
+
+              {/* Daytime Exclusive Private Blocks lock Public lane visually */}
+              {privateBookings
+                .filter((b) => parseTimeToMinutes(b.startTime) < publicEndMinutes)
+                .map((b) => {
+                  const startM = parseTimeToMinutes(b.startTime);
+                  const endM = Math.min(publicEndMinutes, parseTimeToMinutes(b.endTime));
+                  if (endM <= startM) return null;
+                  const left = Math.max(0, ((startM - dayStartMinutes) / totalMinutes) * 100);
+                  const width = Math.max(3, ((endM - startM) / totalMinutes) * 100);
+                  return (
+                    <div
+                      key={`lock-${b.id}`}
+                      className="absolute top-1 bottom-1 rounded-xl border border-dashed border-purple-400 bg-purple-100/80 text-purple-800 px-2 flex items-center text-[10px] font-bold truncate"
+                      style={{ left: `${left}%`, width: `${width}%` }}
+                      title={`Exclusive private booking (${b.startTime}–${b.endTime})`}
+                    >
+                      <span className="truncate">Private Lock</span>
+                    </div>
+                  );
+                })}
             </div>
           </div>
 
-          {/* Lane 2: Private Family Lane + 15m Buffers */}
+          {/* Lane 2: Private Family Lane + Turnover Buffers */}
           <div className="space-y-1">
             <div className="text-[10px] font-bold uppercase tracking-wider text-purple-800 flex items-center gap-1">
-              <span>Private Family Lane (4:00 PM – 11:00 PM)</span>
+              <span>Private Family Lane ({privateWindowLabel} + daytime exclusive slots)</span>
             </div>
             <div className="relative h-11 bg-slate-100/80 rounded-2xl overflow-hidden border border-slate-200/60">
-              {/* Private active window 4 PM to 11 PM (50% to 100%) */}
               <div
                 className="absolute right-0 top-0 bottom-0 bg-purple-50/70 border-l-2 border-purple-300"
-                style={{ width: "50%" }}
+                style={{ width: `${privateWindowWidthPct}%` }}
               />
 
-              {/* 3:45 PM to 4:00 PM Pre-turnover Hatched Buffer */}
-              <div
-                className="absolute top-0 bottom-0 border border-dashed border-amber-400 bg-[repeating-linear-gradient(45deg,#fef3c7,#fef3c7_4px,#fffbeb_4px,#fffbeb_8px)] flex items-center justify-center text-[9px] font-bold text-amber-800"
-                style={{
-                  left: `${((945 - DAY_START_MINUTES) / TOTAL_MINUTES) * 100}%`,
-                  width: `${(15 / TOTAL_MINUTES) * 100}%`,
-                }}
-                title="15m Filter & Clean Turnover (3:45 PM – 4:00 PM)"
-              >
-                <span className="sr-only">Turnover</span>
-              </div>
+              {/* Pre-turnover Hatched Buffer before evening Private window */}
+              {preTurnoverLeftPct >= 0 && preTurnoverLeftPct < 100 && (
+                <div
+                  className="absolute top-0 bottom-0 border border-dashed border-amber-400 bg-[repeating-linear-gradient(45deg,#fef3c7,#fef3c7_4px,#fffbeb_4px,#fffbeb_8px)] flex items-center justify-center text-[9px] font-bold text-amber-800"
+                  style={{
+                    left: `${preTurnoverLeftPct}%`,
+                    width: `${bufferWidthPct}%`,
+                  }}
+                  title={`${bufferMinutes}m Filter & Clean Turnover before evening private hours`}
+                >
+                  <span className="sr-only">Turnover</span>
+                </div>
+              )}
 
               {/* Private Booking Blocks & Inter-session Buffers */}
               {privateBookings.map((b) => {
                 const startM = parseTimeToMinutes(b.startTime);
                 const endM = parseTimeToMinutes(b.endTime);
-                const left = Math.max(0, ((startM - DAY_START_MINUTES) / TOTAL_MINUTES) * 100);
-                const width = Math.max(3, ((endM - startM) / TOTAL_MINUTES) * 100);
-
-                // 15-minute buffer following this private booking
+                const left = Math.max(0, ((startM - dayStartMinutes) / totalMinutes) * 100);
+                const width = Math.max(3, ((endM - startM) / totalMinutes) * 100);
                 const bufferLeft = left + width;
-                const bufferWidth = (bufferMinutes / TOTAL_MINUTES) * 100;
 
                 return (
                   <React.Fragment key={b.id}>
                     <div
-                      className="absolute top-1 bottom-1 rounded-xl bg-[#7E22CE] text-white px-2 flex items-center justify-between text-[11px] font-bold shadow-xs truncate z-10"
+                      className="absolute top-1 bottom-1 rounded-xl bg-[#7E22CE] text-white px-2 flex items-center justify-between text-[11px] font-bold shadow-sm truncate z-10"
                       style={{ left: `${left}%`, width: `${width}%` }}
                       title={`${b.customerName || "Family Session"} (${b.guestCount} guests)`}
                     >
@@ -195,10 +228,10 @@ export default function CounterTimeline({
                     </div>
 
                     {/* Hatched Buffer Zone */}
-                    {bufferLeft + bufferWidth <= 100 && (
+                    {bufferLeft + bufferWidthPct <= 100 && (
                       <div
                         className="absolute top-1 bottom-1 rounded-lg border border-dashed border-amber-400 bg-[repeating-linear-gradient(45deg,#fef3c7,#fef3c7_4px,#fffbeb_4px,#fffbeb_8px)] z-0 flex items-center justify-center text-[8px] font-bold text-amber-800"
-                        style={{ left: `${bufferLeft}%`, width: `${bufferWidth}%` }}
+                        style={{ left: `${bufferLeft}%`, width: `${bufferWidthPct}%` }}
                         title={`${bufferMinutes}m Filter & Clean Buffer`}
                       />
                     )}
@@ -208,22 +241,22 @@ export default function CounterTimeline({
             </div>
           </div>
 
-          {/* Real-time Vertical "Now" Indicator Line */}
+          {/* Real-time Vertical "Now" Indicator Line (IST) */}
           <div
             className="absolute top-5 bottom-0 w-0.5 bg-rose-500 z-20 pointer-events-none transition-all duration-500"
             style={{ left: `${nowMinuteOffset}%` }}
+            title={`Current IST: ${resolvedNowStr}`}
           >
-            <div className="w-2.5 h-2.5 rounded-full bg-rose-500 -ml-1 -mt-1 shadow-xs" />
+            <div className="w-2.5 h-2.5 rounded-full bg-rose-500 -ml-1 -mt-1 shadow-sm" />
           </div>
         </div>
       </div>
 
       {/* Mobile: Sequential Grouped List ("Public Today" & "Private Today") */}
       <div className="sm:hidden space-y-4 pt-1">
-        {/* Public Group */}
         <div className="space-y-2">
           <span className="text-xs font-bold text-sky-800 uppercase tracking-wide block">
-            Public Sessions Today (9:00 AM – 4:00 PM)
+            Public Sessions Today ({publicWindowLabel})
           </span>
           {publicBookings.length === 0 ? (
             <p className="text-xs text-slate-400 italic">No public bookings scheduled.</p>
@@ -247,10 +280,9 @@ export default function CounterTimeline({
           )}
         </div>
 
-        {/* Private Group */}
         <div className="space-y-2">
           <span className="text-xs font-bold text-purple-800 uppercase tracking-wide block">
-            Private Family Sessions Today (4:00 PM – 11:00 PM)
+            Private Family Sessions Today ({privateWindowLabel})
           </span>
           {privateBookings.length === 0 ? (
             <p className="text-xs text-slate-400 italic">No family sessions scheduled.</p>

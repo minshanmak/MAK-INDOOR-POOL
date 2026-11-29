@@ -30,6 +30,7 @@ import {
   QrCode,
   CheckCircle2,
   ShieldCheck,
+  Ticket,
 } from "lucide-react";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -124,7 +125,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         const res = await fetch("/api/auth/me");
         const data = await res.json();
         if (!res.ok || !data.authenticated) {
-          router.push("/admin/login");
           const currentUrl = typeof window !== "undefined"
             ? window.location.pathname + window.location.search
             : "/admin";
@@ -171,9 +171,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   const navigation = [
     { name: "Dashboard", href: "/admin", icon: LayoutDashboard },
+    { name: "Live Operations & Walk-ins", href: "/admin/operations", icon: Waves },
     { name: "Bookings", href: "/admin/bookings", icon: CalendarDays },
     { name: "Customers", href: "/admin/customers", icon: User },
-    { name: "Walk-ins & Occupancy", href: "/admin/walkins", icon: UserCheck },
+    { name: "Members & Passes", href: "/admin/memberships", icon: Ticket },
     { name: "QR Scanner", href: "/admin/scan", icon: QrCode },
     { name: "Payments", href: "/admin/payments", icon: CreditCard },
     { name: "Cancellations & Refunds", href: "/admin/cancellations", icon: XCircle },
@@ -204,6 +205,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         subtitle: "M.A.K Indoor Pool Management",
       };
     }
+    if (pathname.startsWith("/admin/operations") || pathname.startsWith("/admin/walkins")) {
+      return {
+        title: "Live Operations & Walk-ins",
+        subtitle: "Live occupancy, spot walk-in counter, active timers, and turnover alerts",
+      };
+    }
     if (pathname.startsWith("/admin/bookings")) {
       return {
         title: "Bookings",
@@ -214,6 +221,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       return {
         title: "Customers",
         subtitle: "Manage customer profiles and booking history",
+      };
+    }
+    if (pathname.startsWith("/admin/memberships")) {
+      return {
+        title: "Members & Passes",
+        subtitle: "Monthly plans, 10-session punch passes, and QR check-ins",
       };
     }
     if (pathname.startsWith("/admin/walkins")) {
@@ -305,7 +318,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   return (
     <div className="min-h-screen bg-[#EBF2FA] flex flex-col lg:flex-row text-slate-900 font-sans antialiased p-0 lg:p-4 gap-0 lg:gap-5 selection:bg-[#1D68BD] selection:text-white">
       {/* Mobile Top Header */}
-      <div className="lg:hidden bg-white/95 backdrop-blur-md text-slate-900 p-3 flex justify-between items-center border-b border-slate-200 sticky top-0 z-50 shadow-2xs">
+      <div className="lg:hidden bg-white/95 backdrop-blur-md text-slate-900 p-3 flex justify-between items-center border-b border-slate-200 sticky top-0 z-50 shadow-sm">
         <div className="flex items-center gap-2">
           <MakLogo variant="mark" size="sm" />
           <div>
@@ -333,7 +346,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       {sidebarOpen && (
         <div
           onClick={() => setSidebarOpen(false)}
-          className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-30 lg:hidden transition-opacity"
+          className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-30 lg:hidden transition-opacity"
         />
       )}
 
@@ -443,7 +456,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <button
                 type="button"
                 onClick={() => setNotificationsOpen(!notificationsOpen)}
-                className="w-8 h-8 rounded-2xl bg-white border border-white shadow-xs flex items-center justify-center relative text-slate-600 hover:text-slate-900 cursor-pointer transition active:scale-95"
+                className="w-8 h-8 rounded-2xl bg-white border border-white shadow-sm flex items-center justify-center relative text-slate-600 hover:text-slate-900 cursor-pointer transition active:scale-95"
                 title="Operational Notifications"
               >
                 <Bell className="w-4 h-4 stroke-[1.75]" />
@@ -534,7 +547,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <button
                 type="button"
                 onClick={() => setProfileOpen(!profileOpen)}
-                className="h-8 pl-1 pr-2.5 rounded-2xl bg-white border border-white shadow-xs flex items-center gap-2 hover:bg-slate-50 transition active:scale-95 cursor-pointer"
+                className="h-8 pl-1 pr-2.5 rounded-2xl bg-white border border-white shadow-sm flex items-center gap-2 hover:bg-slate-50 transition active:scale-95 cursor-pointer"
                 title="Account & Sign Out"
               >
                 <div className="w-6 h-6 rounded-xl bg-slate-800 text-white font-bold text-[10px] flex items-center justify-center shrink-0">
@@ -556,7 +569,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                   <div className="absolute right-0 mt-2 w-60 bg-white rounded-3xl p-3.5 shadow-xl border border-slate-100 z-50 space-y-2.5 animate-in fade-in zoom-in-95 duration-150">
                     <div className="px-1 py-1 border-b border-slate-100 pb-2.5">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-2xl bg-slate-900 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
+                        <div className="w-9 h-9 rounded-2xl bg-slate-900 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-sm">
                           {user?.name ? user.name.charAt(0).toUpperCase() : "P"}
                         </div>
                         <div className="overflow-hidden">

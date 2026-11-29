@@ -33,6 +33,8 @@ function BookingContent() {
   const searchParams = useSearchParams();
   const paramType = searchParams.get("type")?.toUpperCase();
   const initialType: "PUBLIC" | "FAMILY" = paramType === "PUBLIC" ? "PUBLIC" : "FAMILY";
+  const paramGuests = parseInt(searchParams.get("guests") || "", 10);
+  const paramHours = parseInt(searchParams.get("hours") || "", 10);
 
   // Streamlined 3-Step Wizard:
   // Step 1: Session & Slot (Type, Date, Time Slot, Duration & Guests, Price)
@@ -43,8 +45,16 @@ function BookingContent() {
   const [bookingType, setBookingType] = useState<"PUBLIC" | "FAMILY">(initialType);
   const [date, setDate] = useState<string>("");
   const [startTime, setStartTime] = useState<string>("16:00");
-  const [durationHours, setDurationHours] = useState<number>(1);
-  const [guestCount, setGuestCount] = useState<number>(initialType === "FAMILY" ? 8 : 2);
+  const [durationHours, setDurationHours] = useState<number>(
+    Number.isInteger(paramHours) && paramHours >= 1 && paramHours <= 4 ? paramHours : 1
+  );
+  const [guestCount, setGuestCount] = useState<number>(
+    Number.isInteger(paramGuests) && paramGuests >= 1
+      ? paramGuests
+      : initialType === "FAMILY"
+      ? 8
+      : 2
+  );
 
   // Time Slot Filter (All vs Day vs Evening)
   const [slotFilter, setSlotFilter] = useState<"ALL" | "DAY" | "EVENING">("ALL");
@@ -56,8 +66,14 @@ function BookingContent() {
   const [customerPlace, setCustomerPlace] = useState("");
   const [notes, setNotes] = useState("");
 
-  // Payment Method choice
+  // Payment Method & Family Option choice
   const [selectedPayMethod, setSelectedPayMethod] = useState<"UPI" | "CARD" | "NETBANKING">("UPI");
+  const [paymentOption, setPaymentOption] = useState<"ADVANCE" | "FULL">("ADVANCE");
+  const [simulatedOrder, setSimulatedOrder] = useState<{
+    orderId: string;
+    amount: number;
+    keyId?: string;
+  } | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +86,7 @@ function BookingContent() {
   // Mobile OTP Verification State
   const [isPhoneVerified, setIsPhoneVerified] = useState(false);
   const [verifiedPhone, setVerifiedPhone] = useState("");
+  const [otpProofToken, setOtpProofToken] = useState<string | null>(null);
   const [showOtpModal, setShowOtpModal] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [otpSending, setOtpSending] = useState(false);
@@ -96,8 +113,33 @@ function BookingContent() {
   const [holdExpiresAt, setHoldExpiresAt] = useState<Date | null>(null);
   const [holdTtlMinutes, setHoldTtlMinutes] = useState<number>(15);
   const [maxCapacity, setMaxCapacity] = useState<number>(25);
+  const [poolConfig, setPoolConfig] = useState({
+    openHour: 9,
+    closeHour: 23,
+    publicEndHour: 16,
+    defaultPublicRate: 150,
+    defaultFamilyBaseRate: 1500,
+    familyBaseGuests: 12,
+    familyExtraRate: 100,
+    familyAdvanceAmount: 750,
+    maintenanceMode: false,
+    maintenanceMessage: null as string | null,
+  });
   const [secondsRemaining, setSecondsRemaining] = useState<number | null>(null);
   const [confirmedBooking, setConfirmedBooking] = useState<any>(null);
+
+  useEffect(() => {
+    fetch("/api/pool-config")
+      .then((res) => res.json())
+      .then((cfg) => {
+        if (cfg && !cfg.error) {
+          setPoolConfig((prev) => ({ ...prev, ...cfg }));
+          if (cfg.maxCapacity) setMaxCapacity(cfg.maxCapacity);
+          if (cfg.holdTtlMinutes) setHoldTtlMinutes(cfg.holdTtlMinutes);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Pool Timezone helper values (Asia/Kolkata)
   const todayIST = useMemo(() => getPoolDate(), []);
@@ -205,9 +247,13 @@ function BookingContent() {
   }, [holdExpiresAt, wizardStep, confirmedBooking]);
 
   // Session limits & duration clamping
-  const sessionEndHour = bookingType === "PUBLIC" ? 16 : 23;
+  const sessionEndHour =
+    bookingType === "PUBLIC" ? poolConfig.publicEndHour : poolConfig.closeHour;
   const [startH] = startTime.split(":").map(Number);
-  const maxAllowedHours = Math.max(1, Math.min(4, sessionEndHour - (startH || 9)));
+  const maxAllowedHours = Math.max(
+    1,
+    Math.min(4, sessionEndHour - (startH || poolConfig.openHour))
+  );
 
   useEffect(() => {
     if (durationHours > maxAllowedHours) {
@@ -282,21 +328,31 @@ function BookingContent() {
     return `${String(h12).padStart(2, "0")}:${String(m || 0).padStart(2, "0")} ${period}`;
   };
 
-  // Available Slot Choices
-  const publicSlots = ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00"];
-  const familySlots = [
-    "09:00", "10:00", "11:00", "12:00", "13:00", "14:00",
-    "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00"
-  ];
+  // Available Slot Choices (dynamic from PoolSetting)
+  const publicSlots = useMemo(() => {
+    const arr: string[] = [];
+    for (let h = poolConfig.openHour; h < poolConfig.publicEndHour; h++) {
+      arr.push(`${String(h).padStart(2, "0")}:00`);
+    }
+    return arr;
+  }, [poolConfig.openHour, poolConfig.publicEndHour]);
+
+  const familySlots = useMemo(() => {
+    const arr: string[] = [];
+    for (let h = poolConfig.openHour; h < poolConfig.closeHour; h++) {
+      arr.push(`${String(h).padStart(2, "0")}:00`);
+    }
+    return arr;
+  }, [poolConfig.openHour, poolConfig.closeHour]);
   const allSlots = bookingType === "PUBLIC" ? publicSlots : familySlots;
 
   const activeSlots = useMemo(() => {
     if (bookingType === "PUBLIC" || slotFilter === "ALL") return allSlots;
     if (slotFilter === "DAY") {
-      return allSlots.filter((s) => Number(s.split(":")[0]) < 16);
+      return allSlots.filter((s) => Number(s.split(":")[0]) < poolConfig.publicEndHour);
     }
-    return allSlots.filter((s) => Number(s.split(":")[0]) >= 16);
-  }, [allSlots, bookingType, slotFilter]);
+    return allSlots.filter((s) => Number(s.split(":")[0]) >= poolConfig.publicEndHour);
+  }, [allSlots, bookingType, slotFilter, poolConfig.publicEndHour]);
 
   const isSlotPastToday = (slot: string) => {
     if (date !== todayIST) return false;
@@ -314,17 +370,22 @@ function BookingContent() {
     }
   }, [daySlots, startTime, activeSlots]);
 
-  // Pricing calculations
+  // Pricing calculations (mirrors authoritative server config)
   const isFamily = bookingType === "FAMILY";
-  const extraGuests = isFamily ? Math.max(0, guestCount - 12) : 0;
-  const extraGuestFee = isFamily ? extraGuests * 100 * durationHours : 0;
-  const clientBaseTotal = isFamily ? 1500 * durationHours : 150 * guestCount * durationHours;
+  const extraGuests = isFamily ? Math.max(0, guestCount - poolConfig.familyBaseGuests) : 0;
+  const extraGuestFee = isFamily ? extraGuests * poolConfig.familyExtraRate * durationHours : 0;
+  const clientBaseTotal = isFamily
+    ? poolConfig.defaultFamilyBaseRate * durationHours
+    : poolConfig.defaultPublicRate * guestCount * durationHours;
   const clientComputedTotal = clientBaseTotal + extraGuestFee;
   const computedTotal = availResult?.pricing?.totalPrice ?? clientComputedTotal;
 
-  const requiredPaymentAmount = isFamily
-    ? (availResult?.pricing?.advanceRequired ?? 750)
+  const baseAdvanceAmount = isFamily
+    ? Math.min(computedTotal, availResult?.pricing?.advanceRequired ?? poolConfig.familyAdvanceAmount)
     : computedTotal;
+
+  const requiredPaymentAmount =
+    isFamily && paymentOption === "FULL" ? computedTotal : baseAdvanceAmount;
 
   const remainingArrivalBalance = isFamily
     ? Math.max(0, computedTotal - requiredPaymentAmount)
@@ -473,6 +534,7 @@ function BookingContent() {
 
       setIsPhoneVerified(true);
       setVerifiedPhone(customerPhone);
+      setOtpProofToken(data.otpProofToken || null);
       setShowOtpModal(false);
       setOtpCode("");
 
@@ -519,44 +581,140 @@ function BookingContent() {
     }
   };
 
-  // Step 3: Complete Payment & Confirm Booking
-  const handleCompletePayment = async () => {
+  const verifyPaymentAndConfirm = async (payload: {
+    orderId: string;
+    paymentId: string;
+    signature?: string;
+  }) => {
     setLoading(true);
     setError(null);
-
     try {
-      const res = await fetch("/api/bookings/create", {
+      const res = await fetch("/api/payments/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          orderId: payload.orderId,
+          paymentId: payload.paymentId,
+          signature: payload.signature,
           holdToken,
-          customerName,
-          customerPhone,
-          customerEmail,
-          customerPlace,
-          bookingType,
-          date,
-          bookingDate: date,
-          startTime,
-          endTime,
-          guestCount,
-          notes,
-          isStaffCreated: false,
-          paymentMethod: selectedPayMethod === "UPI" ? "UPI" : "GATEWAY",
-          initialAmount: requiredPaymentAmount,
-          transactionRef: `TRX-${Date.now()}`,
+          paymentOption: isFamily ? paymentOption : "FULL",
+          otpProofToken,
+          bookingDetails: {
+            bookingType,
+            date,
+            startTime,
+            endTime,
+            guestCount,
+            customerName: customerName.trim(),
+            customerPhone: customerPhone.trim(),
+            customerEmail: customerEmail.trim() || undefined,
+            customerPlace: customerPlace.trim(),
+            notes: notes.trim() || undefined,
+          },
         }),
       });
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || "Failed to confirm booking.");
+        throw new Error(data.error || "Payment verification failed.");
       }
 
+      setSimulatedOrder(null);
       setConfirmedBooking(data.booking);
     } catch (err: any) {
       setError(err.message || "Payment verification failed.");
     } finally {
+      setLoading(false);
+    }
+  };
+
+  // Step 3: Create Payment Order and launch Checkout (Simulated or Razorpay)
+  const handleCompletePayment = async () => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const orderRes = await fetch("/api/payments/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          holdToken,
+          paymentOption: isFamily ? paymentOption : "FULL",
+          customerName: customerName.trim(),
+          customerPhone: customerPhone.trim(),
+          otpProofToken,
+        }),
+      });
+
+      const order = await orderRes.json();
+      if (!orderRes.ok) {
+        throw new Error(order.error || "Failed to initialize payment checkout.");
+      }
+
+      if (order.isSimulated) {
+        setLoading(false);
+        setSimulatedOrder({
+          orderId: order.orderId,
+          amount: order.amount,
+          keyId: order.keyId,
+        });
+        return;
+      }
+
+      if (order.provider === "RAZORPAY") {
+        // Dynamically load Razorpay SDK if not present
+        await new Promise<void>((resolve, reject) => {
+          if ((window as any).Razorpay) {
+            resolve();
+            return;
+          }
+          const script = document.createElement("script");
+          script.src = "https://checkout.razorpay.com/v1/checkout.js";
+          script.onload = () => resolve();
+          script.onerror = () => reject(new Error("Failed to load Razorpay payment SDK."));
+          document.body.appendChild(script);
+        });
+
+        const RazorpayCtor = (window as any).Razorpay;
+        const rzp = new RazorpayCtor({
+          key: order.keyId,
+          amount: Math.round(order.amount * 100),
+          currency: order.currency || "INR",
+          name: "M.A.K Indoor Pool",
+          description: `${bookingType === "FAMILY" ? "Exclusive Family" : "Public Swimming"} Session (${date})`,
+          order_id: order.orderId,
+          prefill: {
+            name: customerName.trim(),
+            contact: customerPhone.replace(/\D/g, "").slice(-10),
+            email: customerEmail.trim() || undefined,
+          },
+          method: {
+            upi: selectedPayMethod === "UPI",
+            card: selectedPayMethod === "CARD",
+            netbanking: selectedPayMethod === "NETBANKING",
+          },
+          handler: async (response: any) => {
+            await verifyPaymentAndConfirm({
+              orderId: response.razorpay_order_id,
+              paymentId: response.razorpay_payment_id,
+              signature: response.razorpay_signature,
+            });
+          },
+          modal: {
+            ondismiss: () => setLoading(false),
+          },
+        });
+        rzp.on("payment.failed", (resp: any) => {
+          setError(resp?.error?.description || "Payment was declined. Please retry.");
+          setLoading(false);
+        });
+        rzp.open();
+        return;
+      }
+
+      throw new Error(`Unsupported gateway provider: ${order.provider}`);
+    } catch (err: any) {
+      setError(err.message || "Payment initialization failed.");
       setLoading(false);
     }
   };
@@ -579,7 +737,7 @@ function BookingContent() {
               {wizardStep === 1 ? (
                 <Link
                   href="/"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white border border-slate-200 px-3.5 py-1.5 rounded-full shadow-2xs transition active:scale-95"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white border border-slate-200 px-3.5 py-1.5 rounded-full shadow-sm transition active:scale-95"
                 >
                   <ChevronLeft className="w-3.5 h-3.5 text-slate-400" />
                   <span>Home</span>
@@ -588,7 +746,7 @@ function BookingContent() {
                 <button
                   type="button"
                   onClick={() => goToStep((wizardStep - 1) as any)}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white border border-slate-200 px-3.5 py-1.5 rounded-full shadow-2xs transition active:scale-95"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white border border-slate-200 px-3.5 py-1.5 rounded-full shadow-sm transition active:scale-95"
                 >
                   <ChevronLeft className="w-3.5 h-3.5 text-slate-400" />
                   <span>Back</span>
@@ -596,7 +754,7 @@ function BookingContent() {
               )}
 
               {/* Step Badge */}
-              <div className="inline-flex items-center gap-2 bg-white border border-slate-200 px-3.5 py-1.5 rounded-full shadow-2xs text-xs font-medium text-slate-600">
+              <div className="inline-flex items-center gap-2 bg-white border border-slate-200 px-3.5 py-1.5 rounded-full shadow-sm text-xs font-medium text-slate-600">
                 <span className="font-semibold text-[#1D68BD]">
                   Step {wizardStep} of 3
                 </span>
@@ -662,7 +820,7 @@ function BookingContent() {
                 type="button"
                 onClick={() => setBookingType("FAMILY")}
                 className={`w-full text-left p-4 sm:p-5 rounded-2xl transition-all relative select-none border-2 ${bookingType === "FAMILY"
-                  ? "bg-blue-50/60 border-[#1D68BD] shadow-xs ring-1 ring-[#1D68BD]"
+                  ? "bg-blue-50/60 border-[#1D68BD] shadow-sm ring-1 ring-[#1D68BD]"
                   : "bg-white hover:bg-slate-50 border-slate-200"
                   }`}
               >
@@ -718,7 +876,7 @@ function BookingContent() {
                 type="button"
                 onClick={() => setBookingType("PUBLIC")}
                 className={`w-full text-left p-4 sm:p-5 rounded-2xl transition-all relative select-none border-2 ${bookingType === "PUBLIC"
-                  ? "bg-blue-50/60 border-[#1D68BD] shadow-xs ring-1 ring-[#1D68BD]"
+                  ? "bg-blue-50/60 border-[#1D68BD] shadow-sm ring-1 ring-[#1D68BD]"
                   : "bg-white hover:bg-slate-50 border-slate-200"
                   }`}
               >
@@ -771,7 +929,7 @@ function BookingContent() {
             </div>
 
             {/* Date Selection */}
-            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs space-y-3">
+            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-sm space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Calendar className="w-4 h-4 text-[#1D68BD]" />
@@ -803,7 +961,7 @@ function BookingContent() {
                       type="button"
                       onClick={() => setDate(dateVal)}
                       className={`p-2.5 rounded-xl border text-center transition select-none active:scale-95 ${isSelected
-                        ? "bg-[#1D68BD] text-white border-[#1D68BD] shadow-xs"
+                        ? "bg-[#1D68BD] text-white border-[#1D68BD] shadow-sm"
                         : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700"
                         }`}
                     >
@@ -835,7 +993,7 @@ function BookingContent() {
             </div>
 
             {/* Time Slot Selection */}
-            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs space-y-3">
+            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-sm space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Clock className="w-4 h-4 text-[#1D68BD]" />
@@ -854,14 +1012,14 @@ function BookingContent() {
                   <button
                     type="button"
                     onClick={() => setSlotFilter("ALL")}
-                    className={`flex-1 py-1 rounded-lg transition ${slotFilter === "ALL" ? "bg-white text-slate-900 shadow-2xs font-semibold" : "text-slate-600"}`}
+                    className={`flex-1 py-1 rounded-lg transition ${slotFilter === "ALL" ? "bg-white text-slate-900 shadow-sm font-semibold" : "text-slate-600"}`}
                   >
                     All Slots
                   </button>
                   <button
                     type="button"
                     onClick={() => setSlotFilter("DAY")}
-                    className={`flex-1 py-1 rounded-lg transition flex items-center justify-center gap-1.5 ${slotFilter === "DAY" ? "bg-white text-slate-900 shadow-2xs font-semibold" : "text-slate-600"}`}
+                    className={`flex-1 py-1 rounded-lg transition flex items-center justify-center gap-1.5 ${slotFilter === "DAY" ? "bg-white text-slate-900 shadow-sm font-semibold" : "text-slate-600"}`}
                   >
                     <Sun className="w-3.5 h-3.5 text-amber-500" />
                     <span>Day (9 AM–4 PM)</span>
@@ -869,7 +1027,7 @@ function BookingContent() {
                   <button
                     type="button"
                     onClick={() => setSlotFilter("EVENING")}
-                    className={`flex-1 py-1 rounded-lg transition flex items-center justify-center gap-1.5 ${slotFilter === "EVENING" ? "bg-white text-slate-900 shadow-2xs font-semibold" : "text-slate-600"}`}
+                    className={`flex-1 py-1 rounded-lg transition flex items-center justify-center gap-1.5 ${slotFilter === "EVENING" ? "bg-white text-slate-900 shadow-sm font-semibold" : "text-slate-600"}`}
                   >
                     <Moon className="w-3.5 h-3.5 text-indigo-500" />
                     <span>Evening (4 PM–11 PM)</span>
@@ -897,7 +1055,7 @@ function BookingContent() {
                         setStartTime(slot);
                       }}
                       className={`p-2.5 rounded-xl border text-center transition-all select-none active:scale-95 ${isSelected
-                        ? "bg-[#1D68BD] border-[#1D68BD] text-white shadow-xs font-semibold"
+                        ? "bg-[#1D68BD] border-[#1D68BD] text-white shadow-sm font-semibold"
                         : isPast
                           ? "border-slate-100 bg-slate-50 text-slate-400 cursor-not-allowed opacity-50"
                           : isBooked
@@ -952,7 +1110,7 @@ function BookingContent() {
             </div>
 
             {/* Duration & Guests */}
-            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs space-y-4">
+            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-sm space-y-4">
               {/* Duration Section */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
@@ -981,7 +1139,7 @@ function BookingContent() {
                           className={`py-2 px-1 rounded-xl border text-center transition select-none active:scale-95 ${collides
                             ? "bg-slate-50 border-slate-200 text-slate-300 cursor-not-allowed"
                             : durationHours === h
-                              ? "bg-[#1D68BD] text-white border-[#1D68BD] font-semibold shadow-xs"
+                              ? "bg-[#1D68BD] text-white border-[#1D68BD] font-semibold shadow-sm"
                               : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100 font-medium"
                             }`}
                         >
@@ -1129,7 +1287,7 @@ function BookingContent() {
             </div>
 
             {/* Order Summary Card */}
-            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs space-y-3">
+            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-sm space-y-3">
               <h3 className="text-sm font-semibold text-slate-900 pb-2 border-b border-slate-100">
                 Booking Summary
               </h3>
@@ -1179,7 +1337,7 @@ function BookingContent() {
             </div>
 
             {/* Guest Information Form */}
-            <div id="guest-info-card" className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs space-y-3.5">
+            <div id="guest-info-card" className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-sm space-y-3.5">
               <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
                 <User className="w-4 h-4 text-[#1D68BD]" />
                 <h3 className="text-sm font-semibold text-slate-900">
@@ -1257,17 +1415,19 @@ function BookingContent() {
                         onChange={(e) => {
                           const val = e.target.value;
                           setCustomerPhone(val);
-                          if (val !== verifiedPhone) setIsPhoneVerified(false);
+                          if (val !== verifiedPhone) {
+                            setIsPhoneVerified(false);
+                            setOtpProofToken(null);
+                          }
                           if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: undefined }));
                           if (error) setError(null);
                         }}
-                        className={`w-full pl-9 pr-3.5 py-3 sm:py-2.5 rounded-xl text-base sm:text-xs font-medium tracking-normal tabular-nums transition focus:outline-none focus:ring-2 ${
-                          fieldErrors.phone
-                            ? "bg-rose-50/80 border-2 border-rose-500 text-rose-950 focus:ring-rose-400/30"
-                            : isPhoneVerified && customerPhone === verifiedPhone
+                        className={`w-full pl-9 pr-3.5 py-3 sm:py-2.5 rounded-xl text-base sm:text-xs font-medium tracking-normal tabular-nums transition focus:outline-none focus:ring-2 ${fieldErrors.phone
+                          ? "bg-rose-50/80 border-2 border-rose-500 text-rose-950 focus:ring-rose-400/30"
+                          : isPhoneVerified && customerPhone === verifiedPhone
                             ? "bg-emerald-50/40 border border-emerald-300 text-slate-900 focus:ring-emerald-400/30"
                             : "bg-slate-50 border border-slate-200 text-slate-900 focus:ring-[#1D68BD]"
-                        }`}
+                          }`}
                       />
                       <Phone className={`w-4 h-4 absolute left-3 top-3.5 sm:top-3 pointer-events-none ${fieldErrors.phone ? "text-rose-500" : isPhoneVerified && customerPhone === verifiedPhone ? "text-emerald-600" : "text-slate-400"}`} />
                     </div>
@@ -1439,7 +1599,7 @@ function BookingContent() {
             </div>
 
             {/* Payment Details Card */}
-            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs space-y-4">
+            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-sm space-y-4">
               <h3 className="text-sm font-semibold text-slate-900 pb-2 border-b border-slate-100">
                 Payment Details
               </h3>
@@ -1453,6 +1613,40 @@ function BookingContent() {
                   <span className="font-normal">Session:</span>
                   <span className="font-medium text-slate-900 tabular-nums">{date} • {formatTimeSlot(startTime)} ({durationHours}h)</span>
                 </div>
+                {isFamily && computedTotal > baseAdvanceAmount && (
+                  <div className="space-y-2 pt-2 border-t border-slate-200">
+                    <span className="block text-[11px] font-semibold text-slate-700">
+                      Choose Payment Option
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPaymentOption("ADVANCE")}
+                        className={`p-2.5 rounded-xl border text-left transition ${
+                          paymentOption === "ADVANCE"
+                            ? "bg-sky-50 border-[#1D68BD] text-slate-900"
+                            : "bg-white border-slate-200 text-slate-600"
+                        }`}
+                      >
+                        <div className="font-bold text-xs tabular-nums">₹{baseAdvanceAmount} Advance</div>
+                        <div className="text-[10px] text-slate-500">Pay balance at counter</div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPaymentOption("FULL")}
+                        className={`p-2.5 rounded-xl border text-left transition ${
+                          paymentOption === "FULL"
+                            ? "bg-sky-50 border-[#1D68BD] text-slate-900"
+                            : "bg-white border-slate-200 text-slate-600"
+                        }`}
+                      >
+                        <div className="font-bold text-xs tabular-nums">₹{computedTotal} Full</div>
+                        <div className="text-[10px] text-slate-500">Nothing due on arrival</div>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex justify-between text-slate-600 pt-2 border-t border-slate-200">
                   <span className="font-normal">Amount to Pay Now:</span>
                   <span className="font-bold text-base text-emerald-700 tabular-nums">₹{requiredPaymentAmount}</span>
@@ -1475,7 +1669,7 @@ function BookingContent() {
                     type="button"
                     onClick={() => setSelectedPayMethod("UPI")}
                     className={`py-3 px-2 rounded-xl border text-center transition active:scale-95 select-none ${selectedPayMethod === "UPI"
-                      ? "bg-[#1D68BD] text-white border-[#1D68BD] font-semibold shadow-xs"
+                      ? "bg-[#1D68BD] text-white border-[#1D68BD] font-semibold shadow-sm"
                       : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100 font-medium"
                       }`}
                   >
@@ -1487,7 +1681,7 @@ function BookingContent() {
                     type="button"
                     onClick={() => setSelectedPayMethod("CARD")}
                     className={`py-3 px-2 rounded-xl border text-center transition active:scale-95 select-none ${selectedPayMethod === "CARD"
-                      ? "bg-[#1D68BD] text-white border-[#1D68BD] font-semibold shadow-xs"
+                      ? "bg-[#1D68BD] text-white border-[#1D68BD] font-semibold shadow-sm"
                       : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100 font-medium"
                       }`}
                   >
@@ -1499,7 +1693,7 @@ function BookingContent() {
                     type="button"
                     onClick={() => setSelectedPayMethod("NETBANKING")}
                     className={`py-3 px-2 rounded-xl border text-center transition active:scale-95 select-none ${selectedPayMethod === "NETBANKING"
-                      ? "bg-[#1D68BD] text-white border-[#1D68BD] font-semibold shadow-xs"
+                      ? "bg-[#1D68BD] text-white border-[#1D68BD] font-semibold shadow-sm"
                       : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100 font-medium"
                       }`}
                   >
@@ -1569,7 +1763,7 @@ function BookingContent() {
           <div className="max-w-md mx-auto space-y-4 animate-in fade-in zoom-in-95 duration-200">
             {/* Header */}
             <div className="text-center space-y-1 pb-1">
-              <div className="w-12 h-12 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shadow-xs">
+              <div className="w-12 h-12 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shadow-sm">
                 <CheckCircle2 className="w-7 h-7 stroke-[2.5]" />
               </div>
               <h2 className="text-2xl font-bold tracking-tight text-slate-900">
@@ -1604,7 +1798,7 @@ function BookingContent() {
 
         {/* Mobile Verification OTP Modal */}
         {showOtpModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in">
             <div className="w-full max-w-sm bg-white rounded-2xl p-5 sm:p-6 shadow-2xl border border-slate-100 space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h3 className="text-sm font-bold text-slate-900 tracking-tight">Verify Mobile Number</h3>
@@ -1692,7 +1886,7 @@ function BookingContent() {
                   <button
                     type="submit"
                     disabled={otpVerifying || otpCode.length < 4}
-                    className="px-4 py-2 bg-[#1D68BD] hover:bg-[#155299] active:scale-95 text-white font-semibold rounded-xl text-xs shadow-xs transition flex items-center gap-1.5 disabled:opacity-50"
+                    className="px-4 py-2 bg-[#1D68BD] hover:bg-[#155299] active:scale-95 text-white font-semibold rounded-xl text-xs shadow-sm transition flex items-center gap-1.5 disabled:opacity-50"
                   >
                     {otpVerifying ? (
                       <>
@@ -1708,6 +1902,78 @@ function BookingContent() {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* Simulated Checkout Confirmation Modal (Test/Staging Mode) */}
+        {simulatedOrder && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm">
+            <div className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl border border-slate-100 space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <span className="text-[10px] uppercase tracking-wider font-bold text-[#1D68BD] block">
+                    Test Checkout Gateway
+                  </span>
+                  <h3 className="text-base font-bold text-slate-900">Authorize Payment</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSimulatedOrder(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                  aria-label="Cancel payment"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80 space-y-1.5 text-xs">
+                <div className="flex justify-between text-slate-500">
+                  <span>Order Reference</span>
+                  <span className="font-mono text-[11px] font-semibold text-slate-700">
+                    {simulatedOrder.orderId.slice(0, 22)}
+                  </span>
+                </div>
+                <div className="flex justify-between text-slate-500">
+                  <span>Method</span>
+                  <span className="font-semibold text-slate-800">{selectedPayMethod}</span>
+                </div>
+                <div className="flex justify-between text-slate-900 pt-2 border-t border-slate-200 font-bold text-sm">
+                  <span>Payable Total</span>
+                  <span className="text-emerald-700 tabular-nums">₹{simulatedOrder.amount}</span>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-1">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() =>
+                    verifyPaymentAndConfirm({
+                      orderId: simulatedOrder.orderId,
+                      paymentId: `pay_sim_${Date.now()}`,
+                    })
+                  }
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>{loading ? "Verifying..." : `Authorize ₹${simulatedOrder.amount} Payment`}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() =>
+                    verifyPaymentAndConfirm({
+                      orderId: simulatedOrder.orderId,
+                      paymentId: `fail_sim_${Date.now()}`,
+                    })
+                  }
+                  className="w-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold py-2.5 rounded-xl text-xs transition"
+                >
+                  Simulate Declined Payment
+                </button>
+              </div>
             </div>
           </div>
         )}

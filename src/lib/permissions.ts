@@ -13,6 +13,7 @@ export const PERMISSIONS = {
   PAYMENTS_CREATE: "payments:create",
   REFUNDS_DECIDE: "refunds:decide", // Owner/SuperAdmin only
   WALKIN_MANAGE: "walkin:manage",
+  MEMBERSHIPS_MANAGE: "memberships:manage",
 
   // Operations
   MAINTENANCE_VIEW: "maintenance:view",
@@ -43,6 +44,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<Role, PermissionCode[]> = {
     PERMISSIONS.PAYMENTS_VIEW,
     PERMISSIONS.PAYMENTS_CREATE,
     PERMISSIONS.WALKIN_MANAGE,
+    PERMISSIONS.MEMBERSHIPS_MANAGE,
     PERMISSIONS.MAINTENANCE_VIEW,
     PERMISSIONS.MAINTENANCE_LOG,
     PERMISSIONS.CLOSING_SUBMIT,
@@ -64,32 +66,52 @@ export function hasPermission(
     return true;
   }
 
-  // Hard safety boundary: Refunds & Settings changes are OWNER-ONLY
+  // Hard safety boundary: Refunds, Settings, Staff, Closing Review, and Audit Trail are OWNER-ONLY
   if (
     requiredPermission === PERMISSIONS.REFUNDS_DECIDE ||
     requiredPermission === PERMISSIONS.SETTINGS_MANAGE ||
     requiredPermission === PERMISSIONS.STAFF_MANAGE ||
-    requiredPermission === PERMISSIONS.CLOSING_REVIEW
+    requiredPermission === PERMISSIONS.CLOSING_REVIEW ||
+    requiredPermission === PERMISSIONS.AUDIT_VIEW
   ) {
     return false;
   }
 
   if (userRole === "STAFF") {
+    if (userPermissionsJson === null || userPermissionsJson === undefined || userPermissionsJson === "") {
+      return ROLE_DEFAULT_PERMISSIONS.STAFF.includes(requiredPermission);
+    }
     let customPerms: string[] = [];
-    if (userPermissionsJson) {
-      try {
-        customPerms = JSON.parse(userPermissionsJson);
-      } catch {
-        customPerms = [];
-      }
+    try {
+      const parsed = JSON.parse(userPermissionsJson);
+      customPerms = Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return false;
     }
-    // If staff has custom permissions assigned, check that; otherwise default permissions
-    if (customPerms.length > 0) {
-      return customPerms.includes(requiredPermission);
+    // Note: "[]" is the Prisma schema default for newly created users without custom perms;
+    // explicit ["NONE"] revokes all permissions while keeping schema @default("[]") backward-compatible.
+    if (customPerms.length === 0) {
+      return ROLE_DEFAULT_PERMISSIONS.STAFF.includes(requiredPermission);
     }
-    return ROLE_DEFAULT_PERMISSIONS.STAFF.includes(requiredPermission);
+    if (customPerms.includes("NONE")) {
+      return false;
+    }
+    return customPerms.includes(requiredPermission);
   }
 
   return false;
+}
+
+/**
+ * Safely parses stored permission JSON without throwing on malformed values.
+ */
+export function parseUserPermissions(raw: unknown): string[] {
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((p): p is string => typeof p === "string") : [];
+  } catch {
+    return [];
+  }
 }
 

@@ -116,7 +116,7 @@ export default function AdminNotificationsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-[460px] flex flex-col items-center justify-center gap-3 bg-white rounded-3xl p-8 border border-white shadow-xs">
+      <div className="min-h-[460px] flex flex-col items-center justify-center gap-3 bg-white rounded-3xl p-8 border border-white shadow-sm">
         <div className="w-8 h-8 border-3 border-[#1D68BD] border-t-transparent rounded-full animate-spin" />
         <p className="text-xs font-bold text-slate-600">Loading operations notifications...</p>
       </div>
@@ -192,7 +192,7 @@ export default function AdminNotificationsPage() {
                 onClick={() => setActiveFilter(tab.id as any)}
                 className={`px-3.5 py-2 rounded-2xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
                   isActive
-                    ? "bg-[#1D68BD] text-white shadow-xs"
+                    ? "bg-[#1D68BD] text-white shadow-sm"
                     : "bg-slate-100 hover:bg-slate-200/70 text-slate-700"
                 }`}
               >
@@ -249,7 +249,7 @@ export default function AdminNotificationsPage() {
       {/* 3. Notifications List */}
       <div className="space-y-2.5">
         {filteredList.length === 0 ? (
-          <div className="bg-white rounded-3xl p-12 text-center border border-white shadow-xs space-y-3">
+          <div className="bg-white rounded-3xl p-12 text-center border border-white shadow-sm space-y-3">
             <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-6 h-6 stroke-[1.75]" />
             </div>
@@ -290,10 +290,10 @@ export default function AdminNotificationsPage() {
                   isRead
                     ? "bg-white/60 border-slate-200/60 opacity-60"
                     : isUrgent
-                    ? "bg-rose-50/70 border-rose-200 shadow-xs shadow-rose-200/30"
+                    ? "bg-rose-50/70 border-rose-200 shadow-sm shadow-rose-200/30"
                     : isImportant
                     ? "bg-amber-50/50 border-amber-200"
-                    : "bg-white border-white shadow-xs"
+                    : "bg-white border-white shadow-sm"
                 }`}
               >
                 {/* Left Content */}
@@ -353,7 +353,7 @@ export default function AdminNotificationsPage() {
 
                   <Link
                     href={item.actionUrl}
-                    className={`min-h-[44px] px-4 py-2 rounded-2xl text-xs font-black transition flex items-center gap-1.5 shadow-xs ${
+                    className={`min-h-[44px] px-4 py-2 rounded-2xl text-xs font-black transition flex items-center gap-1.5 shadow-sm ${
                       isUrgent
                         ? "bg-rose-600 hover:bg-rose-700 text-white"
                         : "bg-[#1D68BD] hover:bg-[#155299] text-white"

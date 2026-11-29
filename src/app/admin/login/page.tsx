@@ -105,44 +105,46 @@ function AdminLoginForm() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-lg text-xs shadow-xs transition"
+              className="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-lg text-xs shadow-sm transition"
             >
               {loading ? "Authenticating..." : "Sign In to Operations"}
             </button>
           </form>
 
-          {/* Demonstration Accounts Shortcut */}
-          <div className="mt-6 pt-5 border-t border-slate-100 space-y-2">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block text-center">
-              Quick Demonstration Accounts
-            </span>
-            <div className="grid grid-cols-3 gap-2 text-[11px]">
-              <button
-                type="button"
-                onClick={() => fillDemoAccount("+919999900002", "Password@123")}
-                className="p-2 border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-900 font-bold rounded-lg text-center transition"
-              >
-                Pool Owner
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemoAccount("+919999900003", "Password@123")}
-                className="p-2 border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-900 font-bold rounded-lg text-center transition"
-              >
-                Duty Staff
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemoAccount("+919999900001", "Password@123")}
-                className="p-2 border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-900 font-bold rounded-lg text-center transition"
-              >
-                Super Admin
-              </button>
+          {/* Demonstration Accounts Shortcut (Development Only) */}
+          {process.env.NODE_ENV !== "production" && (
+            <div className="mt-6 pt-5 border-t border-slate-100 space-y-2">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block text-center">
+                Quick Demonstration Accounts
+              </span>
+              <div className="grid grid-cols-3 gap-2 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => fillDemoAccount("+919999900002", "Password@123")}
+                  className="p-2 border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-900 font-bold rounded-lg text-center transition"
+                >
+                  Pool Owner
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fillDemoAccount("+919999900003", "Password@123")}
+                  className="p-2 border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-900 font-bold rounded-lg text-center transition"
+                >
+                  Duty Staff
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fillDemoAccount("+919999900001", "Password@123")}
+                  className="p-2 border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-900 font-bold rounded-lg text-center transition"
+                >
+                  Super Admin
+                </button>
+              </div>
+              <p className="text-[10px] text-slate-400 text-center mt-1">
+                (Dev seed password: <code>Password@123</code>)
+              </p>
             </div>
-            <p className="text-[10px] text-slate-400 text-center mt-1">
-              (Pre-configured with demo password: <code>Password@123</code>)
-            </p>
-          </div>
+          )}
         </div>
       </div>
     </div>

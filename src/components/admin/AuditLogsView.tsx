@@ -108,6 +108,11 @@ export default function AuditLogsView({
 
   const exportCsv = () => {
     if (logs.length === 0) return;
+    const escapeCell = (val: unknown) => {
+      const s = val === null || val === undefined ? "" : String(val);
+      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const headers = ["Timestamp", "Entity", "Entity ID", "Action", "Actor Name", "Actor Role", "Details", "IP Address"];
     const rows = logs.map((l) => [
       new Date(l.createdAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }),
@@ -116,18 +121,20 @@ export default function AuditLogsView({
       l.action,
       l.performedByUser?.name || "System / Guest",
       l.userRole || "N/A",
-      `"${(l.details || "").replace(/"/g, '""')}"`,
+      l.details || "",
       l.ipAddress || "N/A",
-    ]);
+    ].map(escapeCell));
 
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
+    const csvContent = "\uFEFF" + [headers.map(escapeCell).join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
+    link.setAttribute("href", url);
     link.setAttribute("download", `mak-pool-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const formatTimestamp = (isoDate: string) => {
@@ -189,8 +196,11 @@ export default function AuditLogsView({
   const ENTITY_TABS = [
     { id: "ALL", label: "All Records", count: pagination.total },
     { id: "BOOKING", label: "Bookings", count: entitySummary.BOOKING || 0 },
-    { id: "PAYMENT", label: "Payments", count: (entitySummary.PAYMENT || 0) + (entitySummary.REFUND || 0) },
-    { id: "WALKIN", label: "Walk-ins", count: entitySummary.WALKIN || 0 },
+    { id: "PAYMENT", label: "Payments", count: entitySummary.PAYMENT || 0 },
+    { id: "REFUND", label: "Refunds", count: entitySummary.REFUND || 0 },
+    { id: "MAINTENANCE", label: "Maintenance", count: entitySummary.MAINTENANCE || 0 },
+    { id: "COMPLAINT", label: "Complaints", count: entitySummary.COMPLAINT || 0 },
+    { id: "CUSTOMER", label: "Customers", count: entitySummary.CUSTOMER || 0 },
     { id: "SETTING", label: "Settings", count: entitySummary.SETTING || 0 },
     { id: "USER", label: "Staff & Users", count: entitySummary.USER || 0 },
     { id: "CLOSING", label: "Daily Closing", count: entitySummary.CLOSING || 0 },
@@ -222,7 +232,7 @@ export default function AuditLogsView({
               type="button"
               onClick={exportCsv}
               disabled={logs.length === 0}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-2xs transition active:scale-95 disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-sm transition active:scale-95 disabled:opacity-40"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Export CSV</span>
@@ -232,7 +242,7 @@ export default function AuditLogsView({
               type="button"
               onClick={fetchLogs}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[#1D68BD] hover:bg-[#155299] text-white shadow-2xs transition active:scale-95 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[#1D68BD] hover:bg-[#155299] text-white shadow-sm transition active:scale-95 disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
               <span>Refresh</span>
@@ -255,7 +265,7 @@ export default function AuditLogsView({
               }}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${
                 isActive
-                  ? "bg-[#1D68BD] text-white shadow-xs"
+                  ? "bg-[#1D68BD] text-white shadow-sm"
                   : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200/80 hover:bg-slate-50"
               }`}
             >
@@ -526,7 +536,7 @@ export default function AuditLogsView({
 
       {/* Log Detail Modal */}
       {selectedLog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in">
           <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-100 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">

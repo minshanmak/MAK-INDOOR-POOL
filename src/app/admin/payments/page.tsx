@@ -41,22 +41,22 @@ export default function AdminPaymentsPage() {
   }, []);
 
   const metrics = data?.metrics || {
-    todayCollection: 12750,
-    monthlyRevenue: 384500,
-    outstanding: 22500,
-    refundsMtd: 4500,
+    todayCollection: 0,
+    monthlyRevenue: 0,
+    outstanding: 0,
+    refundsMtd: 0,
   };
 
   const filteredTransactions = useMemo(() => {
     const list = data?.transactions || [];
     return list.filter((t: any) => {
       // Tab filter
-      if (activeTab === "RECEIVED" && t.status !== "Paid") return false;
+      if (activeTab === "RECEIVED" && t.status !== "Paid" && t.status !== "Partial") return false;
       if (activeTab === "PENDING" && t.status !== "Pending") return false;
       if (activeTab === "REFUNDS" && t.status !== "Refunded") return false;
 
       // Method filter
-      if (selectedMethod !== "ALL" && !t.method.toLowerCase().includes(selectedMethod.toLowerCase())) {
+      if (selectedMethod !== "ALL" && !String(t.method || "").toLowerCase().includes(selectedMethod.toLowerCase())) {
         return false;
       }
 
@@ -68,8 +68,8 @@ export default function AdminPaymentsPage() {
       // Search filter
       if (search.trim()) {
         const q = search.toLowerCase();
-        const matchId = t.id?.toLowerCase().includes(q);
-        const matchCustomer = t.customer?.toLowerCase().includes(q);
+        const matchId = t.id?.toLowerCase().includes(q) || t.bookingId?.toLowerCase().includes(q);
+        const matchCustomer = t.customer?.toLowerCase().includes(q) || t.phone?.toLowerCase().includes(q);
         if (!matchId && !matchCustomer) return false;
       }
 

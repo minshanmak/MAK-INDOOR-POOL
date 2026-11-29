@@ -15,12 +15,19 @@ export default function AdminClosingPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [targetDate, setTargetDate] = useState("");
+  const [userRole, setUserRole] = useState<string>("STAFF");
 
   useEffect(() => {
     setTargetDate(getPoolDate());
+    fetch("/api/auth/me")
+      .then((res) => res.json())
+      .then((d) => {
+        if (d?.user?.role) setUserRole(d.user.role);
+      })
+      .catch(() => {});
   }, []);
 
-  // Reconciliation inputs
+  // Reconciliation inputs (never pre-filled before submission so counter staff physically counts drawer)
   const [actualCash, setActualCash] = useState<number | string>("");
   const [actualUpi, setActualUpi] = useState<number | string>("");
   const [varianceReason, setVarianceReason] = useState("");
@@ -29,6 +36,7 @@ export default function AdminClosingPage() {
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; msg: string } | null>(null);
 
   const fetchClosingData = async (dateStr: string) => {
+    if (!dateStr) return;
     setLoading(true);
     setFeedback(null);
     try {
@@ -42,8 +50,8 @@ export default function AdminClosingPage() {
         setVarianceReason(json.closingRecord.varianceReason || "");
         setClosingNotes(json.closingRecord.notes || "");
       } else {
-        setActualCash(json.expectedCollections.cash);
-        setActualUpi(json.expectedCollections.upi);
+        setActualCash("");
+        setActualUpi("");
         setVarianceReason("");
         setClosingNotes("");
       }
@@ -55,19 +63,46 @@ export default function AdminClosingPage() {
   };
 
   useEffect(() => {
-    fetchClosingData(targetDate);
+    if (targetDate) {
+      fetchClosingData(targetDate);
+    }
   }, [targetDate]);
 
   const expectedCash = data?.expectedCollections?.cash || 0;
   const expectedUpi = data?.expectedCollections?.upi || 0;
   const expectedGateway = data?.expectedCollections?.gateway || 0;
+  const hasClosingSubmitted = Boolean(data?.closingRecord);
+  const isClosingReviewed = data?.closingRecord?.status === "REVIEWED";
+  const isOwnerOrAdmin = userRole === "POOL_OWNER" || userRole === "SUPER_ADMIN";
 
-  const actCashNum = Number(actualCash) || 0;
-  const actUpiNum = Number(actualUpi) || 0;
+  const hasEnteredCash = actualCash !== "" && actualCash !== null && actualCash !== undefined;
+  const hasEnteredUpi = actualUpi !== "" && actualUpi !== null && actualUpi !== undefined;
+  const actCashNum = hasEnteredCash ? Number(actualCash) || 0 : 0;
+  const actUpiNum = hasEnteredUpi ? Number(actualUpi) || 0 : 0;
 
-  const cashVariance = Math.round((actCashNum - expectedCash) * 100) / 100;
-  const upiVariance = Math.round((actUpiNum - expectedUpi) * 100) / 100;
+  const cashVariance = hasEnteredCash ? Math.round((actCashNum - expectedCash) * 100) / 100 : 0;
+  const upiVariance = hasEnteredUpi ? Math.round((actUpiNum - expectedUpi) * 100) / 100 : 0;
   const totalVariance = Math.round((cashVariance + upiVariance) * 100) / 100;
+
+  const handleReviewLock = async () => {
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/admin/closing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "REVIEW_CLOSING", date: targetDate }),
+      });
+      const resJson = await res.json();
+      if (!res.ok) throw new Error(resJson.error || "Failed to review closing.");
+      setFeedback({ type: "success", msg: "Daily closing verified and locked by Owner." });
+      fetchClosingData(targetDate);
+    } catch (err: any) {
+      setFeedback({ type: "error", msg: err.message || "Failed to lock closing." });
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,7 +147,7 @@ export default function AdminClosingPage() {
       </div>
 
       {feedback && (
-        <div className={`p-4 rounded-2xl text-xs flex items-center gap-2.5 shadow-xs ${
+        <div className={`p-4 rounded-2xl text-xs flex items-center gap-2.5 shadow-sm ${
           feedback.type === "success"
             ? "bg-emerald-50 border border-emerald-200 text-emerald-800"
             : "bg-red-50 border border-red-200 text-red-700"
@@ -140,15 +175,19 @@ export default function AdminClosingPage() {
               )}
             </div>
 
-            {/* Expected Summary Matrix */}
+            {/* Expected Summary Matrix (Blind until staff submits or Owner views) */}
             <div className="grid grid-cols-3 gap-3">
               <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs">
                 <span className="text-slate-500 block text-[11px]">System Expected Cash</span>
-                <strong className="text-base text-slate-900 block mt-0.5 tabular-nums">₹{expectedCash}</strong>
+                <strong className="text-base text-slate-900 block mt-0.5 tabular-nums">
+                  {hasClosingSubmitted || isOwnerOrAdmin ? `₹${expectedCash}` : "Hidden until submit"}
+                </strong>
               </div>
               <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs">
                 <span className="text-slate-500 block text-[11px]">System Expected UPI</span>
-                <strong className="text-base text-slate-900 block mt-0.5 tabular-nums">₹{expectedUpi}</strong>
+                <strong className="text-base text-slate-900 block mt-0.5 tabular-nums">
+                  {hasClosingSubmitted || isOwnerOrAdmin ? `₹${expectedUpi}` : "Hidden until submit"}
+                </strong>
               </div>
               <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs">
                 <span className="text-slate-500 block text-[11px]">Online Gateway</span>
@@ -229,13 +268,29 @@ export default function AdminClosingPage() {
                 />
               </div>
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full bg-[#007AFF] hover:bg-[#0066DD] active:scale-[0.98] text-white font-bold py-3 rounded-2xl text-xs transition shadow-sm"
-              >
-                {submitting ? "Submitting..." : "Submit & Sign Off Daily Closing"}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="submit"
+                  disabled={submitting || (isClosingReviewed && !isOwnerOrAdmin)}
+                  className="flex-1 bg-[#007AFF] hover:bg-[#0066DD] disabled:opacity-50 active:scale-[0.98] text-white font-bold py-3 rounded-2xl text-xs transition shadow-sm"
+                >
+                  {submitting
+                    ? "Submitting..."
+                    : isClosingReviewed && !isOwnerOrAdmin
+                    ? "Reviewed & Locked by Owner"
+                    : "Submit & Sign Off Daily Closing"}
+                </button>
+                {isOwnerOrAdmin && data?.closingRecord?.status === "SUBMITTED" && (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={handleReviewLock}
+                    className="px-4 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition"
+                  >
+                    Owner Verify &amp; Lock
+                  </button>
+                )}
+              </div>
             </form>
           </div>
 

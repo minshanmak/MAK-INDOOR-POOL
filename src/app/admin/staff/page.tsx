@@ -46,6 +46,13 @@ export default function AdminStaffPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // Edit Permissions & Password Reset Modal State
+  const [editingMember, setEditingMember] = useState<any | null>(null);
+  const [editRole, setEditRole] = useState<string>("STAFF");
+  const [editPerms, setEditPerms] = useState<string[]>([]);
+  const [resetPassword, setResetPassword] = useState("");
+  const [editMsg, setEditMsg] = useState<string | null>(null);
+
   const fetchStaff = async () => {
     setLoading(true);
     try {
@@ -245,7 +252,7 @@ export default function AdminStaffPage() {
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-3">
                           <div
-                            className={`w-9 h-9 rounded-2xl flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs ${avatarColor}`}
+                            className={`w-9 h-9 rounded-2xl flex items-center justify-center font-bold text-xs shrink-0 shadow-sm ${avatarColor}`}
                           >
                             {getInitials(s.name)}
                           </div>
@@ -282,18 +289,34 @@ export default function AdminStaffPage() {
                       </td>
 
                       {/* Actions */}
-                      <td className="px-5 py-3.5 text-right">
+                      <td className="px-5 py-3.5 text-right whitespace-nowrap space-x-1.5">
                         {s.role !== "SUPER_ADMIN" ? (
-                          <button
-                            onClick={() => handleToggleStatus(s.id, s.status)}
-                            className={`text-[11px] font-bold px-3 py-1 rounded-xl transition ${
-                              s.status === "ACTIVE"
-                                ? "bg-slate-100 hover:bg-slate-200 text-slate-700"
-                                : "bg-emerald-50 hover:bg-emerald-100 text-emerald-700"
-                            }`}
-                          >
-                            {s.status === "ACTIVE" ? "Deactivate" : "Activate"}
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingMember(s);
+                                setEditRole(s.role);
+                                setEditPerms(Array.isArray(s.permissions) ? s.permissions : []);
+                                setResetPassword("");
+                                setEditMsg(null);
+                              }}
+                              className="text-[11px] font-bold px-3 py-1 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#1D68BD] transition"
+                            >
+                              Permissions
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleStatus(s.id, s.status)}
+                              className={`text-[11px] font-bold px-3 py-1 rounded-xl transition ${
+                                s.status === "ACTIVE"
+                                  ? "bg-slate-100 hover:bg-slate-200 text-slate-700"
+                                  : "bg-emerald-50 hover:bg-emerald-100 text-emerald-700"
+                              }`}
+                            >
+                              {s.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                            </button>
+                          </>
                         ) : (
                           <span className="text-slate-400 text-[10px] font-mono">Primary</span>
                         )}
@@ -312,7 +335,7 @@ export default function AdminStaffPage() {
 
       {/* Create Staff Modal */}
       {showCreate && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-white space-y-4">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <div>
@@ -412,6 +435,149 @@ export default function AdminStaffPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Staff Permissions & Reset Password Modal */}
+      {editingMember && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-white space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-bold text-slate-900 text-sm">
+                  Edit Access: {editingMember.name}
+                </h3>
+                <p className="text-[11px] text-slate-400">{editingMember.phone}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingMember(null)}
+                className="text-slate-400 hover:text-slate-700 p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {editMsg && (
+              <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-xs font-semibold text-sky-800">
+                {editMsg}
+              </div>
+            )}
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Role</label>
+                <select
+                  value={editRole}
+                  onChange={(e) => setEditRole(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                >
+                  <option value="STAFF">Front Desk / Staff</option>
+                  <option value="POOL_OWNER">Manager / Owner</option>
+                </select>
+              </div>
+
+              {editRole === "STAFF" && (
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1.5">
+                    Granular Permissions (leave empty for role defaults)
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5 max-h-44 overflow-y-auto p-2 bg-slate-50 rounded-xl border border-slate-200">
+                    {Object.entries(PERMISSIONS).map(([key, code]) => (
+                      <label key={code} className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={editPerms.includes(code)}
+                          onChange={(e) => {
+                            if (e.target.checked) setEditPerms([...editPerms, code]);
+                            else setEditPerms(editPerms.filter((p) => p !== code));
+                          }}
+                        />
+                        <span className="truncate">{key}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={async () => {
+                  setSubmitting(true);
+                  setEditMsg(null);
+                  try {
+                    const res = await fetch("/api/admin/staff", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        action: "UPDATE_PERMISSIONS",
+                        userId: editingMember.id,
+                        role: editRole,
+                        permissions: editPerms,
+                      }),
+                    });
+                    const json = await res.json();
+                    if (!res.ok) throw new Error(json.error || "Failed updating permissions.");
+                    setEditMsg("Role & permissions saved.");
+                    fetchStaff();
+                  } catch (err: any) {
+                    setEditMsg(err.message);
+                  } finally {
+                    setSubmitting(false);
+                  }
+                }}
+                className="w-full py-2.5 rounded-xl bg-[#1D68BD] hover:bg-[#155299] text-white font-bold"
+              >
+                Save Role &amp; Permissions
+              </button>
+
+              <div className="pt-3 border-t border-slate-100 space-y-2">
+                <label className="block font-bold text-slate-700">
+                  Reset Password (Min 6 chars)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="password"
+                    value={resetPassword}
+                    onChange={(e) => setResetPassword(e.target.value)}
+                    placeholder="New password"
+                    className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                  <button
+                    type="button"
+                    disabled={submitting || resetPassword.length < 6}
+                    onClick={async () => {
+                      setSubmitting(true);
+                      setEditMsg(null);
+                      try {
+                        const res = await fetch("/api/admin/staff", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            action: "RESET_PASSWORD",
+                            userId: editingMember.id,
+                            password: resetPassword,
+                          }),
+                        });
+                        const json = await res.json();
+                        if (!res.ok) throw new Error(json.error || "Password reset failed.");
+                        setResetPassword("");
+                        setEditMsg("Password reset & account unlocked.");
+                      } catch (err: any) {
+                        setEditMsg(err.message);
+                      } finally {
+                        setSubmitting(false);
+                      }
+                    }}
+                    className="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold disabled:opacity-40"
+                  >
+                    Reset
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}

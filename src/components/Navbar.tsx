@@ -178,7 +178,7 @@ export default function Navbar() {
         <nav className="relative hidden lg:flex items-center gap-0.5">
           {/* Hardware-accelerated sliding liquid glass indicator */}
           <div
-            className="absolute rounded-full pointer-events-none bg-slate-100 border border-slate-200/50 shadow-xs"
+            className="absolute rounded-full pointer-events-none bg-slate-100 border border-slate-200/50 shadow-sm"
             style={{
               transform: `translate3d(${indicatorStyle.left}px, 0, 0)`,
               width: `${indicatorStyle.width}px`,
@@ -242,7 +242,7 @@ export default function Navbar() {
         <div className="flex sm:hidden items-center gap-1.5 shrink-0">
           <Link
             href="/book"
-            className="px-3 py-1.5 rounded-full text-xs font-bold text-white bg-slate-950 shadow-xs active:scale-95 transition"
+            className="px-3 py-1.5 rounded-full text-xs font-bold text-white bg-slate-950 shadow-sm active:scale-95 transition"
           >
             Book
           </Link>
@@ -278,7 +278,7 @@ export default function Navbar() {
                   onClick={(e) => handleNavClick(e, item.id)}
                   className={`px-3.5 py-2 rounded-2xl text-xs font-semibold cursor-pointer transition ${
                     isActive
-                      ? "bg-slate-950 text-white font-bold shadow-xs"
+                      ? "bg-slate-950 text-white font-bold shadow-sm"
                       : "text-slate-700 hover:text-slate-950 hover:bg-slate-100"
                   }`}
                 >

@@ -24,6 +24,7 @@ import {
   Send,
 } from "lucide-react";
 import { getPoolDate } from "@/lib/timezone";
+import ThermalReceiptSlipModal, { ThermalSlipData } from "@/components/admin/ThermalReceiptSlip";
 
 interface StaffBookingModalProps {
   isOpen: boolean;
@@ -99,6 +100,7 @@ export default function StaffBookingModal({
   const [copiedWhatsApp, setCopiedWhatsApp] = useState(false);
   const [smsSending, setSmsSending] = useState(false);
   const [smsSent, setSmsSent] = useState(false);
+  const [thermalSlip, setThermalSlip] = useState<ThermalSlipData | null>(null);
 
   // Sync defaultBookingType if prop changes
   useEffect(() => {
@@ -126,7 +128,7 @@ export default function StaffBookingModal({
             defaultFamilyBaseRate: cfg.defaultFamilyBaseRate ?? 1500,
             familyBaseGuests: cfg.familyBaseGuests ?? 12,
             familyExtraRate: cfg.familyExtraRate ?? 100,
-            familyAdvanceAmount: 750,
+            familyAdvanceAmount: cfg.familyAdvanceAmount ?? 750,
             maxCapacity: cfg.maxCapacity ?? 25,
             publicEndHour: cfg.publicEndHour ?? 16,
             openHour: cfg.openHour ?? 9,
@@ -243,7 +245,7 @@ export default function StaffBookingModal({
     const closeH = pricingConfig.closeHour || 23;
     const pubEndH = pricingConfig.publicEndHour || 16;
 
-    const startH = bookingType === "PUBLIC" ? openH : pubEndH;
+    const startH = openH;
     const endH = bookingType === "PUBLIC" ? pubEndH : closeH;
 
     for (let h = startH; h < endH; h++) {
@@ -406,7 +408,7 @@ export default function StaffBookingModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in overflow-y-auto">
       <div className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-white overflow-hidden my-auto">
         {/* Success View */}
         {successBooking ? (
@@ -429,7 +431,11 @@ export default function StaffBookingModal({
             </div>
 
             {/* Receipt Summary Card */}
-            <div className="bg-slate-50 rounded-2xl p-4 sm:p-5 text-left border border-slate-200/80 space-y-3 text-xs">
+            <div id="booking-receipt" className="bg-slate-50 rounded-2xl p-4 sm:p-5 text-left border border-slate-200/80 space-y-3 text-xs">
+              <div className="pb-2 border-b border-slate-200 flex items-center justify-between">
+                <span className="font-extrabold text-slate-900">M.A.K Indoor Pool — Booking Receipt</span>
+                <span className="font-mono font-bold text-[#1D68BD]">{successBooking.id}</span>
+              </div>
               <div className="grid grid-cols-2 gap-3 pb-3 border-b border-slate-200">
                 <div>
                   <span className="text-slate-400 font-bold block text-[11px]">Customer</span>
@@ -521,12 +527,36 @@ export default function StaffBookingModal({
 
               <button
                 type="button"
+                onClick={() => setThermalSlip({
+                  title: "STAFF BOOKING SLIP",
+                  referenceId: successBooking.id,
+                  customerName,
+                  customerPhone,
+                  sessionType: bookingType === "FAMILY" ? "EXCLUSIVE FAMILY" : "PUBLIC",
+                  dateStr: selectedDate,
+                  timeWindow: `${format12Hour(selectedSlot)} - ${format12Hour(calculatedEndTime)}`,
+                  guests: guestCount,
+                  lineItems: [{ label: `${bookingType} (${durationHours}h, ${guestCount}p)`, amount: pricing.totalPrice }],
+                  totalAmount: pricing.totalPrice,
+                  paidAmount: advanceAmount,
+                  balanceAmount: Math.max(0, pricing.totalPrice - advanceAmount),
+                  paymentMethod,
+                })}
+                className="px-3.5 py-2.5 rounded-2xl bg-sky-50 hover:bg-sky-100 border border-sky-200 active:scale-95 text-[#1D68BD] font-semibold text-xs transition flex items-center justify-center gap-1.5"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>80mm Slip</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={handleResetAndClose}
                 className="px-5 py-2.5 rounded-2xl bg-[#0F172A] hover:bg-slate-800 active:scale-95 text-white font-semibold text-xs shadow-md transition"
               >
                 Done
               </button>
             </div>
+            <ThermalReceiptSlipModal slip={thermalSlip} onClose={() => setThermalSlip(null)} />
           </div>
         ) : (
           /* Normal Booking Creation Form */
@@ -534,7 +564,7 @@ export default function StaffBookingModal({
             {/* Header */}
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-sky-50/40">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-[#1D68BD] text-white flex items-center justify-center shadow-xs">
+                <div className="w-10 h-10 rounded-2xl bg-[#1D68BD] text-white flex items-center justify-center shadow-sm">
                   <Calendar className="w-5 h-5 stroke-[1.75]" />
                 </div>
                 <div>
@@ -581,7 +611,7 @@ export default function StaffBookingModal({
                     }}
                     className={`p-3 rounded-2xl text-left border transition flex items-center gap-3 ${
                       bookingType === "FAMILY"
-                        ? "bg-purple-50 border-purple-500 ring-2 ring-purple-500/20 text-purple-950 font-black shadow-xs"
+                        ? "bg-purple-50 border-purple-500 ring-2 ring-purple-500/20 text-purple-950 font-black shadow-sm"
                         : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700 font-bold"
                     }`}
                   >
@@ -608,7 +638,7 @@ export default function StaffBookingModal({
                     }}
                     className={`p-3 rounded-2xl text-left border transition flex items-center gap-3 ${
                       bookingType === "PUBLIC"
-                        ? "bg-sky-50 border-[#1D68BD] ring-2 ring-blue-500/20 text-sky-950 font-black shadow-xs"
+                        ? "bg-sky-50 border-[#1D68BD] ring-2 ring-blue-500/20 text-sky-950 font-black shadow-sm"
                         : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700 font-bold"
                     }`}
                   >
@@ -759,7 +789,7 @@ export default function StaffBookingModal({
                         onClick={() => setDurationHours(dur)}
                         className={`px-3 py-1.5 rounded-xl font-black text-[11px] transition ${
                           durationHours === dur
-                            ? "bg-[#1D68BD] text-white shadow-xs"
+                            ? "bg-[#1D68BD] text-white shadow-sm"
                             : "bg-slate-100 hover:bg-slate-200 text-slate-700"
                         }`}
                       >
@@ -797,7 +827,7 @@ export default function StaffBookingModal({
                     <button
                       type="button"
                       onClick={() => setGuestCount(Math.max(1, guestCount - 1))}
-                      className="w-8 h-8 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-black shadow-xs flex items-center justify-center transition"
+                      className="w-8 h-8 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-black shadow-sm flex items-center justify-center transition"
                     >
                       -
                     </button>
@@ -812,7 +842,7 @@ export default function StaffBookingModal({
                     <button
                       type="button"
                       onClick={() => setGuestCount(guestCount + 1)}
-                      className="w-8 h-8 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-black shadow-xs flex items-center justify-center transition"
+                      className="w-8 h-8 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-black shadow-sm flex items-center justify-center transition"
                     >
                       +
                     </button>

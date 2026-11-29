@@ -19,7 +19,10 @@ export async function GET() {
     });
   } catch (err) {
     console.error("Error fetching gallery photos:", err);
-    return NextResponse.json({ photos: DEFAULT_GALLERY_PHOTOS });
+    return NextResponse.json({
+      photos: DEFAULT_GALLERY_PHOTOS,
+      maxCapacity: 25,
+      holdTtlMinutes: 15,
+    });
   }
 }
-

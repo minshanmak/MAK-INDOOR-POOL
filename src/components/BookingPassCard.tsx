@@ -19,8 +19,10 @@ import {
   Waves,
   MessageCircle,
   PhoneCall,
+  Printer,
 } from "lucide-react";
 import { formatSlotTime } from "@/lib/timezone";
+import ThermalReceiptSlipModal, { ThermalSlipData } from "@/components/admin/ThermalReceiptSlip";
 
 interface BookingPassProps {
   booking: {
@@ -47,6 +49,7 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [thermalSlip, setThermalSlip] = useState<ThermalSlipData | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
   // Generate QR code data URL (encodes the booking verification URL)
@@ -163,9 +166,12 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
         qrImg.crossOrigin = "anonymous";
         await new Promise((resolve) => {
           qrImg.onload = resolve;
+          qrImg.onerror = resolve;
           qrImg.src = qrDataUrl;
         });
-        ctx.drawImage(qrImg, 180, 220, 240, 240);
+        if (qrImg.width > 0) {
+          ctx.drawImage(qrImg, 180, 220, 240, 240);
+        }
       }
 
       ctx.fillStyle = "#64748B";
@@ -271,6 +277,7 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
     <div className="space-y-4 max-w-md mx-auto">
       {/* Boarding Pass Card */}
       <div
+        id="booking-receipt"
         ref={cardRef}
         className="bg-white rounded-3xl border border-slate-200/90 shadow-[0_12px_40px_rgba(15,23,42,0.08)] overflow-hidden transition"
       >
@@ -416,16 +423,51 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
             <span>Open &amp; Save Pass on WhatsApp</span>
           </button>
 
-          {/* Download Image Button */}
-          <button
-            type="button"
-            onClick={handleDownloadTicket}
-            disabled={downloading}
-            className="w-full bg-white hover:bg-slate-50 active:scale-98 border border-slate-200 text-slate-900 font-semibold py-3 rounded-2xl text-xs shadow-sm transition flex items-center justify-center gap-2"
-          >
-            <Download className="w-4 h-4 text-slate-600" />
-            <span>{downloading ? "Preparing Pass..." : "Download Pass (Save to Photos / Files)"}</span>
-          </button>
+          {/* Download & Print Buttons */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadTicket}
+              disabled={downloading}
+              className="w-full bg-white hover:bg-slate-50 active:scale-98 border border-slate-200 text-slate-900 font-semibold py-3 rounded-2xl text-xs shadow-sm transition flex items-center justify-center gap-2"
+            >
+              <Download className="w-4 h-4 text-slate-600" />
+              <span>{downloading ? "Preparing..." : "Download"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => typeof window !== "undefined" && window.print()}
+              className="w-full bg-white hover:bg-slate-50 active:scale-98 border border-slate-200 text-slate-900 font-semibold py-3 rounded-2xl text-xs shadow-sm transition flex items-center justify-center gap-2"
+            >
+              <Printer className="w-4 h-4 text-slate-600" />
+              <span>Print A4 Pass</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setThermalSlip({
+                  title: booking.type === "FAMILY" ? "FAMILY BOOKING SLIP" : "PUBLIC BOOKING SLIP",
+                  referenceId: booking.id,
+                  customerName: booking.customerName,
+                  customerPhone: booking.customerPhone,
+                  sessionType: booking.type === "FAMILY" ? "EXCLUSIVE FAMILY" : "PUBLIC",
+                  dateStr: booking.bookingDate,
+                  timeWindow: `${formatSlotTime(booking.startTime)} - ${formatSlotTime(booking.endTime)}`,
+                  guests: booking.guestCount,
+                  lineItems: [{ label: `${booking.type} Booking (${booking.guestCount}p)`, amount: booking.totalAmount }],
+                  totalAmount: booking.totalAmount,
+                  paidAmount: booking.totalPaid,
+                  balanceAmount: booking.balanceAmount,
+                  paymentMethod: booking.paymentStatus === "PAID" ? "PAID" : "ONLINE/PARTIAL",
+                })
+              }
+              className="w-full bg-white hover:bg-slate-50 active:scale-98 border border-slate-200 text-slate-900 font-semibold py-3 rounded-2xl text-xs shadow-sm transition flex items-center justify-center gap-2"
+            >
+              <Printer className="w-4 h-4 text-[#1D68BD]" />
+              <span>80mm Slip</span>
+            </button>
+          </div>
+          <ThermalReceiptSlipModal slip={thermalSlip} onClose={() => setThermalSlip(null)} />
         </div>
       )}
 

@@ -113,7 +113,8 @@ export default function AdminCancellationsPage() {
 
   const { cancellationRequests = [], refunds = [] } = data || {};
   const pendingRequests = cancellationRequests.filter((b: any) => b.status === "CONFIRMED");
-  const processedCancellations = cancellationRequests.filter((b: any) => b.status === "CANCELLED");
+  const visibleRequests = activeTab === "REQUESTS" ? pendingRequests : cancellationRequests;
+  const isOwnerOrAdmin = userRole === "POOL_OWNER" || userRole === "SUPER_ADMIN";
 
   return (
     <div className="space-y-4 max-w-7xl mx-auto pb-12">
@@ -182,7 +183,7 @@ export default function AdminCancellationsPage() {
                 Authorized review releases slot &amp; determines refund
               </span>
             </div>
-            {cancellationRequests.length > 0 ? (
+            {visibleRequests.length > 0 ? (
               <table className="w-full text-left text-xs text-slate-700">
                 <thead className="bg-slate-50/70 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                   <tr>
@@ -197,7 +198,7 @@ export default function AdminCancellationsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {cancellationRequests.map((b: any, idx: number) => (
+                  {visibleRequests.map((b: any, idx: number) => (
                     <tr key={b.id} className="hover:bg-slate-50/70 transition-colors">
                       <td className="px-5 py-3.5 font-mono font-bold text-slate-700">
                         CR-{1008 + idx}
@@ -242,7 +243,7 @@ export default function AdminCancellationsPage() {
                             <button
                               type="button"
                               onClick={() => setSelectedBookingForCancel(b)}
-                              className="bg-rose-600 hover:bg-rose-700 active:scale-95 text-white text-[11px] font-bold px-3 py-1.5 rounded-xl shadow-xs transition"
+                              className="bg-rose-600 hover:bg-rose-700 active:scale-95 text-white text-[11px] font-bold px-3 py-1.5 rounded-xl shadow-sm transition"
                             >
                               Review &amp; Release
                             </button>
@@ -326,15 +327,37 @@ export default function AdminCancellationsPage() {
                       </td>
                       <td className="px-5 py-3.5 text-right">
                         {r.status === "PENDING" ? (
-                          <button
-                            onClick={() => {
-                              setSelectedRefund(r);
-                              setApprovedAmount(r.requestedAmount);
-                            }}
-                            className="bg-[#1D68BD] hover:bg-[#155299] active:scale-95 text-white text-[11px] font-bold px-3 py-1 rounded-xl shadow-xs transition"
-                          >
-                            Review Refund
-                          </button>
+                          isOwnerOrAdmin ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedRefund(r);
+                                setApprovedAmount(r.requestedAmount);
+                              }}
+                              className="bg-[#1D68BD] hover:bg-[#155299] active:scale-95 text-white text-[11px] font-bold px-3 py-1 rounded-xl shadow-sm transition"
+                            >
+                              Review Refund
+                            </button>
+                          ) : (
+                            <span className="text-amber-700 text-[10px] font-semibold">Owner Review Only</span>
+                          )
+                        ) : r.status === "APPROVED" ? (
+                          isOwnerOrAdmin ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedRefund(r);
+                                setApprovedAmount(r.approvedAmount);
+                              }}
+                              className="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[11px] font-bold px-3 py-1 rounded-xl shadow-sm transition"
+                            >
+                              Settle / Mark Paid
+                            </button>
+                          ) : (
+                            <span className="text-emerald-700 text-[10px] font-semibold">Approved</span>
+                          )
+                        ) : r.status === "REJECTED" ? (
+                          <span className="text-rose-600 text-[10px] font-semibold">Rejected</span>
                         ) : (
                           <span className="text-slate-400 text-[10px]">Processed</span>
                         )}
@@ -367,7 +390,7 @@ export default function AdminCancellationsPage() {
 
       {/* Review Refund Modal */}
       {selectedRefund && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-white space-y-4">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h3 className="font-bold text-slate-900 text-sm">Owner Refund Decision</h3>

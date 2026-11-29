@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Search, Plus, Phone, Calendar, User, MoreHorizontal, X } from "lucide-react";
+import Link from "next/link";
+import { Search, Plus, Phone, Calendar, User, MoreHorizontal, X, AlertCircle } from "lucide-react";
 import { formatPoolDate } from "@/lib/timezone";
 
 export default function AdminCustomersPage() {
@@ -11,6 +12,9 @@ export default function AdminCustomersPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
+  const [newPlace, setNewPlace] = useState("");
+  const [savingCustomer, setSavingCustomer] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   const fetchCustomers = async () => {
     setLoading(true);
@@ -103,7 +107,7 @@ export default function AdminCustomersPage() {
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-3">
                           <div
-                            className={`w-9 h-9 rounded-2xl flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs ${color}`}
+                            className={`w-9 h-9 rounded-2xl flex items-center justify-center font-bold text-xs shrink-0 shadow-sm ${color}`}
                           >
                             {getInitials(c.name)}
                           </div>
@@ -135,9 +139,12 @@ export default function AdminCustomersPage() {
 
                       {/* Actions */}
                       <td className="px-5 py-3.5 text-right">
-                        <button className="p-2 rounded-xl text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition">
-                          <MoreHorizontal className="w-4 h-4" />
-                        </button>
+                        <Link
+                          href={`/admin/bookings?search=${encodeURIComponent(c.phone)}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-[#1D68BD] bg-sky-50 hover:bg-sky-100 transition"
+                        >
+                          View History
+                        </Link>
                       </td>
                     </tr>
                   );
@@ -152,7 +159,7 @@ export default function AdminCustomersPage() {
 
       {/* Add Customer Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-white space-y-4">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h3 className="font-bold text-slate-900 text-sm">Add Customer Profile</h3>
@@ -165,13 +172,43 @@ export default function AdminCustomersPage() {
             </div>
 
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                setShowAddModal(false);
-                fetchCustomers();
+                setSavingCustomer(true);
+                setModalError(null);
+                try {
+                  const res = await fetch("/api/admin/customers", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      name: newName,
+                      phone: newPhone,
+                      place: newPlace || undefined,
+                    }),
+                  });
+                  const data = await res.json();
+                  if (!res.ok) {
+                    throw new Error(data.error || "Failed to save customer profile.");
+                  }
+                  setShowAddModal(false);
+                  setNewName("");
+                  setNewPhone("");
+                  setNewPlace("");
+                  fetchCustomers();
+                } catch (err: any) {
+                  setModalError(err.message || "Error creating customer.");
+                } finally {
+                  setSavingCustomer(false);
+                }
               }}
               className="space-y-3.5 text-xs"
             >
+              {modalError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 flex items-center gap-1.5 font-medium">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{modalError}</span>
+                </div>
+              )}
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Customer Name</label>
                 <input
@@ -191,7 +228,18 @@ export default function AdminCustomersPage() {
                   required
                   value={newPhone}
                   onChange={(e) => setNewPhone(e.target.value)}
-                  placeholder="+91 9847..."
+                  placeholder="10-digit mobile number"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Place / Town (Optional)</label>
+                <input
+                  type="text"
+                  value={newPlace}
+                  onChange={(e) => setNewPlace(e.target.value)}
+                  placeholder="e.g. Moonniyur, Tirur"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
                 />
               </div>
@@ -199,16 +247,20 @@ export default function AdminCustomersPage() {
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setShowAddModal(false)}
+                  onClick={() => {
+                    setShowAddModal(false);
+                    setModalError(null);
+                  }}
                   className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 font-bold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-[#1D68BD] text-white font-bold"
+                  disabled={savingCustomer}
+                  className="px-5 py-2 rounded-xl bg-[#1D68BD] text-white font-bold disabled:opacity-50"
                 >
-                  Save Profile
+                  {savingCustomer ? "Saving..." : "Save Profile"}
                 </button>
               </div>
             </form>

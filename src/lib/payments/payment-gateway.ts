@@ -1,5 +1,11 @@
 import crypto from "crypto";
 import { prisma } from "../prisma";
+import {
+  confirmBookingInTx,
+  dispatchBookingNotifications,
+  nextSequentialReceiptNumber,
+  type ConfirmBookingInput,
+} from "../booking-engine";
 
 export interface CreateOrderParams {
   bookingId: string;
@@ -25,39 +31,64 @@ export interface VerifyPaymentParams {
   bookingId: string;
   amount: number;
   idempotencyKey?: string;
+  skipSignatureCheck?: boolean;
+  holdBookingInput?: Omit<ConfirmBookingInput, "initialPayment">;
 }
 
 export interface PaymentVerificationResult {
   success: boolean;
   transactionRef: string;
+  booking?: any;
   error?: string;
   isDuplicate?: boolean;
 }
 
-export class PaymentGatewayService {
-  private provider: string;
+function timingSafeHexEqual(expectedHex: string, actualHex?: string): boolean {
+  if (!actualHex || typeof actualHex !== "string") return false;
+  const cleanExpected = expectedHex.trim().toLowerCase();
+  const cleanActual = actualHex.trim().toLowerCase();
+  if (cleanExpected.length !== cleanActual.length || cleanExpected.length === 0) {
+    return false;
+  }
+  try {
+    return crypto.timingSafeEqual(
+      Buffer.from(cleanExpected, "utf8"),
+      Buffer.from(cleanActual, "utf8")
+    );
+  } catch {
+    return false;
+  }
+}
 
-  constructor() {
-    this.provider = process.env.PAYMENT_GATEWAY_PROVIDER || "SIMULATED";
+export class PaymentGatewayService {
+  private getProvider(): string {
+    return (process.env.PAYMENT_GATEWAY_PROVIDER || "SIMULATED").toUpperCase();
   }
 
   getProviderName(): string {
-    return this.provider;
+    return this.getProvider();
   }
 
   isSimulated(): boolean {
-    return this.provider === "SIMULATED";
+    return this.getProvider() === "SIMULATED";
   }
 
   /**
    * Creates a payment order server-side.
    */
   async createPaymentOrder(params: CreateOrderParams): Promise<PaymentOrderResult> {
-    if (this.isSimulated()) {
-      const orderId = `order_sim_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const cleanAmount = Math.round(Number(params.amount) * 100) / 100;
+    if (!Number.isFinite(cleanAmount) || cleanAmount <= 0) {
+      throw new Error("Invalid payment amount.");
+    }
+
+    const provider = this.getProvider();
+
+    if (provider === "SIMULATED") {
+      const orderId = `order_sim_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
       return {
         orderId,
-        amount: params.amount,
+        amount: cleanAmount,
         currency: "INR",
         provider: "SIMULATED",
         isSimulated: true,
@@ -65,48 +96,87 @@ export class PaymentGatewayService {
       };
     }
 
-    // When Razorpay credentials exist:
-    if (this.provider === "RAZORPAY") {
+    if (provider === "RAZORPAY") {
       const keyId = process.env.PAYMENT_GATEWAY_KEY_ID;
       const keySecret = process.env.PAYMENT_GATEWAY_KEY_SECRET;
       if (!keyId || !keySecret) {
         throw new Error("Razorpay credentials missing from environment.");
       }
-      // Razorpay server order creation
-      const orderId = `order_rzp_${Date.now()}`;
+
+      const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+      const rzpRes = await fetch("https://api.razorpay.com/v1/orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Basic ${authHeader}`,
+        },
+        body: JSON.stringify({
+          amount: Math.round(cleanAmount * 100), // paise
+          currency: params.currency || "INR",
+          receipt: String(params.bookingId || "CHECKOUT").slice(0, 40),
+          notes: {
+            customerName: params.customerName || "Customer",
+            customerPhone: params.customerPhone || "",
+          },
+        }),
+      });
+
+      const rzpData = await rzpRes.json().catch(() => ({}));
+      if (!rzpRes.ok || !rzpData?.id) {
+        throw new Error(
+          rzpData?.error?.description || "Failed to initialize Razorpay order."
+        );
+      }
+
       return {
-        orderId,
-        amount: params.amount,
-        currency: "INR",
+        orderId: rzpData.id,
+        amount: cleanAmount,
+        currency: rzpData.currency || "INR",
         provider: "RAZORPAY",
         isSimulated: false,
         keyId,
       };
     }
 
-    throw new Error(`Unsupported payment provider: ${this.provider}`);
+    throw new Error(`Unsupported payment provider: ${provider}`);
   }
 
   /**
    * Verifies payment result idempotently and commits authoritative payment record.
+   * Supports both paying an existing booking's balance OR atomically confirming a held checkout slot.
    */
-  async verifyAndRecordPayment(params: VerifyPaymentParams): Promise<PaymentVerificationResult> {
-    const key = params.idempotencyKey || `idem_${params.orderId}_${params.paymentId}`;
+  async verifyAndRecordPayment(
+    params: VerifyPaymentParams
+  ): Promise<PaymentVerificationResult> {
+    const cleanAmount = Math.round(Number(params.amount) * 100) / 100;
+    if (!Number.isFinite(cleanAmount) || cleanAmount <= 0) {
+      return {
+        success: false,
+        transactionRef: "",
+        error: "Invalid payment amount.",
+      };
+    }
+
+    const key =
+      params.idempotencyKey || `idem_${params.orderId}_${params.paymentId}`;
 
     // Check for duplicate processing
     const existingPayment = await prisma.payment.findUnique({
       where: { idempotencyKey: key },
+      include: { booking: true },
     });
     if (existingPayment) {
       return {
         success: existingPayment.status === "SUCCESS",
         transactionRef: existingPayment.transactionRef || existingPayment.id,
+        booking: existingPayment.booking || undefined,
         isDuplicate: true,
       };
     }
 
-    // In simulated mode, verify that paymentId is present
-    if (this.isSimulated()) {
+    const provider = this.getProvider();
+
+    if (provider === "SIMULATED") {
       if (!params.paymentId || params.paymentId.startsWith("fail_")) {
         return {
           success: false,
@@ -114,38 +184,124 @@ export class PaymentGatewayService {
           error: "Simulated payment failed as requested.",
         };
       }
-    } else if (this.provider === "RAZORPAY") {
-      // Signature verification
+    } else if (provider === "RAZORPAY") {
+      const keyId = process.env.PAYMENT_GATEWAY_KEY_ID || "";
       const secret = process.env.PAYMENT_GATEWAY_KEY_SECRET || "";
-      const expectedSignature = crypto
-        .createHmac("sha256", secret)
-        .update(`${params.orderId}|${params.paymentId}`)
-        .digest("hex");
-
-      if (expectedSignature !== params.signature) {
+      if (!keyId || !secret) {
         return {
           success: false,
           transactionRef: "",
-          error: "Payment signature mismatch. Transaction untrusted.",
+          error: "Razorpay gateway credentials missing.",
         };
       }
+
+      if (!params.skipSignatureCheck) {
+        const expectedSignature = crypto
+          .createHmac("sha256", secret)
+          .update(`${params.orderId}|${params.paymentId}`)
+          .digest("hex");
+
+        if (!timingSafeHexEqual(expectedSignature, params.signature)) {
+          return {
+            success: false,
+            transactionRef: "",
+            error: "Payment signature mismatch. Transaction untrusted.",
+          };
+        }
+      }
+
+      // Verify capture status & paid paise directly from Razorpay
+      const authHeader = Buffer.from(`${keyId}:${secret}`).toString("base64");
+      const verifyRes = await fetch(
+        `https://api.razorpay.com/v1/payments/${encodeURIComponent(params.paymentId)}`,
+        {
+          headers: { Authorization: `Basic ${authHeader}` },
+        }
+      );
+      const rzpPay = await verifyRes.json().catch(() => ({}));
+      if (!verifyRes.ok) {
+        return {
+          success: false,
+          transactionRef: "",
+          error: "Could not verify payment with Razorpay API.",
+        };
+      }
+      if (
+        rzpPay.order_id !== params.orderId ||
+        (rzpPay.status !== "captured" && rzpPay.status !== "authorized")
+      ) {
+        return {
+          success: false,
+          transactionRef: "",
+          error: `Unexpected Razorpay payment status: ${rzpPay.status || "unknown"}.`,
+        };
+      }
+      const expectedPaise = Math.round(cleanAmount * 100);
+      if (Number(rzpPay.amount) !== expectedPaise) {
+        return {
+          success: false,
+          transactionRef: "",
+          error: "Paid gateway amount does not match booking order amount.",
+        };
+      }
+    } else {
+      return {
+        success: false,
+        transactionRef: "",
+        error: `Unsupported payment provider: ${provider}`,
+      };
     }
 
-    const transactionRef = `TRX-${Date.now()}-${params.paymentId.substring(0, 8)}`;
+    const transactionRef = `TRX-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
 
-    // Record payment & update booking balance in transaction
-    await prisma.$transaction(async (tx) => {
+    // Path B: Atomic confirmation from temporary hold during checkout
+    if (params.holdBookingInput) {
+      const booking = await prisma.$transaction(
+        async (tx) =>
+          confirmBookingInTx(tx, {
+            ...params.holdBookingInput!,
+            initialPayment: {
+              amount: cleanAmount,
+              method: "GATEWAY",
+              transactionRef,
+              gatewayPaymentId: params.paymentId,
+              gatewayOrderId: params.orderId,
+              idempotencyKey: key,
+            },
+          }),
+        { isolationLevel: "Serializable", maxWait: 10000, timeout: 15000 }
+      );
+
+      await dispatchBookingNotifications(booking.id);
+
+      return {
+        success: true,
+        transactionRef,
+        booking,
+      };
+    }
+
+    // Path A: Record payment against existing booking
+    const updatedBooking = await prisma.$transaction(async (tx) => {
       const booking = await tx.booking.findUnique({
         where: { id: params.bookingId },
       });
       if (!booking) {
         throw new Error(`Booking ${params.bookingId} not found.`);
       }
+      if (booking.status === "CANCELLED") {
+        throw new Error("Cannot record payment on a cancelled booking.");
+      }
+      if (cleanAmount > booking.balanceAmount + 0.01) {
+        throw new Error(
+          `Payment amount (₹${cleanAmount}) exceeds remaining booking balance (₹${booking.balanceAmount}).`
+        );
+      }
 
       const payment = await tx.payment.create({
         data: {
           bookingId: booking.id,
-          amount: params.amount,
+          amount: cleanAmount,
           method: "GATEWAY",
           status: "SUCCESS",
           transactionRef,
@@ -155,24 +311,26 @@ export class PaymentGatewayService {
         },
       });
 
-      const newTotalPaid = Math.round((booking.totalPaid + params.amount) * 100) / 100;
-      const newBalance = Math.max(0, Math.round((booking.totalAmount - newTotalPaid) * 100) / 100);
-      const newPaymentStatus = newBalance <= 0 ? "PAID" : "PARTIAL";
+      const newTotalPaid =
+        Math.round((booking.totalPaid + cleanAmount) * 100) / 100;
+      const newBalance = Math.max(
+        0,
+        Math.round((booking.totalAmount - newTotalPaid) * 100) / 100
+      );
+      const newPaymentStatus = newBalance <= 0.01 ? "PAID" : "PARTIAL";
 
-      await tx.booking.update({
+      const savedBooking = await tx.booking.update({
         where: { id: booking.id },
         data: {
           totalPaid: newTotalPaid,
           balanceAmount: newBalance,
           paymentStatus: newPaymentStatus,
-          status: "CONFIRMED", // transition to confirmed upon payment
+          status: "CONFIRMED",
         },
       });
 
-      // Generate receipt
       const cleanDate = booking.bookingDate.replace(/-/g, "");
-      const recCount = await tx.receipt.count();
-      const receiptNumber = `REC-${cleanDate}-${String(recCount + 1).padStart(4, "0")}`;
+      const receiptNumber = await nextSequentialReceiptNumber(tx, cleanDate);
 
       await tx.receipt.create({
         data: {
@@ -187,7 +345,6 @@ export class PaymentGatewayService {
         },
       });
 
-      // Audit log
       await tx.auditLog.create({
         data: {
           entityType: "PAYMENT",
@@ -195,17 +352,19 @@ export class PaymentGatewayService {
           action: "CREATE",
           performedByUserId: null,
           userRole: "CUSTOMER",
-          details: `Gateway payment of ₹${params.amount} verified for Booking ${booking.id}. Ref: ${transactionRef}. Remaining balance: ₹${newBalance}`,
+          details: `Gateway payment of ₹${cleanAmount} verified for Booking ${booking.id}. Ref: ${transactionRef}. Remaining balance: ₹${newBalance}`,
         },
       });
+
+      return savedBooking;
     });
 
     return {
       success: true,
       transactionRef,
+      booking: updatedBooking,
     };
   }
 }
 
 export const paymentGateway = new PaymentGatewayService();
-

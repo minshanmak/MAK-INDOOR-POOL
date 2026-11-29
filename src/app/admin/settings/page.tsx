@@ -31,6 +31,7 @@ import {
   Sparkles,
   LifeBuoy,
   ShieldCheck,
+  ShoppingBag,
 } from "lucide-react";
 import MakLogo from "@/components/MakLogo";
 import AuditLogsView from "@/components/admin/AuditLogsView";
@@ -52,6 +53,7 @@ export default function AdminSettingsPage() {
     | "general"
     | "gallery"
     | "pricing"
+    | "addons"
     | "rules"
     | "hours"
     | "notifications"
@@ -61,6 +63,17 @@ export default function AdminSettingsPage() {
     | "maintenance"
     | "audit"
   >("general");
+
+  // Add-on Catalog Management State
+  const [addonCatalog, setAddonCatalog] = useState<any[]>([]);
+  const [newAddon, setNewAddon] = useState({
+    name: "",
+    category: "RENTAL",
+    unitPrice: 80,
+    depositAmount: 0,
+    trackLocker: false,
+  });
+  const [savingAddon, setSavingAddon] = useState(false);
 
   // Public Gallery Studio State
   const [galleryPhotos, setGalleryPhotos] = useState<GalleryPhotoItem[]>(DEFAULT_GALLERY_PHOTOS);
@@ -77,20 +90,84 @@ export default function AdminSettingsPage() {
     isFeatured: false,
   });
 
+  const DEFAULT_SETTINGS = {
+    poolName: "M.A.K Indoor Pool",
+    address: "Kalathingalpara, Moonniyur, Malappuram, Kerala",
+    contactPhone: "+91 9947714716",
+    contactEmail: "info@makindoorpool.com",
+    openHour: 9,
+    closeHour: 23,
+    publicEndHour: 16,
+    maxCapacity: 25,
+    defaultPublicRate: 150,
+    defaultFamilyBaseRate: 1500,
+    familyBaseGuests: 12,
+    familyExtraRate: 100,
+    familyAdvanceAmount: 750,
+    holdTtlMinutes: 15,
+    maintenanceMode: false,
+    maintenanceMessage: "",
+    cancellationCutoffHours: 12,
+    rescheduleCutoffHours: 6,
+  };
+
   const fetchSettings = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/settings");
+      const [res, addonRes] = await Promise.all([
+        fetch("/api/admin/settings"),
+        fetch("/api/admin/addons?all=true"),
+      ]);
       const json = await res.json();
-      setSettings(json.settings);
-      if (json.settings) {
-        setGalleryPhotos(parseGalleryPhotos(json.settings.galleryData));
+      if (addonRes.ok) {
+        const addonJson = await addonRes.json();
+        setAddonCatalog(addonJson.items || []);
       }
+      const loaded = json.settings || DEFAULT_SETTINGS;
+      setSettings(loaded);
+      setGalleryPhotos(parseGalleryPhotos(loaded.galleryData));
     } catch (err) {
       console.error(err);
+      setSettings(DEFAULT_SETTINGS);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleCreateAddon = async () => {
+    if (!newAddon.name.trim()) return;
+    setSavingAddon(true);
+    try {
+      const res = await fetch("/api/admin/addons", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "CREATE_ITEM", ...newAddon }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to add item");
+      setNewAddon({ name: "", category: "RENTAL", unitPrice: 80, depositAmount: 0, trackLocker: false });
+      const r2 = await fetch("/api/admin/addons?all=true");
+      if (r2.ok) setAddonCatalog((await r2.json()).items || []);
+      setFeedback({ type: "success", msg: `Added '${json.item.name}' to counter catalog.` });
+    } catch (err: any) {
+      setFeedback({ type: "error", msg: err.message || "Failed to save add-on." });
+    } finally {
+      setSavingAddon(false);
+    }
+  };
+
+  const handleToggleAddon = async (itemId: string) => {
+    try {
+      const res = await fetch("/api/admin/addons", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "TOGGLE_ITEM", itemId }),
+      });
+      if (res.ok) {
+        const r2 = await fetch("/api/admin/addons?all=true");
+        if (r2.ok) setAddonCatalog((await r2.json()).items || []);
+      }
+    } catch {}
   };
 
   useEffect(() => {
@@ -239,6 +316,7 @@ export default function AdminSettingsPage() {
     { id: "general", label: "General", icon: Building },
     { id: "gallery", label: "Public Gallery", icon: Images },
     { id: "pricing", label: "Pricing & Rates", icon: IndianRupee },
+    { id: "addons", label: "Add-ons & Rentals", icon: ShoppingBag },
     { id: "rules", label: "Booking Rules", icon: Shield },
     { id: "hours", label: "Operational Hours", icon: Clock },
     { id: "notifications", label: "Notifications", icon: Bell },
@@ -275,7 +353,7 @@ export default function AdminSettingsPage() {
     <div className="space-y-4 max-w-7xl mx-auto pb-12">
       {feedback && (
         <div
-          className={`p-4 rounded-2xl text-xs flex items-center justify-between gap-2 shadow-xs ${
+          className={`p-4 rounded-2xl text-xs flex items-center justify-between gap-2 shadow-sm ${
             feedback.type === "success"
               ? "bg-emerald-50 border border-emerald-200 text-emerald-800"
               : "bg-red-50 border border-red-200 text-red-700"
@@ -384,7 +462,7 @@ export default function AdminSettingsPage() {
                   <div className="space-y-2 pt-2">
                     <label className="block font-bold text-slate-700">Pool Logo</label>
                     <div className="flex items-center gap-4">
-                      <div className="w-28 h-20 rounded-2xl bg-white border border-slate-200 text-slate-900 flex flex-col items-center justify-center p-2 text-center shadow-xs">
+                      <div className="w-28 h-20 rounded-2xl bg-white border border-slate-200 text-slate-900 flex flex-col items-center justify-center p-2 text-center shadow-sm">
                         <MakLogo size="sm" />
                       </div>
                       <div className="flex items-center gap-2">
@@ -471,7 +549,7 @@ export default function AdminSettingsPage() {
                         onClick={() => setGalleryFilter(cat.id)}
                         className={`px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap text-xs flex items-center gap-1.5 ${
                           isSelected
-                            ? "bg-[#1D68BD] text-white shadow-xs"
+                            ? "bg-[#1D68BD] text-white shadow-sm"
                             : "bg-slate-100 hover:bg-slate-200/80 text-slate-600"
                         }`}
                       >
@@ -501,7 +579,7 @@ export default function AdminSettingsPage() {
                     <button
                       type="button"
                       onClick={handleOpenAddPhoto}
-                      className="px-4 py-2 bg-[#1D68BD] text-white text-xs font-bold rounded-xl shadow-xs"
+                      className="px-4 py-2 bg-[#1D68BD] text-white text-xs font-bold rounded-xl shadow-sm"
                     >
                       + Add Photo Now
                     </button>
@@ -516,7 +594,7 @@ export default function AdminSettingsPage() {
                       return (
                         <div
                           key={photo.id}
-                          className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col justify-between group"
+                          className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between group"
                         >
                           {/* Image preview with badges */}
                           <div className="relative aspect-[16/10] bg-slate-100 overflow-hidden">
@@ -534,7 +612,7 @@ export default function AdminSettingsPage() {
                             {/* Top Badges */}
                             <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between">
                               <span
-                                className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full border shadow-xs backdrop-blur-md bg-white/95 ${getCategoryBadgeClass(
+                                className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full border shadow-sm backdrop-blur-md bg-white/95 ${getCategoryBadgeClass(
                                   photo.category
                                 )}`}
                               >
@@ -877,6 +955,99 @@ export default function AdminSettingsPage() {
               </div>
             )}
 
+            {/* Counter Add-ons & Locker Deposits Catalog */}
+            {activeSection === "addons" && (
+              <div className="space-y-4">
+                <div className="border-b border-slate-100 pb-3">
+                  <h2 className="font-extrabold text-sm text-slate-900">
+                    Counter Rentals, Sales &amp; Locker Deposits
+                  </h2>
+                  <p className="text-[11px] text-slate-400">
+                    Items shown in Walk-in Admission &amp; QR Check-in counter screens
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs">
+                  <input
+                    type="text"
+                    placeholder="Item name (e.g. Towel)"
+                    value={newAddon.name}
+                    onChange={(e) => setNewAddon({ ...newAddon, name: e.target.value })}
+                    className="sm:col-span-2 px-3 py-2 bg-white border border-slate-200 rounded-xl font-semibold"
+                  />
+                  <select
+                    value={newAddon.category}
+                    onChange={(e) => setNewAddon({ ...newAddon, category: e.target.value })}
+                    className="px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-bold"
+                  >
+                    <option value="RENTAL">Rental</option>
+                    <option value="SALE">Sale</option>
+                    <option value="DEPOSIT">Deposit</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="Fee ₹"
+                    value={newAddon.unitPrice}
+                    onChange={(e) => setNewAddon({ ...newAddon, unitPrice: Number(e.target.value) })}
+                    className="px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono font-bold"
+                    title="Non-refundable fee (₹)"
+                  />
+                  <div className="flex gap-1.5">
+                    <input
+                      type="number"
+                      min={0}
+                      placeholder="Dep ₹"
+                      value={newAddon.depositAmount}
+                      onChange={(e) =>
+                        setNewAddon({ ...newAddon, depositAmount: Number(e.target.value) })
+                      }
+                      className="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-mono font-bold"
+                      title="Refundable deposit (₹)"
+                    />
+                    <button
+                      type="button"
+                      disabled={savingAddon}
+                      onClick={handleCreateAddon}
+                      className="px-3 py-2 bg-[#1D68BD] hover:bg-[#155299] text-white font-bold rounded-xl shrink-0"
+                    >
+                      Add
+                    </button>
+                  </div>
+                </div>
+
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden text-xs">
+                  {addonCatalog.map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-3.5 bg-white flex items-center justify-between gap-3"
+                    >
+                      <div>
+                        <span className="font-bold text-slate-900">{item.name}</span>
+                        <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
+                          {item.category}
+                        </span>
+                        <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
+                          Fee: ₹{item.unitPrice} • Refundable Deposit: ₹{item.depositAmount}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleAddon(item.id)}
+                        className={`px-3 py-1.5 rounded-xl font-bold text-[11px] border ${
+                          item.isActive
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-slate-100 text-slate-500 border-slate-200"
+                        }`}
+                      >
+                        {item.isActive ? "Active" : "Disabled"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Audit Logs Section */}
             {activeSection === "audit" && (
               <div className="space-y-4">
@@ -898,8 +1069,8 @@ export default function AdminSettingsPage() {
             )}
           </div>
 
-          {/* Blue Save Changes Button (Hidden on Audit View) */}
-          {activeSection !== "audit" && (
+          {/* Blue Save Changes Button (Hidden on Audit & Addons Views) */}
+          {activeSection !== "audit" && activeSection !== "addons" && (
             <div className="flex items-center justify-between pt-4 border-t border-slate-100">
               <span className="text-[11px] text-slate-400">
                 {activeSection === "gallery"
@@ -921,7 +1092,7 @@ export default function AdminSettingsPage() {
 
       {/* Add / Edit Photo Modal */}
       {isPhotoModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
           <div
             className="bg-white w-full max-w-xl rounded-3xl p-6 shadow-2xl border border-white space-y-4 max-h-[90vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-200"
             role="dialog"
@@ -1070,7 +1241,7 @@ export default function AdminSettingsPage() {
                           "https://images.unsplash.com/photo-1576013551627-0cc20b96c2a7?auto=format&fit=crop&w=800&q=80";
                       }}
                     />
-                    <div className="absolute top-2 left-2 bg-black/60 text-white text-[10px] px-2 py-0.5 rounded-full backdrop-blur-xs">
+                    <div className="absolute top-2 left-2 bg-black/60 text-white text-[10px] px-2 py-0.5 rounded-full backdrop-blur-sm">
                       {photoForm.categoryLabel || photoForm.category}
                     </div>
                   </div>

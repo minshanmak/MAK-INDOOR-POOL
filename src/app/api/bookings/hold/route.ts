@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createTemporaryHold } from "@/lib/booking-engine";
+import { isValidIsoDate, isValidTimeSlot } from "@/lib/phone";
+import { getPoolDate, getPoolHour } from "@/lib/timezone";
 
 export async function POST(req: NextRequest) {
   try {
@@ -14,12 +16,50 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (bookingType !== "PUBLIC" && bookingType !== "FAMILY") {
+      return NextResponse.json(
+        { error: "Invalid booking type." },
+        { status: 400 }
+      );
+    }
+
+    if (
+      !isValidIsoDate(date) ||
+      !isValidTimeSlot(startTime) ||
+      !isValidTimeSlot(endTime, true)
+    ) {
+      return NextResponse.json(
+        { error: "Invalid date or time format." },
+        { status: 400 }
+      );
+    }
+
+    const parsedGuests = Number(guestCount);
+    if (!Number.isInteger(parsedGuests) || parsedGuests < 1) {
+      return NextResponse.json(
+        { error: "Guest count must be a positive whole number." },
+        { status: 400 }
+      );
+    }
+
+    const now = new Date();
+    const todayStr = getPoolDate(now);
+    const currentISTHour = getPoolHour(now);
+    const startHour = parseInt(startTime.split(":")[0], 10);
+
+    if (date < todayStr || (date === todayStr && startHour <= currentISTHour)) {
+      return NextResponse.json(
+        { error: "Cannot reserve a slot that has already started or passed." },
+        { status: 400 }
+      );
+    }
+
     const hold = await createTemporaryHold({
       bookingType,
       date,
       startTime,
       endTime,
-      guestCount: Number(guestCount),
+      guestCount: parsedGuests,
     });
 
     return NextResponse.json({
@@ -29,7 +69,9 @@ export async function POST(req: NextRequest) {
       holdTtlMinutes: hold.holdTtlMinutes,
     });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Could not reserve temporary slot hold." }, { status: 400 });
+    return NextResponse.json(
+      { error: err.message || "Could not reserve temporary slot hold." },
+      { status: 400 }
+    );
   }
 }
-

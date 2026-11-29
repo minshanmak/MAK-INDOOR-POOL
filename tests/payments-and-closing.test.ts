@@ -1,24 +1,43 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterAll } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { paymentGateway } from "@/lib/payments/payment-gateway";
 import { confirmBooking } from "@/lib/booking-engine";
 
+async function cleanupPaymentTests() {
+  const testDates = ["2099-11-20", "2099-11-21"];
+  const testBookings = await prisma.booking.findMany({
+    where: {
+      bookingDate: { in: testDates },
+      customerPhone: { in: ["+919800044444", "+919800055555", "9800044444", "9800055555"] },
+    },
+    select: { id: true },
+  });
+  const testIds = testBookings.map((b) => b.id);
+  if (testIds.length > 0) {
+    await prisma.receipt.deleteMany({ where: { bookingId: { in: testIds } } });
+    await prisma.payment.deleteMany({ where: { bookingId: { in: testIds } } });
+    await prisma.refund.deleteMany({ where: { bookingId: { in: testIds } } });
+    await prisma.scheduledReminder.deleteMany({ where: { bookingId: { in: testIds } } });
+    await prisma.customerFeedback.deleteMany({ where: { bookingId: { in: testIds } } });
+    await prisma.auditLog.deleteMany({ where: { entityId: { in: testIds } } });
+    await prisma.booking.deleteMany({ where: { id: { in: testIds } } });
+  }
+}
+
 describe("Payments, Financial Integrity & End-of-Day Reconciliation", () => {
   beforeEach(async () => {
-    await prisma.receipt.deleteMany();
-    await prisma.payment.deleteMany();
-    await prisma.refund.deleteMany();
-    await prisma.scheduledReminder.deleteMany();
-    await prisma.customerFeedback.deleteMany();
-    await prisma.auditLog.deleteMany();
-    await prisma.booking.deleteMany();
+    await cleanupPaymentTests();
+  });
+
+  afterAll(async () => {
+    await cleanupPaymentTests();
   });
 
   it("handles payment order creation and idempotent verification", async () => {
     // 1. Create a confirmed family booking
     const booking = await confirmBooking({
       bookingType: "FAMILY",
-      date: "2026-11-20",
+      date: "2099-11-20",
       startTime: "18:00",
       endTime: "20:00",
       guestCount: 12,
@@ -77,7 +96,7 @@ describe("Payments, Financial Integrity & End-of-Day Reconciliation", () => {
   it("rejects simulated failure payment attempts without altering booking balance", async () => {
     const booking = await confirmBooking({
       bookingType: "PUBLIC",
-      date: "2026-11-21",
+      date: "2099-11-21",
       startTime: "11:00",
       endTime: "12:00",
       guestCount: 2,

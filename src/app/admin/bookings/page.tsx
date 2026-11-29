@@ -7,6 +7,7 @@ import { getPoolDate, formatSlotTime } from "@/lib/timezone";
 import StaffBookingModal from "@/components/admin/StaffBookingModal";
 import EditBookingModal from "@/components/admin/EditBookingModal";
 import CancelBookingModal from "@/components/admin/CancelBookingModal";
+import ThermalReceiptSlipModal, { ThermalSlipData } from "@/components/admin/ThermalReceiptSlip";
 import {
   Calendar,
   Search,
@@ -53,10 +54,16 @@ function AdminBookingsContent() {
 
   // Sync with URL search params changes
   useEffect(() => {
-    const q = searchParams.get("search") || searchParams.get("q");
+    const q = searchParams.get("search") || searchParams.get("q") || searchParams.get("focus");
     const d = searchParams.get("date");
     const t = searchParams.get("type");
-    if (q !== null && q !== undefined) setSearch(q);
+    if (q !== null && q !== undefined) {
+      setSearch(q);
+      // Clear today date filter when deep-linking directly by booking ID focus
+      if (searchParams.get("focus") && !d) {
+        setSelectedDate("");
+      }
+    }
     if (d) setSelectedDate(d);
     if (t === "PUBLIC" || t === "FAMILY" || t === "ALL") setFilterType(t as any);
   }, [searchParams]);
@@ -74,6 +81,7 @@ function AdminBookingsContent() {
   // Edit Booking Modal & Toast State
   const [editingBooking, setEditingBooking] = useState<any | null>(null);
   const [cancellingBooking, setCancellingBooking] = useState<any | null>(null);
+  const [thermalSlip, setThermalSlip] = useState<ThermalSlipData | null>(null);
   const [userRole, setUserRole] = useState<string>("STAFF");
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -206,6 +214,29 @@ function AdminBookingsContent() {
     } catch (err: any) {
       console.error("Failed to admit booking", err);
       alert(err.message || "Failed to admit booking.");
+    }
+  };
+
+  const handleCheckoutBooking = async (bookingId: string) => {
+    try {
+      const res = await fetch("/api/admin/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "CHECK_OUT_BOOKING",
+          bookingId,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setToastMsg("Session checked out & marked completed.");
+        setTimeout(() => setToastMsg(null), 3000);
+        fetchBookings();
+      } else {
+        alert(data.error || "Failed to check out booking.");
+      }
+    } catch (err: any) {
+      alert(err.message || "Failed to check out booking.");
     }
   };
 
@@ -487,7 +518,7 @@ function AdminBookingsContent() {
           </div>
           <button
             type="submit"
-            className="bg-[#1D68BD] hover:bg-[#155299] text-white px-4 py-2 rounded-2xl font-bold active:scale-95 transition text-xs shadow-xs"
+            className="bg-[#1D68BD] hover:bg-[#155299] text-white px-4 py-2 rounded-2xl font-bold active:scale-95 transition text-xs shadow-sm"
           >
             Search
           </button>
@@ -496,7 +527,7 @@ function AdminBookingsContent() {
 
       {/* Active Filter Banner */}
       {search && (
-        <div className="bg-purple-50/80 border border-purple-200/80 p-3 rounded-2xl flex items-center justify-between gap-2 text-xs shadow-2xs animate-in fade-in">
+        <div className="bg-purple-50/80 border border-purple-200/80 p-3 rounded-2xl flex items-center justify-between gap-2 text-xs shadow-sm animate-in fade-in">
           <div className="flex items-center gap-2">
             <span className="font-bold text-purple-900">Active Filter:</span>
             <span className="font-mono bg-white px-2.5 py-0.5 rounded-lg border border-purple-200 text-purple-950 font-bold text-xs">
@@ -670,7 +701,7 @@ function AdminBookingsContent() {
                           {b.status === "CONFIRMED" && b.cancellationReason && (
                             <span
                               title={b.cancellationReason}
-                              className="px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-amber-50 text-amber-800 border border-amber-300 shadow-2xs flex items-center gap-1"
+                              className="px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-amber-50 text-amber-800 border border-amber-300 shadow-sm flex items-center gap-1"
                             >
                               <AlertCircle className="w-2.5 h-2.5 text-amber-600 shrink-0" />
                               <span>Cancel Pending</span>
@@ -704,6 +735,39 @@ function AdminBookingsContent() {
                               <Send className="w-3.5 h-3.5" />
                             </button>
 
+                            {/* 80mm Thermal Slip */}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setThermalSlip({
+                                  title:
+                                    b.type === "FAMILY" ? "FAMILY BOOKING SLIP" : "PUBLIC BOOKING SLIP",
+                                  referenceId: b.id,
+                                  customerName: b.customerName,
+                                  customerPhone: b.customerPhone,
+                                  sessionType: b.type === "FAMILY" ? "EXCLUSIVE FAMILY" : "PUBLIC",
+                                  dateStr: b.bookingDate,
+                                  timeWindow: `${formatSlotTime(b.startTime)} - ${formatSlotTime(b.endTime)}`,
+                                  guests: b.guestCount,
+                                  lockerNumber: b.lockerNumber || null,
+                                  lineItems: [
+                                    {
+                                      label: `${b.type} (${b.durationHours}h, ${b.guestCount}p)`,
+                                      amount: b.totalAmount,
+                                    },
+                                  ],
+                                  totalAmount: b.totalAmount,
+                                  paidAmount: b.totalPaid,
+                                  balanceAmount: b.balanceAmount,
+                                  paymentMethod: b.paymentStatus,
+                                })
+                              }
+                              title="Print 80mm Thermal Slip"
+                              className="p-1 rounded-lg text-slate-600 hover:bg-slate-200 transition active:scale-95"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                            </button>
+
                             {/* Edit Booking (Staff Only) */}
                             {b.status !== "CANCELLED" && (
                               <button
@@ -730,10 +794,18 @@ function AdminBookingsContent() {
                           </div>
 
                           {/* Primary Operational Action */}
-                          {isCheckedIn ? (
-                            <span className="px-2.5 py-1 rounded-xl text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap">
-                              ✓ Admitted
+                          {b.checkInStatus === "CHECKED_OUT" || b.status === "COMPLETED" ? (
+                            <span className="px-2.5 py-1 rounded-xl text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                              ✓ Completed
                             </span>
+                          ) : isCheckedIn ? (
+                            <button
+                              type="button"
+                              onClick={() => handleCheckoutBooking(b.id)}
+                              className="bg-slate-800 hover:bg-slate-900 active:scale-95 text-white font-bold px-2.5 py-1 rounded-xl text-[11px] shadow-sm transition whitespace-nowrap"
+                            >
+                              Check Out
+                            </button>
                           ) : b.balanceAmount > 0 && b.status === "CONFIRMED" ? (
                             <button
                               type="button"
@@ -742,7 +814,7 @@ function AdminBookingsContent() {
                                 setCollectAmount(b.balanceAmount);
                                 setCollectError(null);
                               }}
-                              className="bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold px-2.5 py-1 rounded-xl text-[11px] shadow-xs transition whitespace-nowrap"
+                              className="bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold px-2.5 py-1 rounded-xl text-[11px] shadow-sm transition whitespace-nowrap"
                             >
                               Collect ₹{b.balanceAmount}
                             </button>
@@ -752,7 +824,7 @@ function AdminBookingsContent() {
                                 type="button"
                                 onClick={() => setEditingBooking(b)}
                                 title="Booking was for a past date. Please edit/reschedule date to today before admitting."
-                                className="bg-amber-50 hover:bg-amber-100 active:scale-95 text-amber-900 border border-amber-300 font-bold px-2.5 py-1 rounded-xl text-[11px] shadow-2xs transition whitespace-nowrap flex items-center gap-1"
+                                className="bg-amber-50 hover:bg-amber-100 active:scale-95 text-amber-900 border border-amber-300 font-bold px-2.5 py-1 rounded-xl text-[11px] shadow-sm transition whitespace-nowrap flex items-center gap-1"
                               >
                                 <AlertCircle className="w-3 h-3 text-amber-600 shrink-0" />
                                 <span>Reschedule Date</span>
@@ -760,20 +832,17 @@ function AdminBookingsContent() {
                             ) : isFuture ? (
                               <button
                                 type="button"
-                                onClick={() => {
-                                  if (confirm(`This booking is scheduled for future date ${b.bookingDate}. Are you sure you want to admit today?`)) {
-                                    handleAdmitBooking(b.id);
-                                  }
-                                }}
-                                className="bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 border border-slate-300 font-bold px-2.5 py-1 rounded-xl text-[11px] shadow-2xs transition whitespace-nowrap"
+                                onClick={() => setEditingBooking(b)}
+                                title="Booking is scheduled for a future date. Edit date to today before admitting."
+                                className="bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 border border-slate-300 font-bold px-2.5 py-1 rounded-xl text-[11px] shadow-sm transition whitespace-nowrap"
                               >
-                                Admit Early
+                                Reschedule Today
                               </button>
                             ) : (
                               <button
                                 type="button"
                                 onClick={() => handleAdmitBooking(b.id)}
-                                className="bg-[#1D68BD] hover:bg-[#155299] active:scale-95 text-white font-bold px-3 py-1 rounded-xl shadow-xs active:scale-95 transition whitespace-nowrap"
+                                className="bg-[#1D68BD] hover:bg-[#155299] active:scale-95 text-white font-bold px-3 py-1 rounded-xl shadow-sm active:scale-95 transition whitespace-nowrap"
                               >
                                 Admit Guest
                               </button>
@@ -796,7 +865,7 @@ function AdminBookingsContent() {
 
       {/* Collect Balance Modal */}
       {collectingBooking && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-white space-y-4">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h3 className="font-bold text-slate-900 text-sm">Collect Counter Balance</h3>
@@ -917,6 +986,8 @@ function AdminBookingsContent() {
           setTimeout(() => setToastMsg(null), 4000);
         }}
       />
+
+      <ThermalReceiptSlipModal slip={thermalSlip} onClose={() => setThermalSlip(null)} />
 
       {/* Operational Toast Notification */}
       {toastMsg && (

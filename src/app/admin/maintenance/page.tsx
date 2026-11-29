@@ -173,11 +173,12 @@ export default function AdminMaintenancePage() {
   }
 
   const { readings = [], checklists = [], issues = [] } = data || {};
-  const latestReading = readings[0] || {
-    chlorinePpm: 2.0,
-    phLevel: 7.4,
-    waterClarity: "CLEAR",
-  };
+  const latestReading = readings[0] || null;
+  const latestChecklist = checklists[0] || null;
+  const chlorineOk =
+    latestReading ? latestReading.chlorinePpm >= 1.5 && latestReading.chlorinePpm <= 3.0 : false;
+  const phOk =
+    latestReading ? latestReading.phLevel >= 7.2 && latestReading.phLevel <= 7.6 : false;
 
   return (
     <div className="space-y-4 max-w-7xl mx-auto pb-12">
@@ -229,16 +230,22 @@ export default function AdminMaintenancePage() {
         </button>
       </div>
 
-      {/* Main Two-Card Layout (Exact Mockup Match) */}
+      {/* Main Two-Card Layout (Shown on CHECKLIST & WATER_TEST tabs) */}
+      {(activeTab === "CHECKLIST" || activeTab === "WATER_TEST") && (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* Left Card: Daily Checklist */}
         <div className="bg-white rounded-3xl p-6 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)] space-y-4">
           <div className="flex justify-between items-center border-b border-slate-100 pb-3">
             <h2 className="font-extrabold text-slate-900 text-sm">Daily Checklist</h2>
             <div className="flex items-center gap-1.5">
-              <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full capitalize">
+              <button
+                type="button"
+                onClick={() => setShift(shift === "MORNING" ? "EVENING" : "MORNING")}
+                className="text-[10px] font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 px-2.5 py-0.5 rounded-full capitalize transition"
+                title="Switch shift"
+              >
                 {shift} Shift
-              </span>
+              </button>
             </div>
           </div>
 
@@ -258,33 +265,41 @@ export default function AdminMaintenancePage() {
                 <span className="text-xs font-bold text-slate-800">Pool Cleaning</span>
               </div>
               <span className="text-[11px] text-slate-500 font-medium">
-                {poolCleaned ? "Completed (8:30 AM)" : "Pending"}
+                {latestChecklist?.poolCleaned ? `Saved (${latestChecklist.date})` : poolCleaned ? "Ready to save" : "Pending"}
               </span>
             </div>
 
             {/* Checklist Item 2: Chlorine Level */}
             <div className="flex items-center justify-between p-2 rounded-2xl hover:bg-slate-50 transition">
               <div className="flex items-center gap-3">
-                <div className="w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center">
+                <div
+                  className={`w-6 h-6 rounded-full flex items-center justify-center text-white ${
+                    !latestReading ? "bg-amber-500" : chlorineOk ? "bg-emerald-500" : "bg-rose-500"
+                  }`}
+                >
                   <Check className="w-3.5 h-3.5 stroke-[3]" />
                 </div>
                 <span className="text-xs font-bold text-slate-800">Chlorine Level</span>
               </div>
               <span className="text-[11px] text-slate-500 font-medium">
-                Within range ({latestReading.chlorinePpm || 2.0} ppm)
+                {latestReading ? `${latestReading.chlorinePpm} ppm` : "No reading logged"}
               </span>
             </div>
 
             {/* Checklist Item 3: pH Level */}
             <div className="flex items-center justify-between p-2 rounded-2xl hover:bg-slate-50 transition">
               <div className="flex items-center gap-3">
-                <div className="w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center">
+                <div
+                  className={`w-6 h-6 rounded-full flex items-center justify-center text-white ${
+                    !latestReading ? "bg-amber-500" : phOk ? "bg-emerald-500" : "bg-rose-500"
+                  }`}
+                >
                   <Check className="w-3.5 h-3.5 stroke-[3]" />
                 </div>
                 <span className="text-xs font-bold text-slate-800">pH Level</span>
               </div>
               <span className="text-[11px] text-slate-500 font-medium">
-                Within range ({latestReading.phLevel || 7.4})
+                {latestReading ? `${latestReading.phLevel}` : "No reading logged"}
               </span>
             </div>
 
@@ -335,7 +350,7 @@ export default function AdminMaintenancePage() {
             <button
               type="submit"
               disabled={checklistSubmitting}
-              className="w-full bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-bold py-2.5 rounded-2xl text-xs transition shadow-xs"
+              className="w-full bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-bold py-2.5 rounded-2xl text-xs transition shadow-sm"
             >
               {checklistSubmitting ? "Submitting..." : "Save Shift Checklist"}
             </button>
@@ -360,11 +375,19 @@ export default function AdminMaintenancePage() {
               <div>
                 <span className="text-xs font-bold text-slate-700 block">Chlorine</span>
                 <span className="text-lg font-black text-slate-900">
-                  {latestReading.chlorinePpm || 2.0} ppm
+                  {latestReading ? `${latestReading.chlorinePpm} ppm` : "Not Logged"}
                 </span>
               </div>
-              <span className="px-3 py-1 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-                Normal
+              <span
+                className={`px-3 py-1 rounded-full text-[10px] font-extrabold border ${
+                  !latestReading
+                    ? "bg-amber-50 text-amber-700 border-amber-200/80"
+                    : chlorineOk
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
+                    : "bg-rose-50 text-rose-700 border-rose-200/80"
+                }`}
+              >
+                {!latestReading ? "Pending" : chlorineOk ? "Normal" : "Alert"}
               </span>
             </div>
 
@@ -373,11 +396,19 @@ export default function AdminMaintenancePage() {
               <div>
                 <span className="text-xs font-bold text-slate-700 block">pH Level</span>
                 <span className="text-lg font-black text-slate-900">
-                  {latestReading.phLevel || 7.4}
+                  {latestReading ? latestReading.phLevel : "Not Logged"}
                 </span>
               </div>
-              <span className="px-3 py-1 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-                Normal
+              <span
+                className={`px-3 py-1 rounded-full text-[10px] font-extrabold border ${
+                  !latestReading
+                    ? "bg-amber-50 text-amber-700 border-amber-200/80"
+                    : phOk
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
+                    : "bg-rose-50 text-rose-700 border-rose-200/80"
+                }`}
+              >
+                {!latestReading ? "Pending" : phOk ? "Normal" : "Alert"}
               </span>
             </div>
 
@@ -386,11 +417,19 @@ export default function AdminMaintenancePage() {
               <div>
                 <span className="text-xs font-bold text-slate-700 block">Water Clarity</span>
                 <span className="text-lg font-black text-slate-900 capitalize">
-                  {latestReading.waterClarity?.toLowerCase() || "Clear"}
+                  {latestReading?.waterClarity ? latestReading.waterClarity.toLowerCase().replace("_", " ") : "Not Logged"}
                 </span>
               </div>
-              <span className="px-3 py-1 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-                Normal
+              <span
+                className={`px-3 py-1 rounded-full text-[10px] font-extrabold border ${
+                  !latestReading
+                    ? "bg-amber-50 text-amber-700 border-amber-200/80"
+                    : latestReading.waterClarity === "CLEAR"
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
+                    : "bg-amber-50 text-amber-700 border-amber-200/80"
+                }`}
+              >
+                {!latestReading ? "Pending" : latestReading.waterClarity === "CLEAR" ? "Normal" : "Check"}
               </span>
             </div>
           </div>
@@ -405,6 +444,56 @@ export default function AdminMaintenancePage() {
           </button>
         </div>
       </div>
+      )}
+
+      {/* History Tab View */}
+      {activeTab === "HISTORY" && (
+        <div className="bg-white rounded-3xl p-6 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)] space-y-5">
+          <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+            <h2 className="font-extrabold text-slate-900 text-sm">Water Quality &amp; Checklist History</h2>
+            <span className="text-[11px] text-slate-400">
+              {readings.length} readings &bull; {checklists.length} checklists
+            </span>
+          </div>
+
+          <div className="space-y-2 text-xs">
+            {readings.length > 0 ? (
+              readings.map((r: any) => (
+                <div
+                  key={r.id}
+                  className="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div>
+                    <span className="font-bold text-slate-900">
+                      {formatPoolDate(r.date)} at {r.time}
+                    </span>
+                    <span className="text-slate-500 block text-[11px]">
+                      Logged by {r.staffUser?.name || "Staff"} {r.remarks ? `— ${r.remarks}` : ""}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono font-bold text-slate-800">Cl: {r.chlorinePpm} ppm</span>
+                    <span className="font-mono font-bold text-slate-800">pH: {r.phLevel}</span>
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                        r.status === "OPTIMAL"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : r.status === "WARNING"
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-rose-100 text-rose-800"
+                      }`}
+                    >
+                      {r.status}
+                    </span>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="p-6 text-center text-slate-400">No historical water readings logged yet.</div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Issues & Repairs Section (if ISSUES tab selected or below) */}
       {activeTab === "ISSUES" && (
@@ -464,7 +553,7 @@ export default function AdminMaintenancePage() {
 
       {/* Update Readings Modal */}
       {showWaterModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-white space-y-4">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h3 className="font-bold text-slate-900 text-sm">Log Water Quality Test</h3>

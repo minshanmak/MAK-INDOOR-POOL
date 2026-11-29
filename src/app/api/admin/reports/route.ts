@@ -9,8 +9,14 @@ import {
   formatPoolDateTime,
   formatSlotTime,
 } from "@/lib/timezone";
+import { escapeCsvCell } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
+
+function getIstWeekdayIndex(isoDate: string): number {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
 
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser();
@@ -28,7 +34,17 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const startDate = searchParams.get("startDate");
   const endDate = searchParams.get("endDate");
-  const exportFormat = searchParams.get("format"); // "json" | "csv" | "payments-csv"
+  const exportFormat = searchParams.get("format");
+
+  if (
+    (exportFormat === "csv" || exportFormat === "payments-csv") &&
+    !hasPermission(user.role, user.permissions, PERMISSIONS.REPORTS_EXPORT)
+  ) {
+    return NextResponse.json(
+      { error: "Forbidden: You lack permission to export financial reports." },
+      { status: 403 }
+    );
+  }
 
   const whereDate: any = {};
   if (startDate) whereDate.gte = startDate;
@@ -44,41 +60,60 @@ export async function GET(req: NextRequest) {
     paymentDateFilter.lte = endOfDay;
   }
 
-  // 1. Bookings in range
-  const bookings = await prisma.booking.findMany({
-    where: Object.keys(whereDate).length > 0 ? { bookingDate: whereDate } : undefined,
-    orderBy: { bookingDate: "desc" },
-  });
+  const [bookings, payments, walkIns, refunds] = await Promise.all([
+    prisma.booking.findMany({
+      where: Object.keys(whereDate).length > 0 ? { bookingDate: whereDate } : undefined,
+      orderBy: { bookingDate: "desc" },
+    }),
+    prisma.payment.findMany({
+      where: {
+        status: "SUCCESS",
+        ...(Object.keys(paymentDateFilter).length > 0
+          ? { createdAt: paymentDateFilter }
+          : {}),
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.walkIn.findMany({
+      where:
+        Object.keys(paymentDateFilter).length > 0
+          ? { createdAt: paymentDateFilter }
+          : undefined,
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.refund.findMany({
+      where:
+        Object.keys(paymentDateFilter).length > 0
+          ? { createdAt: paymentDateFilter }
+          : undefined,
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
 
-  // 2. Payments in range
-  const payments = await prisma.payment.findMany({
-    where: {
-      status: "SUCCESS",
-      ...(Object.keys(paymentDateFilter).length > 0 ? { createdAt: paymentDateFilter } : {}),
-    },
-    orderBy: { createdAt: "desc" },
-  });
-
-  // 3. Walk-ins in range
-  const walkIns = await prisma.walkIn.findMany({
-    where: Object.keys(paymentDateFilter).length > 0 ? { createdAt: paymentDateFilter } : undefined,
-    orderBy: { createdAt: "desc" },
-  });
-
-  // 4. Refunds in range
-  const refunds = await prisma.refund.findMany({
-    where: Object.keys(paymentDateFilter).length > 0 ? { createdAt: paymentDateFilter } : undefined,
-    orderBy: { createdAt: "desc" },
-  });
-
-  // CSV EXPORT - BOOKINGS
   if (exportFormat === "csv") {
     const headers =
       "Booking ID,Date,Start Time,End Time,Duration (Hrs),Type,Status,Guests,Total (INR),Paid (INR),Balance (INR),Payment Status,Customer Name,Phone,Place\n";
     const rows = bookings
-      .map(
-        (b) =>
-          `"${b.id}","${b.bookingDate}","${formatSlotTime(b.startTime)}","${formatSlotTime(b.endTime)}",${b.durationHours},"${b.type}","${b.status}",${b.guestCount},${b.totalAmount},${b.totalPaid},${b.balanceAmount},"${b.paymentStatus}","${b.customerName}","${b.customerPhone}","${b.customerPlace || "Unspecified"}"`
+      .map((b) =>
+        [
+          b.id,
+          b.bookingDate,
+          formatSlotTime(b.startTime),
+          formatSlotTime(b.endTime),
+          b.durationHours,
+          b.type,
+          b.status,
+          b.guestCount,
+          b.totalAmount,
+          b.totalPaid,
+          b.balanceAmount,
+          b.paymentStatus,
+          b.customerName,
+          b.customerPhone,
+          b.customerPlace || "Unspecified",
+        ]
+          .map(escapeCsvCell)
+          .join(",")
       )
       .join("\n");
 
@@ -90,14 +125,22 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  // CSV EXPORT - FINANCIAL PAYMENTS LEDGER
   if (exportFormat === "payments-csv") {
     const headers =
       "Payment ID,Booking/WalkIn ID,Timestamp (IST),Method,Amount (INR),Status,Reference\n";
     const rows = payments
-      .map(
-        (p) =>
-          `"${p.id}","${p.bookingId || p.walkInId || "N/A"}","${formatPoolDateTime(p.createdAt)}","${p.method}",${p.amount},"${p.status}","${p.transactionRef || ""}"`
+      .map((p) =>
+        [
+          p.id,
+          p.bookingId || p.walkInId || "N/A",
+          formatPoolDateTime(p.createdAt),
+          p.method,
+          p.amount,
+          p.status,
+          p.transactionRef || "",
+        ]
+          .map(escapeCsvCell)
+          .join(",")
       )
       .join("\n");
 
@@ -109,16 +152,22 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  // SUMMARY CALCULATIONS
+  // Exclude cancelled bookings from swimmer attendance & realized session stats
+  const activeBookings = bookings.filter((b) => b.status !== "CANCELLED");
+
   const totalRevenue = payments.reduce((s, p) => s + p.amount, 0);
-  const cashRevenue = payments.filter((p) => p.method === "CASH").reduce((s, p) => s + p.amount, 0);
-  const upiRevenue = payments.filter((p) => p.method === "UPI").reduce((s, p) => s + p.amount, 0);
+  const cashRevenue = payments
+    .filter((p) => p.method === "CASH")
+    .reduce((s, p) => s + p.amount, 0);
+  const upiRevenue = payments
+    .filter((p) => p.method === "UPI")
+    .reduce((s, p) => s + p.amount, 0);
   const gatewayRevenue = payments
     .filter((p) => p.method === "GATEWAY")
     .reduce((s, p) => s + p.amount, 0);
 
-  const publicBookings = bookings.filter((b) => b.type === "PUBLIC");
-  const familyBookings = bookings.filter((b) => b.type === "FAMILY");
+  const publicBookings = activeBookings.filter((b) => b.type === "PUBLIC");
+  const familyBookings = activeBookings.filter((b) => b.type === "FAMILY");
 
   const publicSwimmers = publicBookings.reduce((s, b) => s + b.guestCount, 0);
   const familySwimmers = familyBookings.reduce((s, b) => s + b.guestCount, 0);
@@ -129,7 +178,7 @@ export async function GET(req: NextRequest) {
   const familyRevenue = familyBookings.reduce((s, b) => s + b.totalPaid, 0);
   const walkInRevenue = walkIns.reduce((s, w) => s + w.collectedAmount, 0);
 
-  const outstandingBalanceTotal = bookings
+  const outstandingBalanceTotal = activeBookings
     .filter((b) => b.status === "CONFIRMED")
     .reduce((s, b) => s + b.balanceAmount, 0);
 
@@ -139,24 +188,21 @@ export async function GET(req: NextRequest) {
 
   const netRevenue = Math.max(0, totalRevenue - refundsApprovedTotal);
 
-  const totalBookedGross = bookings.reduce((s, b) => s + b.totalAmount, 0);
-  const totalCollectedFromBookings = bookings.reduce((s, b) => s + b.totalPaid, 0);
+  const totalBookedGross = activeBookings.reduce((s, b) => s + b.totalAmount, 0);
+  const totalCollectedFromBookings = activeBookings.reduce((s, b) => s + b.totalPaid, 0);
   const collectionEfficiency =
     totalBookedGross > 0
-      ? Math.min(100, Math.round((totalCollectedFromBookings / totalBookedGross) * 100))
+      ? Math.min(
+          100,
+          Math.round((totalCollectedFromBookings / totalBookedGross) * 100)
+        )
       : 100;
 
-  const activeBookingsCount = bookings.filter(
-    (b) => b.status === "CONFIRMED" || b.status === "COMPLETED"
-  ).length;
-
   const avgBookingValue =
-    activeBookingsCount > 0 ? Math.round(netRevenue / activeBookingsCount) : 0;
-  const avgSwimmerValue = totalSwimmers > 0 ? Math.round(netRevenue / totalSwimmers) : 0;
+    activeBookings.length > 0 ? Math.round(netRevenue / activeBookings.length) : 0;
+  const avgSwimmerValue =
+    totalSwimmers > 0 ? Math.round(netRevenue / totalSwimmers) : 0;
 
-  // 1. DAILY TRENDS AGGREGATION
-  // Determine date bounds for trend timeline
-  const todayIST = getPoolDate();
   const dateMap: Record<
     string,
     {
@@ -174,19 +220,17 @@ export async function GET(req: NextRequest) {
     }
   > = {};
 
-  // If specific range provided, ensure every day in range exists in map
+  const dayNamesShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
   if (startDate && endDate) {
     const cur = new Date(`${startDate}T00:00:00+05:30`);
     const end = new Date(`${endDate}T00:00:00+05:30`);
     while (cur <= end) {
       const dStr = getPoolDate(cur);
-      const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-      const dayName = dayNames[cur.getDay()];
-      const label = formatPoolDate(cur);
       dateMap[dStr] = {
         date: dStr,
-        label,
-        dayName,
+        label: formatPoolDate(cur),
+        dayName: dayNamesShort[getIstWeekdayIndex(dStr)],
         revenue: 0,
         onlineRevenue: 0,
         cashRevenue: 0,
@@ -200,16 +244,13 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // Populate payments into dateMap
   for (const p of payments) {
     const dStr = getPoolDate(p.createdAt);
     if (!dateMap[dStr]) {
-      const pDate = new Date(p.createdAt);
-      const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
       dateMap[dStr] = {
         date: dStr,
-        label: formatPoolDate(pDate),
-        dayName: dayNames[pDate.getDay()],
+        label: formatPoolDate(p.createdAt),
+        dayName: dayNamesShort[getIstWeekdayIndex(dStr)],
         revenue: 0,
         onlineRevenue: 0,
         cashRevenue: 0,
@@ -226,16 +267,13 @@ export async function GET(req: NextRequest) {
     if (p.method === "UPI") dateMap[dStr].upiRevenue += p.amount;
   }
 
-  // Populate bookings into dateMap
-  for (const b of bookings) {
+  for (const b of activeBookings) {
     const dStr = b.bookingDate;
     if (!dateMap[dStr]) {
-      const bDate = new Date(`${dStr}T00:00:00+05:30`);
-      const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
       dateMap[dStr] = {
         date: dStr,
-        label: formatPoolDate(bDate),
-        dayName: dayNames[bDate.getDay()],
+        label: formatPoolDate(`${dStr}T12:00:00+05:30`),
+        dayName: dayNamesShort[getIstWeekdayIndex(dStr)],
         revenue: 0,
         onlineRevenue: 0,
         cashRevenue: 0,
@@ -252,7 +290,6 @@ export async function GET(req: NextRequest) {
     if (b.type === "PUBLIC") dateMap[dStr].publicCount += 1;
   }
 
-  // Populate walkIns into dateMap
   for (const w of walkIns) {
     const dStr = getPoolDate(w.createdAt);
     if (dateMap[dStr]) {
@@ -260,18 +297,17 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // Sort daily trends chronologically
-  const dailyTrends = Object.values(dateMap).sort((a, b) => a.date.localeCompare(b.date));
+  const dailyTrends = Object.values(dateMap).sort((a, b) =>
+    a.date.localeCompare(b.date)
+  );
   const maxDayRevenue = Math.max(1, ...dailyTrends.map((d) => d.revenue));
 
-  // 2. HOURLY / SLOT DISTRIBUTION (09:00 to 22:00)
   const slotHours = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
   const hourlyDistribution = slotHours.map((h) => {
     const slot = `${String(h).padStart(2, "0")}:00`;
     const label = formatSlotTime(slot);
 
-    // Bookings starting at this slot
-    const slotBookings = bookings.filter((b) => b.startTime === slot);
+    const slotBookings = activeBookings.filter((b) => b.startTime === slot);
     const bookingsCount = slotBookings.length;
     const swimmers = slotBookings.reduce((s, b) => s + b.guestCount, 0);
     const revenue = slotBookings.reduce((s, b) => s + b.totalPaid, 0);
@@ -294,9 +330,11 @@ export async function GET(req: NextRequest) {
     };
   });
 
-  const maxSlotSwimmers = Math.max(1, ...hourlyDistribution.map((s) => s.swimmers));
+  const maxSlotSwimmers = Math.max(
+    1,
+    ...hourlyDistribution.map((s) => s.swimmers)
+  );
 
-  // 3. DAY OF WEEK PERFORMANCE
   const dayNamesFull = [
     "Sunday",
     "Monday",
@@ -307,11 +345,9 @@ export async function GET(req: NextRequest) {
     "Saturday",
   ];
   const dayOfWeekTrends = dayNamesFull.map((name, idx) => {
-    // Collect all daily entries matching this day of week
-    const matchingDays = dailyTrends.filter((d) => {
-      const parsed = new Date(`${d.date}T00:00:00+05:30`);
-      return parsed.getDay() === idx;
-    });
+    const matchingDays = dailyTrends.filter(
+      (d) => getIstWeekdayIndex(d.date) === idx
+    );
 
     const dayBookings = matchingDays.reduce((s, d) => s + d.bookingsCount, 0);
     const daySwimmers = matchingDays.reduce((s, d) => s + d.swimmersCount, 0);
@@ -328,9 +364,11 @@ export async function GET(req: NextRequest) {
     };
   });
 
-  const maxDayOfWeekRevenue = Math.max(1, ...dayOfWeekTrends.map((d) => d.revenue));
+  const maxDayOfWeekRevenue = Math.max(
+    1,
+    ...dayOfWeekTrends.map((d) => d.revenue)
+  );
 
-  // 4. SESSION MIX BREAKDOWN
   const sessionMix = {
     family: {
       count: familyBookings.length,
@@ -355,8 +393,6 @@ export async function GET(req: NextRequest) {
     },
   };
 
-  // 5. PAYMENT METHODS BREAKDOWN
-  const totalPaymentTxns = payments.length || 1;
   const paymentMethods = {
     gateway: {
       amount: gatewayRevenue,
@@ -375,7 +411,6 @@ export async function GET(req: NextRequest) {
     },
   };
 
-  // 6. STATUS BREAKDOWN
   const totalBookingsCount = bookings.length || 1;
   const statusBreakdown = {
     confirmed: bookings.filter((b) => b.status === "CONFIRMED").length,
@@ -383,11 +418,12 @@ export async function GET(req: NextRequest) {
     cancelled: bookings.filter((b) => b.status === "CANCELLED").length,
     noShow: bookings.filter((b) => b.status === "NO_SHOW").length,
     cancellationRate: Math.round(
-      (bookings.filter((b) => b.status === "CANCELLED").length / totalBookingsCount) * 100
+      (bookings.filter((b) => b.status === "CANCELLED").length /
+        totalBookingsCount) *
+        100
     ),
   };
 
-  // 7. PLACE / REGIONAL GEOGRAPHIC ANALYSIS
   const placeMap: Record<
     string,
     {
@@ -400,7 +436,7 @@ export async function GET(req: NextRequest) {
     }
   > = {};
 
-  for (const b of bookings) {
+  for (const b of activeBookings) {
     const rawPlace = (b as any).customerPlace?.trim();
     const placeKey = rawPlace
       ? rawPlace.charAt(0).toUpperCase() + rawPlace.slice(1).toLowerCase()
@@ -432,16 +468,21 @@ export async function GET(req: NextRequest) {
     .map((p) => ({
       ...p,
       percentage:
-        bookings.length > 0
-          ? Math.round((p.bookingsCount / bookings.length) * 100)
+        activeBookings.length > 0
+          ? Math.round((p.bookingsCount / activeBookings.length) * 100)
           : 0,
       avgBookingValue:
         p.bookingsCount > 0 ? Math.round(p.revenue / p.bookingsCount) : 0,
     }));
 
-  const maxPlaceBookings = Math.max(1, ...placeDistribution.map((p) => p.bookingsCount));
+  const maxPlaceBookings = Math.max(
+    1,
+    ...placeDistribution.map((p) => p.bookingsCount)
+  );
   const topPlace = placeDistribution.length > 0 ? placeDistribution[0] : null;
-  const uniquePlacesCount = Object.keys(placeMap).filter((k) => k !== "Unspecified").length;
+  const uniquePlacesCount = Object.keys(placeMap).filter(
+    (k) => k !== "Unspecified"
+  ).length;
 
   return NextResponse.json({
     summary: {

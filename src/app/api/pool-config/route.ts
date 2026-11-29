@@ -16,12 +16,18 @@ export async function GET() {
       defaultFamilyBaseRate: settings?.defaultFamilyBaseRate ?? 1500,
       familyBaseGuests: settings?.familyBaseGuests ?? 12,
       familyExtraRate: settings?.familyExtraRate ?? 100,
+      familyAdvanceAmount: settings?.familyAdvanceAmount ?? 750,
       openHour: settings?.openHour ?? 9,
       closeHour: settings?.closeHour ?? 23,
       publicEndHour: settings?.publicEndHour ?? 16,
       poolName: settings?.poolName || "M.A.K Indoor Pool",
       address: settings?.address || "Kalathingalpara, Moonniyur, Malappuram, Kerala",
       contactPhone: settings?.contactPhone || "+91 9947714716",
+      contactEmail: settings?.contactEmail || "info@makindoorpool.com",
+      maintenanceMode: settings?.maintenanceMode ?? false,
+      maintenanceMessage: settings?.maintenanceMessage || null,
+      cancellationCutoffHours: settings?.cancellationCutoffHours ?? 12,
+      rescheduleCutoffHours: settings?.rescheduleCutoffHours ?? 6,
     });
   } catch (err: any) {
     console.error("Error fetching pool config:", err);
@@ -32,10 +38,18 @@ export async function GET() {
       defaultFamilyBaseRate: 1500,
       familyBaseGuests: 12,
       familyExtraRate: 100,
+      familyAdvanceAmount: 750,
       openHour: 9,
       closeHour: 23,
       publicEndHour: 16,
       poolName: "M.A.K Indoor Pool",
+      address: "Kalathingalpara, Moonniyur, Malappuram, Kerala",
+      contactPhone: "+91 9947714716",
+      contactEmail: "info@makindoorpool.com",
+      maintenanceMode: false,
+      maintenanceMessage: null,
+      cancellationCutoffHours: 12,
+      rescheduleCutoffHours: 6,
     });
   }
 }

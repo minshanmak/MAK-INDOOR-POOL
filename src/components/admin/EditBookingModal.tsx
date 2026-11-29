@@ -190,7 +190,7 @@ export default function EditBookingModal({
     const closeH = pricingConfig.closeHour || 23;
     const pubEndH = pricingConfig.publicEndHour || 16;
 
-    const startH = isFamily ? pubEndH : openH;
+    const startH = openH;
     const endH = isFamily ? closeH : pubEndH;
 
     for (let h = startH; h < endH; h++) {
@@ -340,7 +340,7 @@ export default function EditBookingModal({
   const guestPresets = isFamily ? [6, 8, 10, 12, 15, 20] : [1, 2, 4, 6, 8, 10];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/65 backdrop-blur-xs animate-in fade-in overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/65 backdrop-blur-sm animate-in fade-in overflow-y-auto">
       <div className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-white/80 overflow-hidden my-auto max-h-[92vh] flex flex-col">
         {/* Modal Header */}
         <div className="bg-[#0F172A] text-white p-4 sm:p-5 relative overflow-hidden shrink-0">
@@ -431,7 +431,7 @@ export default function EditBookingModal({
                   onClick={() => setDate(todayStr)}
                   className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold transition ${
                     date === todayStr
-                      ? "bg-[#1D68BD] text-white shadow-xs"
+                      ? "bg-[#1D68BD] text-white shadow-sm"
                       : "bg-slate-100 hover:bg-slate-200 text-slate-700"
                   }`}
                 >
@@ -442,7 +442,7 @@ export default function EditBookingModal({
                   onClick={() => setDate(tomorrowStr)}
                   className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold transition ${
                     date === tomorrowStr
-                      ? "bg-[#1D68BD] text-white shadow-xs"
+                      ? "bg-[#1D68BD] text-white shadow-sm"
                       : "bg-slate-100 hover:bg-slate-200 text-slate-700"
                   }`}
                 >
@@ -453,7 +453,7 @@ export default function EditBookingModal({
                   onClick={() => setDate(dayAfterStr)}
                   className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold transition ${
                     date === dayAfterStr
-                      ? "bg-[#1D68BD] text-white shadow-xs"
+                      ? "bg-[#1D68BD] text-white shadow-sm"
                       : "bg-slate-100 hover:bg-slate-200 text-slate-700"
                   }`}
                 >
@@ -586,7 +586,7 @@ export default function EditBookingModal({
                     onClick={() => setDurationHours(hrs)}
                     className={`py-2 px-3 rounded-xl font-bold text-xs border transition flex items-center justify-center gap-1.5 ${
                       durationHours === hrs
-                        ? "bg-[#1D68BD] text-white border-[#1D68BD] shadow-xs"
+                        ? "bg-[#1D68BD] text-white border-[#1D68BD] shadow-sm"
                         : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700"
                     }`}
                   >
@@ -628,7 +628,7 @@ export default function EditBookingModal({
                 <button
                   type="button"
                   onClick={() => setGuestCount(Math.max(1, guestCount - 1))}
-                  className="w-8 h-8 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center shadow-xs transition"
+                  className="w-8 h-8 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center shadow-sm transition"
                 >
                   -
                 </button>
@@ -638,7 +638,7 @@ export default function EditBookingModal({
                 <button
                   type="button"
                   onClick={() => setGuestCount(guestCount + 1)}
-                  className="w-8 h-8 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center shadow-xs transition"
+                  className="w-8 h-8 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center shadow-sm transition"
                 >
                   +
                 </button>
@@ -653,7 +653,7 @@ export default function EditBookingModal({
                     onClick={() => setGuestCount(cnt)}
                     className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition ${
                       guestCount === cnt
-                        ? "bg-[#1D68BD] text-white shadow-xs"
+                        ? "bg-[#1D68BD] text-white shadow-sm"
                         : "bg-slate-100 hover:bg-slate-200 text-slate-700"
                     }`}
                   >

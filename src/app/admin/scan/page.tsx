@@ -15,8 +15,10 @@ import {
   ShieldCheck,
   RotateCcw,
 } from "lucide-react";
-import { formatSlotTime } from "@/lib/timezone";
+import { formatSlotTime, getPoolDate } from "@/lib/timezone";
 import { offlineStore } from "@/lib/offline-store";
+import ThermalReceiptSlipModal, { ThermalSlipData } from "@/components/admin/ThermalReceiptSlip";
+import { KeyRound, Printer, ShoppingBag, Ticket } from "lucide-react";
 
 // ==========================================
 // 1. Error Boundary Component
@@ -62,7 +64,7 @@ class ScanErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState
               this.setState({ hasError: false, error: null });
               window.location.reload();
             }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#1D68BD] hover:bg-[#155299] text-white rounded-xl text-xs font-bold transition shadow-xs"
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#1D68BD] hover:bg-[#155299] text-white rounded-xl text-xs font-bold transition shadow-sm"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reload Scanner</span>
@@ -92,12 +94,24 @@ function AdminScanContent() {
   // Admission state
   const [collectPaymentMethod, setCollectPaymentMethod] = useState<"CASH" | "UPI">("CASH");
   const [admitting, setAdmitting] = useState(false);
+  const [addonCatalog, setAddonCatalog] = useState<any[]>([]);
+  const [selectedAddons, setSelectedAddons] = useState<Record<string, number>>({});
+  const [lockerNumber, setLockerNumber] = useState("");
+  const [thermalSlip, setThermalSlip] = useState<ThermalSlipData | null>(null);
+
+  useEffect(() => {
+    fetch("/api/admin/addons")
+      .then((r) => (r.ok ? r.json() : { items: [] }))
+      .then((d) => setAddonCatalog(d.items || []))
+      .catch(() => {});
+  }, []);
 
   // Camera scanner state
   const [soundEnabled, setSoundEnabled] = useState(true);
   const scannerRef = useRef<any>(null);
   const isProcessingRef = useRef(false);
   const isStoppingRef = useRef(false);
+  const handledUrlCodeRef = useRef<string | null>(null);
 
   // Web Audio API beep sound for feedback
   const playBeep = useCallback((isSuccess = true) => {
@@ -235,14 +249,15 @@ function AdminScanContent() {
     }
   }, [playBeep]);
 
-  // Handle URL query parameter (?code=...) on page load
+  // Handle URL query parameter (?code=...) on initial mount or param change only
   useEffect(() => {
-    if (urlCode && !scanResult) {
+    if (urlCode && urlCode !== handledUrlCodeRef.current) {
+      handledUrlCodeRef.current = urlCode;
       setActiveTab("MANUAL");
       setManualCode(urlCode);
       verifyCode(urlCode);
     }
-  }, [urlCode, scanResult, verifyCode]);
+  }, [urlCode, verifyCode]);
 
   // Setup and Manage HTML5 QR Code Scanner
   useEffect(() => {
@@ -333,13 +348,59 @@ function AdminScanContent() {
     }
   };
 
+  const addonFeeTotal = addonCatalog.reduce(
+    (s, item) => s + (selectedAddons[item.id] || 0) * (item.unitPrice || 0),
+    0
+  );
+  const addonDepositTotal = addonCatalog.reduce(
+    (s, item) => s + (selectedAddons[item.id] || 0) * (item.depositAmount || 0),
+    0
+  );
+  const addonExtraPay = addonFeeTotal + addonDepositTotal;
+
   const handleAdmit = async () => {
-    if (!scanResult?.booking?.id) return;
+    const isMember = scanResult?.kind === "MEMBER_PASS";
+    if (!isMember && !scanResult?.booking?.id) return;
+    if (isMember && !scanResult?.memberPass?.id) return;
+
     setAdmitting(true);
     setErrorMsg(null);
     setSuccessMsg(null);
 
+    const addonsPayload = Object.entries(selectedAddons)
+      .filter(([, qty]) => qty > 0)
+      .map(([addonId, quantity]) => ({
+        addonId,
+        quantity,
+        lockerNumber: lockerNumber.trim() || undefined,
+      }));
+
     try {
+      if (isMember) {
+        const res = await fetch("/api/admin/bookings/scan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            kind: "MEMBER_PASS",
+            memberPassId: scanResult.memberPass.id,
+            paymentMethod: collectPaymentMethod,
+            lockerNumber: lockerNumber.trim() || undefined,
+            addons: addonsPayload,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Member admission failed.");
+
+        playBeep(true);
+        setSuccessMsg(data.message || "Member admitted!");
+        setScanResult((prev: any) => ({
+          ...prev,
+          alreadyAdmitted: true,
+          memberPass: data.memberPass,
+        }));
+        return;
+      }
+
       const balanceAmount = scanResult.booking.balanceAmount || 0;
 
       // Check if offline
@@ -373,9 +434,12 @@ function AdminScanContent() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          kind: "BOOKING",
           bookingId: scanResult.booking.id,
           paymentMethod: collectPaymentMethod,
           collectedAmount: balanceAmount > 0 ? balanceAmount : 0,
+          lockerNumber: lockerNumber.trim() || undefined,
+          addons: addonsPayload,
         }),
       });
 
@@ -387,7 +451,9 @@ function AdminScanContent() {
       playBeep(true);
       setSuccessMsg(
         `${data.booking.customerName} (${data.booking.guestCount} Guests) admitted successfully!${
-          balanceAmount > 0 ? ` Collected balance ₹${balanceAmount} via ${collectPaymentMethod}.` : ""
+          balanceAmount + addonExtraPay > 0
+            ? ` Collected ₹${balanceAmount + addonExtraPay} via ${collectPaymentMethod}.`
+            : ""
         }`
       );
 
@@ -401,10 +467,11 @@ function AdminScanContent() {
           balanceAmount: 0,
           totalPaid: prev.booking.totalAmount,
           paymentStatus: "PAID",
+          lockerNumber: lockerNumber.trim() || prev.booking.lockerNumber || null,
         },
       }));
     } catch (err: any) {
-      setErrorMsg(err.message || "Failed to admit booking.");
+      setErrorMsg(err.message || "Failed to admit.");
     } finally {
       setAdmitting(false);
     }
@@ -415,6 +482,8 @@ function AdminScanContent() {
     setErrorMsg(null);
     setSuccessMsg(null);
     setManualCode("");
+    setSelectedAddons({});
+    setLockerNumber("");
     isProcessingRef.current = false;
   };
 
@@ -456,7 +525,7 @@ function AdminScanContent() {
             }}
             className={`py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 ${
               activeTab === "CAMERA"
-                ? "bg-white text-slate-900 shadow-xs"
+                ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
@@ -471,7 +540,7 @@ function AdminScanContent() {
             }}
             className={`py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 ${
               activeTab === "MANUAL"
-                ? "bg-white text-slate-900 shadow-xs"
+                ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
@@ -504,7 +573,7 @@ function AdminScanContent() {
           </div>
 
           {loading && (
-            <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-xs flex flex-col items-center justify-center text-white text-xs font-bold gap-2">
+            <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm flex flex-col items-center justify-center text-white text-xs font-bold gap-2">
               <RefreshCw className="w-6 h-6 animate-spin text-sky-400" />
               <span>Verifying Booking Pass...</span>
             </div>
@@ -587,13 +656,167 @@ function AdminScanContent() {
         </div>
       )}
 
+      {/* Member Pass Verification Card */}
+      {scanResult && scanResult.kind === "MEMBER_PASS" && scanResult.memberPass && (
+        <div className="bg-white rounded-3xl border border-white shadow-[0_12px_40px_rgba(20,60,110,0.08)] overflow-hidden space-y-4">
+          <div className="p-5 bg-gradient-to-r from-[#0F172A] to-[#1D68BD] text-white">
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="text-[10px] uppercase font-mono tracking-wider font-extrabold text-cyan-300 flex items-center gap-1">
+                  <Ticket className="w-3 h-3" />
+                  Member Pass
+                </span>
+                <h3 className="text-xl font-black font-mono mt-0.5">{scanResult.memberPass.id}</h3>
+              </div>
+              <span
+                className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${
+                  scanResult.valid
+                    ? "bg-emerald-500/20 text-emerald-200 border border-emerald-400/40"
+                    : "bg-rose-500/30 text-rose-100 border border-rose-300/40"
+                }`}
+              >
+                {scanResult.alreadyAdmitted
+                  ? "In Pool"
+                  : scanResult.valid
+                  ? "Eligible"
+                  : scanResult.memberPass.status}
+              </span>
+            </div>
+            <p className="text-xs text-sky-100 mt-2">{scanResult.timingMessage}</p>
+          </div>
+
+          <div className="p-6 space-y-4 text-xs">
+            <div className="grid grid-cols-2 gap-3 pb-3 border-b border-slate-100">
+              <div>
+                <span className="text-[10px] text-slate-400 uppercase font-bold block">Member</span>
+                <span className="font-extrabold text-sm text-slate-900">
+                  {scanResult.memberPass.customerName}
+                </span>
+                <span className="block text-[11px] text-slate-500 font-mono">
+                  {scanResult.memberPass.customerPhone}
+                </span>
+              </div>
+              <div className="text-right">
+                <span className="text-[10px] text-slate-400 uppercase font-bold block">Plan &amp; Quota</span>
+                <span className="font-bold text-slate-900 block">
+                  {scanResult.memberPass.plan?.name}
+                </span>
+                <span className="font-mono font-bold text-[#1D68BD]">
+                  {scanResult.memberPass.totalSessions !== null &&
+                  scanResult.memberPass.totalSessions !== undefined
+                    ? `${scanResult.memberPass.remainingSessions}/${scanResult.memberPass.totalSessions} sessions left`
+                    : `Valid until ${scanResult.memberPass.expiryDate}`}
+                </span>
+              </div>
+            </div>
+
+            {!scanResult.alreadyAdmitted && scanResult.valid && addonCatalog.length > 0 && (
+              <div className="space-y-2">
+                <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
+                  <ShoppingBag className="w-3.5 h-3.5 text-[#1D68BD]" />
+                  <span>Optional Counter Rentals / Locker Deposit:</span>
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {addonCatalog.map((item) => {
+                    const qty = selectedAddons[item.id] || 0;
+                    const unitSum = (item.unitPrice || 0) + (item.depositAmount || 0);
+                    return (
+                      <div key={item.id} className="p-2 rounded-xl border bg-slate-50 flex items-center justify-between">
+                        <div>
+                          <div className="font-bold text-slate-800">{item.name}</div>
+                          <div className="text-[10px] text-slate-500">₹{unitSum}</div>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedAddons((p) => ({ ...p, [item.id]: Math.max(0, (p[item.id] || 0) - 1) }))
+                            }
+                            className="w-6 h-6 rounded bg-white border font-bold"
+                          >
+                            -
+                          </button>
+                          <span className="w-4 text-center font-mono font-bold">{qty}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedAddons((p) => ({ ...p, [item.id]: (p[item.id] || 0) + 1 }))
+                            }
+                            className="w-6 h-6 rounded bg-white border font-bold"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <input
+                  type="text"
+                  placeholder="Locker / Band # (optional)"
+                  value={lockerNumber}
+                  onChange={(e) => setLockerNumber(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono text-xs"
+                />
+              </div>
+            )}
+
+            {addonExtraPay > 0 && !scanResult.alreadyAdmitted && (
+              <div className="grid grid-cols-2 gap-2">
+                {(["CASH", "UPI"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setCollectPaymentMethod(m)}
+                    className={`py-2 rounded-xl text-xs font-bold border ${
+                      collectPaymentMethod === m
+                        ? "bg-[#1D68BD] text-white border-[#1D68BD]"
+                        : "bg-slate-50 text-slate-700 border-slate-200"
+                    }`}
+                  >
+                    {m} (₹{addonExtraPay})
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="space-y-2 pt-1">
+              {scanResult.valid && !scanResult.alreadyAdmitted && (
+                <button
+                  type="button"
+                  onClick={handleAdmit}
+                  disabled={admitting}
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3.5 rounded-2xl text-xs flex items-center justify-center gap-2"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>
+                    {admitting
+                      ? "Admitting Member..."
+                      : `Admit Member${addonExtraPay > 0 ? ` (+₹${addonExtraPay})` : ""}`}
+                  </span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleResetScanner}
+                className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 rounded-2xl text-xs"
+              >
+                Scan Next Swimmer / Reset
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Verification Result Card & Admission Panel */}
-      {scanResult && (
+      {scanResult && scanResult.kind !== "MEMBER_PASS" && scanResult.booking && (
         <div className="bg-white rounded-3xl border border-white shadow-[0_12px_40px_rgba(20,60,110,0.08)] overflow-hidden space-y-4">
           {/* Card Header Status */}
           <div
             className={`p-5 text-white ${
-              scanResult.alreadyAdmitted
+              scanResult.booking.status === "CANCELLED"
+                ? "bg-rose-800"
+                : scanResult.alreadyAdmitted
                 ? "bg-slate-800"
                 : scanResult.timingStatus === "DIFFERENT_DATE"
                 ? "bg-amber-600"
@@ -605,7 +828,7 @@ function AdminScanContent() {
             <div className="flex items-center justify-between">
               <div>
                 <span className="text-[10px] uppercase font-mono tracking-wider font-extrabold text-sky-300 block">
-                  Verified Booking Pass
+                  {scanResult.booking.status === "CANCELLED" ? "Cancelled Pass" : "Verified Booking Pass"}
                 </span>
                 <h3 className="text-xl font-black font-mono tracking-tight mt-0.5">
                   {scanResult.booking.id}
@@ -613,12 +836,18 @@ function AdminScanContent() {
               </div>
               <span
                 className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${
-                  scanResult.alreadyAdmitted
+                  scanResult.booking.status === "CANCELLED"
+                    ? "bg-rose-950/60 text-rose-200 border border-rose-300/40"
+                    : scanResult.alreadyAdmitted
                     ? "bg-slate-700 text-slate-300 border border-slate-600"
                     : "bg-emerald-500/20 text-emerald-300 border border-emerald-400/40"
                 }`}
               >
-                {scanResult.alreadyAdmitted ? "Already Admitted" : "Valid Pass"}
+                {scanResult.booking.status === "CANCELLED"
+                  ? "Cancelled"
+                  : scanResult.alreadyAdmitted
+                  ? "Already Admitted"
+                  : "Valid Pass"}
               </span>
             </div>
 
@@ -699,42 +928,105 @@ function AdminScanContent() {
               </div>
             </div>
 
-            {/* If Balance Due: Payment Method Selector */}
-            {scanResult.booking.balanceAmount > 0 && !scanResult.alreadyAdmitted && (
-              <div className="space-y-2 pt-1">
-                <label className="block text-xs font-bold text-slate-800">
-                  Collect Balance (₹{scanResult.booking.balanceAmount}) via:
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCollectPaymentMethod("CASH")}
-                    className={`py-2.5 rounded-xl text-xs font-bold border transition ${
-                      collectPaymentMethod === "CASH"
-                        ? "bg-[#1D68BD] text-white border-[#1D68BD] shadow-xs"
-                        : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
-                    }`}
-                  >
-                    Cash Counter
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCollectPaymentMethod("UPI")}
-                    className={`py-2.5 rounded-xl text-xs font-bold border transition ${
-                      collectPaymentMethod === "UPI"
-                        ? "bg-[#9333EA] text-white border-[#9333EA] shadow-xs"
-                        : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
-                    }`}
-                  >
-                    UPI (GPay / PhonePe)
-                  </button>
+            {/* Optional Add-ons, Locker & Payment Method Selector */}
+            {!scanResult.alreadyAdmitted && scanResult.booking.status !== "CANCELLED" && (
+              <div className="space-y-2.5 pt-1">
+                {addonCatalog.length > 0 && (
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
+                      <ShoppingBag className="w-3.5 h-3.5 text-[#1D68BD]" />
+                      <span>Counter Rentals / Locker Deposit (Optional):</span>
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {addonCatalog.map((item) => {
+                        const qty = selectedAddons[item.id] || 0;
+                        const unitSum = (item.unitPrice || 0) + (item.depositAmount || 0);
+                        return (
+                          <div key={item.id} className="p-2 rounded-xl border bg-slate-50 flex items-center justify-between">
+                            <div className="min-w-0 pr-2">
+                              <div className="font-bold text-slate-800 truncate">{item.name}</div>
+                              <div className="text-[10px] text-slate-500">₹{unitSum}</div>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSelectedAddons((p) => ({ ...p, [item.id]: Math.max(0, (p[item.id] || 0) - 1) }))
+                                }
+                                className="w-6 h-6 rounded bg-white border font-bold"
+                              >
+                                -
+                              </button>
+                              <span className="w-4 text-center font-mono font-bold">{qty}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSelectedAddons((p) => ({ ...p, [item.id]: (p[item.id] || 0) + 1 }))
+                                }
+                                className="w-6 h-6 rounded bg-white border font-bold"
+                              >
+                                +
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="relative">
+                  <input
+                    type="text"
+                    placeholder="Assign Locker / Band # (optional)"
+                    value={lockerNumber}
+                    onChange={(e) => setLockerNumber(e.target.value)}
+                    className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono text-xs font-bold"
+                  />
+                  <KeyRound className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" />
                 </div>
+
+                {(scanResult.booking.balanceAmount + addonExtraPay) > 0 && (
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-bold text-slate-800">
+                      Collect Now (₹{scanResult.booking.balanceAmount + addonExtraPay}) via:
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCollectPaymentMethod("CASH")}
+                        className={`py-2.5 rounded-xl text-xs font-bold border transition ${
+                          collectPaymentMethod === "CASH"
+                            ? "bg-[#1D68BD] text-white border-[#1D68BD] shadow-sm"
+                            : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
+                        }`}
+                      >
+                        Cash Counter
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCollectPaymentMethod("UPI")}
+                        className={`py-2.5 rounded-xl text-xs font-bold border transition ${
+                          collectPaymentMethod === "UPI"
+                            ? "bg-[#9333EA] text-white border-[#9333EA] shadow-sm"
+                            : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
+                        }`}
+                      >
+                        UPI (GPay / PhonePe)
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
             {/* Action Buttons */}
             <div className="pt-2 space-y-2">
-              {!scanResult.alreadyAdmitted ? (
+              {scanResult.booking.status === "CANCELLED" ? (
+                <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl text-center text-xs font-extrabold">
+                  DO NOT ADMIT — This reservation was cancelled.
+                </div>
+              ) : !scanResult.alreadyAdmitted ? (
                 <button
                   type="button"
                   onClick={handleAdmit}
@@ -749,14 +1041,49 @@ function AdminScanContent() {
                   <span>
                     {admitting
                       ? "Admitting..."
-                      : scanResult.booking.balanceAmount > 0
-                      ? `Collect ₹${scanResult.booking.balanceAmount} & Admit (${scanResult.booking.guestCount} Guests)`
+                      : scanResult.booking.balanceAmount + addonExtraPay > 0
+                      ? `Collect ₹${scanResult.booking.balanceAmount + addonExtraPay} & Admit (${scanResult.booking.guestCount} Guests)`
                       : `Admit Swimmers (${scanResult.booking.guestCount} Guests)`}
                   </span>
                 </button>
               ) : (
-                <div className="p-3 bg-slate-100 text-slate-600 rounded-2xl text-center text-xs font-bold">
-                  Swimmers were admitted to the pool earlier.
+                <div className="flex gap-2">
+                  <div className="flex-1 p-3 bg-slate-100 text-slate-600 rounded-2xl text-center text-xs font-bold">
+                    Swimmers admitted{scanResult.booking.lockerNumber ? ` (Locker #${scanResult.booking.lockerNumber})` : ""}.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setThermalSlip({
+                        title: "ADMISSION SLIP",
+                        referenceId: scanResult.booking.id,
+                        customerName: scanResult.booking.customerName,
+                        customerPhone: scanResult.booking.customerPhone,
+                        sessionType: scanResult.booking.type,
+                        dateStr: scanResult.booking.bookingDate || getPoolDate(),
+                        timeWindow: `${formatSlotTime(scanResult.booking.startTime)} - ${formatSlotTime(scanResult.booking.endTime)}`,
+                        guests: scanResult.booking.guestCount,
+                        lockerNumber: scanResult.booking.lockerNumber || lockerNumber || null,
+                        lineItems: [
+                          { label: `${scanResult.booking.type} Entry`, amount: scanResult.booking.totalAmount },
+                          ...addonCatalog
+                            .filter((item) => (selectedAddons[item.id] || 0) > 0)
+                            .map((item) => ({
+                              label: `${item.name} x${selectedAddons[item.id]}`,
+                              amount: selectedAddons[item.id] * ((item.unitPrice || 0) + (item.depositAmount || 0)),
+                            })),
+                        ],
+                        totalAmount: scanResult.booking.totalAmount + addonExtraPay,
+                        paidAmount: scanResult.booking.totalPaid + addonExtraPay,
+                        balanceAmount: scanResult.booking.balanceAmount,
+                        paymentMethod: collectPaymentMethod,
+                      })
+                    }
+                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl text-xs font-bold flex items-center gap-1.5"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>80mm Slip</span>
+                  </button>
                 </div>
               )}
 
@@ -771,6 +1098,7 @@ function AdminScanContent() {
           </div>
         </div>
       )}
+      <ThermalReceiptSlipModal slip={thermalSlip} onClose={() => setThermalSlip(null)} />
     </div>
   );
 }

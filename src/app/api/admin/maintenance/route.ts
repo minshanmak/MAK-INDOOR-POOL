@@ -9,28 +9,29 @@ export async function GET() {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (!hasPermission(user.role, user.permissions, PERMISSIONS.MAINTENANCE_VIEW)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
-  const todayStr = getPoolDate();
-
-  const readings = await prisma.waterReading.findMany({
-    orderBy: { createdAt: "desc" },
-    take: 20,
-    include: { staffUser: { select: { name: true } } },
-  });
-
-  const checklists = await prisma.maintenanceChecklist.findMany({
-    orderBy: { createdAt: "desc" },
-    take: 14,
-    include: { staffUser: { select: { name: true } } },
-  });
-
-  const issues = await prisma.maintenanceIssue.findMany({
-    orderBy: { createdAt: "desc" },
-    include: {
-      reportedByUser: { select: { name: true } },
-      resolvedByUser: { select: { name: true } },
-    },
-  });
+  const [readings, checklists, issues] = await Promise.all([
+    prisma.waterReading.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      include: { staffUser: { select: { name: true } } },
+    }),
+    prisma.maintenanceChecklist.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 14,
+      include: { staffUser: { select: { name: true } } },
+    }),
+    prisma.maintenanceIssue.findMany({
+      orderBy: { createdAt: "desc" },
+      include: {
+        reportedByUser: { select: { name: true } },
+        resolvedByUser: { select: { name: true } },
+      },
+    }),
+  ]);
 
   return NextResponse.json({
     readings,
@@ -46,7 +47,10 @@ export async function POST(req: NextRequest) {
   }
 
   if (!hasPermission(user.role, user.permissions, PERMISSIONS.MAINTENANCE_LOG)) {
-    return NextResponse.json({ error: "Forbidden: You lack maintenance logging permission." }, { status: 403 });
+    return NextResponse.json(
+      { error: "Forbidden: You lack maintenance logging permission." },
+      { status: 403 }
+    );
   }
 
   const body = await req.json();
@@ -57,30 +61,81 @@ export async function POST(req: NextRequest) {
 
   // 1. WATER READING
   if (type === "WATER_READING") {
-    const { chlorinePpm, phLevel, waterClarity = "CLEAR", remarks } = body;
+    const {
+      chlorinePpm,
+      phLevel,
+      waterClarity = "CLEAR",
+      temperatureC,
+      remarks,
+    } = body;
     const cl = Number(chlorinePpm);
     const ph = Number(phLevel);
+    const temp =
+      temperatureC !== undefined && temperatureC !== null && temperatureC !== ""
+        ? Number(temperatureC)
+        : null;
 
-    // Determine status based on standard pool thresholds
+    if (!Number.isFinite(cl) || cl < 0 || cl > 20) {
+      return NextResponse.json(
+        { error: "Chlorine level must be a valid number between 0 and 20 ppm." },
+        { status: 400 }
+      );
+    }
+    if (!Number.isFinite(ph) || ph < 0 || ph > 14) {
+      return NextResponse.json(
+        { error: "pH level must be a valid number between 0.0 and 14.0." },
+        { status: 400 }
+      );
+    }
+
+    // Unified standard pool chemistry status thresholds (Ideal: 1.5-3.0 ppm Cl, 7.2-7.6 pH)
     let status = "OPTIMAL";
-    if (cl < 1.0 || cl > 4.0 || ph < 7.0 || ph > 7.8 || waterClarity === "HAZY") {
+    if (
+      cl < 1.5 ||
+      cl > 3.0 ||
+      ph < 7.2 ||
+      ph > 7.6 ||
+      waterClarity === "SLIGHTLY_HAZY" ||
+      waterClarity === "HAZY"
+    ) {
       status = "WARNING";
     }
-    if (cl < 0.5 || cl > 5.0 || ph < 6.8 || ph > 8.0 || waterClarity === "TURBID") {
+    if (
+      cl < 0.8 ||
+      cl > 4.5 ||
+      ph < 6.8 ||
+      ph > 8.0 ||
+      waterClarity === "TURBID"
+    ) {
       status = "CRITICAL";
     }
 
-    const reading = await prisma.waterReading.create({
-      data: {
-        date: todayStr,
-        time: timeStr,
-        chlorinePpm: cl,
-        phLevel: ph,
-        waterClarity,
-        status,
-        remarks: remarks || null,
-        staffUserId: user.userId,
-      },
+    const reading = await prisma.$transaction(async (tx) => {
+      const created = await tx.waterReading.create({
+        data: {
+          date: todayStr,
+          time: timeStr,
+          chlorinePpm: cl,
+          phLevel: ph,
+          waterClarity,
+          temperatureC: temp !== null && Number.isFinite(temp) ? temp : null,
+          status,
+          remarks: remarks ? String(remarks).trim() : null,
+          staffUserId: user.userId,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          entityType: "MAINTENANCE",
+          entityId: created.id,
+          action: "CREATE",
+          performedByUserId: user.userId,
+          userRole: user.role,
+          details: `Logged water chemistry: Chlorine ${cl} ppm, pH ${ph}, Clarity ${waterClarity} (${status}).`,
+        },
+      });
+      return created;
     });
 
     return NextResponse.json({ success: true, reading });
@@ -99,19 +154,35 @@ export async function POST(req: NextRequest) {
       notes,
     } = body;
 
-    const checklist = await prisma.maintenanceChecklist.create({
-      data: {
-        date: todayStr,
-        shift,
-        poolCleaned,
-        surroundingsCleaned,
-        deckSanitized,
-        skimmerCleaned,
-        filtersChecked,
-        safetyGearChecked,
-        notes: notes || null,
-        staffUserId: user.userId,
-      },
+    const cleanShift = shift === "EVENING" ? "EVENING" : "MORNING";
+
+    const checklist = await prisma.$transaction(async (tx) => {
+      const created = await tx.maintenanceChecklist.create({
+        data: {
+          date: todayStr,
+          shift: cleanShift,
+          poolCleaned: Boolean(poolCleaned),
+          surroundingsCleaned: Boolean(surroundingsCleaned),
+          deckSanitized: Boolean(deckSanitized),
+          skimmerCleaned: Boolean(skimmerCleaned),
+          filtersChecked: Boolean(filtersChecked),
+          safetyGearChecked: Boolean(safetyGearChecked),
+          notes: notes ? String(notes).trim() : null,
+          staffUserId: user.userId,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          entityType: "MAINTENANCE",
+          entityId: created.id,
+          action: "CREATE",
+          performedByUserId: user.userId,
+          userRole: user.role,
+          details: `Submitted ${cleanShift} safety checklist (Pool: ${Boolean(poolCleaned)}, Filters: ${Boolean(filtersChecked)}, Safety: ${Boolean(safetyGearChecked)}).`,
+        },
+      });
+      return created;
     });
 
     return NextResponse.json({ success: true, checklist });
@@ -120,18 +191,38 @@ export async function POST(req: NextRequest) {
   // 3. REPORT ISSUE
   if (type === "REPORT_ISSUE") {
     const { title, description, severity = "MEDIUM" } = body;
-    if (!title || !description) {
-      return NextResponse.json({ error: "Title and description are required." }, { status: 400 });
+    if (!title || !String(title).trim() || !description || !String(description).trim()) {
+      return NextResponse.json(
+        { error: "Title and description are required." },
+        { status: 400 }
+      );
     }
 
-    const issue = await prisma.maintenanceIssue.create({
-      data: {
-        title,
-        description,
-        severity,
-        status: "OPEN",
-        reportedByUserId: user.userId,
-      },
+    const allowedSeverities = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
+    const cleanSeverity = allowedSeverities.includes(severity) ? severity : "MEDIUM";
+
+    const issue = await prisma.$transaction(async (tx) => {
+      const created = await tx.maintenanceIssue.create({
+        data: {
+          title: String(title).trim(),
+          description: String(description).trim(),
+          severity: cleanSeverity,
+          status: "OPEN",
+          reportedByUserId: user.userId,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          entityType: "MAINTENANCE",
+          entityId: created.id,
+          action: "CREATE",
+          performedByUserId: user.userId,
+          userRole: user.role,
+          details: `Reported ${cleanSeverity} facility issue: ${created.title}`,
+        },
+      });
+      return created;
     });
 
     return NextResponse.json({ success: true, issue });
@@ -140,18 +231,41 @@ export async function POST(req: NextRequest) {
   // 4. RESOLVE ISSUE
   if (type === "RESOLVE_ISSUE") {
     const { issueId, resolutionNotes } = body;
-    const updated = await prisma.maintenanceIssue.update({
-      where: { id: issueId },
-      data: {
-        status: "RESOLVED",
-        resolvedByUserId: user.userId,
-        resolutionNotes,
-        resolvedAt: new Date(),
-      },
+    if (!issueId) {
+      return NextResponse.json({ error: "issueId is required." }, { status: 400 });
+    }
+
+    const existing = await prisma.maintenanceIssue.findUnique({ where: { id: issueId } });
+    if (!existing) {
+      return NextResponse.json({ error: "Maintenance issue not found." }, { status: 404 });
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const saved = await tx.maintenanceIssue.update({
+        where: { id: issueId },
+        data: {
+          status: "RESOLVED",
+          resolvedByUserId: user.userId,
+          resolutionNotes: resolutionNotes ? String(resolutionNotes).trim() : null,
+          resolvedAt: new Date(),
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          entityType: "MAINTENANCE",
+          entityId: saved.id,
+          action: "UPDATE",
+          performedByUserId: user.userId,
+          userRole: user.role,
+          details: `Resolved maintenance issue: ${saved.title}`,
+        },
+      });
+      return saved;
     });
+
     return NextResponse.json({ success: true, issue: updated });
   }
 
   return NextResponse.json({ error: "Invalid maintenance type." }, { status: 400 });
 }
-

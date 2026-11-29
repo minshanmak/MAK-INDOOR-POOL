@@ -265,9 +265,64 @@ export default function AdminComplaintsPage() {
         )}
       </div>
 
+      {/* Customer Feedback & Public Testimonials Moderation */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+          <h2 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+            <Star className="w-4 h-4 text-amber-500" />
+            <span>Customer Reviews &amp; Public Website Moderation ({feedbacks.length})</span>
+          </h2>
+        </div>
+
+        {feedbacks.length > 0 ? (
+          <div className="divide-y divide-slate-100 text-xs">
+            {feedbacks.map((f) => (
+              <div key={f.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-slate-900">{f.customerName}</span>
+                    <span className="inline-flex items-center gap-0.5 text-amber-600 font-bold">
+                      {Array.from({ length: Math.min(5, Math.max(1, f.rating || 5)) }).map((_, i) => (
+                        <Star key={i} className="w-3 h-3 fill-amber-400 text-amber-400" />
+                      ))}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                        f.isApprovedForPublic
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {f.isApprovedForPublic ? "Published" : "Hidden"}
+                    </span>
+                  </div>
+                  <p className="text-slate-600">{f.comment}</p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleToggleFeedbackApproval(f.id, f.isApprovedForPublic)}
+                  className={`px-3 py-1.5 rounded-xl font-bold text-[11px] shrink-0 transition ${
+                    f.isApprovedForPublic
+                      ? "bg-slate-100 hover:bg-slate-200 text-slate-700"
+                      : "bg-emerald-600 hover:bg-emerald-700 text-white"
+                  }`}
+                >
+                  {f.isApprovedForPublic ? "Unpublish Review" : "Approve for Website"}
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="p-6 text-center text-slate-400 text-xs">
+            No customer feedback reviews submitted yet.
+          </div>
+        )}
+      </div>
+
       {/* Resolve Modal */}
       {resolvingComplaint && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
           <form onSubmit={handleResolveComplaint} className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-xs">
             <h3 className="font-bold text-slate-900 text-base">Resolve Complaint: {resolvingComplaint.ticketNumber}</h3>
             <p className="text-slate-600">{resolvingComplaint.description}</p>

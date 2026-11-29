@@ -150,7 +150,7 @@ export default function CancelBookingModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">
       <div className="bg-white rounded-3xl shadow-2xl border border-slate-200/90 w-full max-w-lg overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200">
         {/* Header */}
         <div className="bg-slate-900 px-5 py-4 text-white shrink-0">
@@ -265,7 +265,7 @@ export default function CancelBookingModal({
                   onClick={() => setReason(chip)}
                   className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition ${
                     reason === chip
-                      ? "bg-slate-900 text-white border-slate-900 shadow-2xs"
+                      ? "bg-slate-900 text-white border-slate-900 shadow-sm"
                       : "bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50"
                   }`}
                 >
@@ -311,7 +311,7 @@ export default function CancelBookingModal({
                   onClick={() => setRefundDecision("FULL_REFUND")}
                   className={`p-2.5 rounded-xl border text-left transition flex flex-col justify-between ${
                     refundDecision === "FULL_REFUND"
-                      ? "bg-white border-purple-600 shadow-2xs ring-2 ring-purple-600/20"
+                      ? "bg-white border-purple-600 shadow-sm ring-2 ring-purple-600/20"
                       : "bg-white/70 border-purple-200/70 hover:bg-white"
                   }`}
                 >
@@ -327,7 +327,7 @@ export default function CancelBookingModal({
                   }}
                   className={`p-2.5 rounded-xl border text-left transition flex flex-col justify-between ${
                     refundDecision === "PARTIAL_REFUND"
-                      ? "bg-white border-purple-600 shadow-2xs ring-2 ring-purple-600/20"
+                      ? "bg-white border-purple-600 shadow-sm ring-2 ring-purple-600/20"
                       : "bg-white/70 border-purple-200/70 hover:bg-white"
                   }`}
                 >
@@ -342,7 +342,7 @@ export default function CancelBookingModal({
                   onClick={() => setRefundDecision("NO_REFUND")}
                   className={`p-2.5 rounded-xl border text-left transition flex flex-col justify-between ${
                     refundDecision === "NO_REFUND"
-                      ? "bg-white border-rose-500 shadow-2xs ring-2 ring-rose-500/20"
+                      ? "bg-white border-rose-500 shadow-sm ring-2 ring-rose-500/20"
                       : "bg-white/70 border-purple-200/70 hover:bg-white"
                   }`}
                 >
@@ -446,7 +446,7 @@ export default function CancelBookingModal({
             type="button"
             onClick={handleSubmit}
             disabled={submitting || isCheckedIn || isCancelled}
-            className={`px-5 py-2.5 rounded-xl text-xs font-bold text-white shadow-2xs transition flex items-center gap-1.5 active:scale-95 disabled:opacity-50 disabled:pointer-events-none ${
+            className={`px-5 py-2.5 rounded-xl text-xs font-bold text-white shadow-sm transition flex items-center gap-1.5 active:scale-95 disabled:opacity-50 disabled:pointer-events-none ${
               isOwnerOrAdmin
                 ? "bg-rose-600 hover:bg-rose-700"
                 : "bg-amber-600 hover:bg-amber-700"

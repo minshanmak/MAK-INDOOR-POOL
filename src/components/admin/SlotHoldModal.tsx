@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { X, Clock, Calendar, Users, AlertCircle, CheckCircle2 } from "lucide-react";
 import { getPoolDate } from "@/lib/timezone";
 
@@ -28,6 +28,15 @@ export default function SlotHoldModal({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [holdSuccess, setHoldSuccess] = useState<any | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setHoldSuccess(null);
+      setErrorMsg(null);
+      setCallerName("");
+      setDate(getPoolDate());
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -67,7 +76,7 @@ export default function SlotHoldModal({
   const effectiveTtl = holdSuccess?.holdTtlMinutes || holdTtlMinutes;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in">
       <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-white overflow-hidden">
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-sky-50/50">
@@ -91,7 +100,7 @@ export default function SlotHoldModal({
 
         {holdSuccess ? (
           <div className="p-6 text-center space-y-4">
-            <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-xs">
+            <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-sm">
               <CheckCircle2 className="w-6 h-6" />
             </div>
             <div>
@@ -218,7 +227,7 @@ export default function SlotHoldModal({
             <button
               type="submit"
               disabled={loading}
-              className="w-full min-h-[44px] bg-[#0284C7] hover:bg-[#0369a1] text-white text-xs font-bold rounded-2xl transition shadow-xs flex items-center justify-center gap-2"
+              className="w-full min-h-[44px] bg-[#0284C7] hover:bg-[#0369a1] text-white text-xs font-bold rounded-2xl transition shadow-sm flex items-center justify-center gap-2"
             >
               {loading ? "Holding Slot..." : `Start ${holdTtlMinutes}-Minute Soft Hold`}
             </button>

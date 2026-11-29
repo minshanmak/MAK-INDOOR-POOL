@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   X,
   Users,
@@ -16,12 +16,15 @@ import {
 } from "lucide-react";
 import { checkPublicCapacity } from "@/lib/pricing";
 import { offlineStore } from "@/lib/offline-store";
+import ThermalReceiptSlipModal, { ThermalSlipData } from "@/components/admin/ThermalReceiptSlip";
+import { getPoolDate } from "@/lib/timezone";
 
 interface WalkInSheetModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentOccupancy: number;
   maxCapacity?: number;
+  ratePerHour?: number;
   isPrivateSessionActive: boolean;
   nextPublicSessionText?: string;
   onSuccess: (newWalkIn: any) => void;
@@ -32,6 +35,7 @@ export default function WalkInSheetModal({
   onClose,
   currentOccupancy,
   maxCapacity = 25,
+  ratePerHour = 150,
   isPrivateSessionActive,
   nextPublicSessionText = "Tomorrow at 9:00 AM",
   onSuccess,
@@ -46,12 +50,43 @@ export default function WalkInSheetModal({
   const [paymentMethod, setPaymentMethod] = useState<"CASH" | "UPI">("CASH");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [catalog, setCatalog] = useState<any[]>([]);
+  const [selectedAddons, setSelectedAddons] = useState<Record<string, number>>({});
+  const [lockerNumber, setLockerNumber] = useState<string>("");
+  const [createdWalkIn, setCreatedWalkIn] = useState<any | null>(null);
+  const [thermalSlip, setThermalSlip] = useState<ThermalSlipData | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setStep(1);
+      setErrorMsg(null);
+      setCustomerName("");
+      setCustomerPhone("");
+      setDurationHours(1);
+      setSelectedAddons({});
+      setLockerNumber("");
+      setCreatedWalkIn(null);
+      fetch("/api/admin/addons")
+        .then((r) => (r.ok ? r.json() : { items: [] }))
+        .then((d) => setCatalog(d.items || []))
+        .catch(() => {});
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
   const remainingCapacity = Math.max(0, maxCapacity - currentOccupancy);
-  const pricePerHour = 150;
-  const totalPrice = guestCount * pricePerHour * durationHours;
+  const pricePerHour = ratePerHour || 150;
+  const swimPrice = guestCount * pricePerHour * durationHours;
+  const addonFeeTotal = catalog.reduce(
+    (s, item) => s + (selectedAddons[item.id] || 0) * (item.unitPrice || 0),
+    0
+  );
+  const addonDepositTotal = catalog.reduce(
+    (s, item) => s + (selectedAddons[item.id] || 0) * (item.depositAmount || 0),
+    0
+  );
+  const totalPrice = swimPrice + addonFeeTotal + addonDepositTotal;
 
   const capacityCheck = checkPublicCapacity(currentOccupancy, guestCount, maxCapacity);
 
@@ -85,19 +120,39 @@ export default function WalkInSheetModal({
     setSubmitting(true);
     setErrorMsg(null);
 
+    const addonSelections = Object.entries(selectedAddons)
+      .filter(([, qty]) => qty > 0)
+      .map(([addonId, quantity]) => ({
+        addonId,
+        quantity,
+        lockerNumber: lockerNumber.trim() || undefined,
+      }));
+
     const payload = {
+      action: "CHECK_IN",
       visitorCount: guestCount,
       durationHours,
       ratePerHour: pricePerHour,
+      collectedAmount: swimPrice,
       paymentMethod,
       customerName: customerName.trim() || `Walk-in (${guestCount} Guests)`,
       customerPhone: customerPhone.trim() || undefined,
+      lockerNumber: lockerNumber.trim() || undefined,
+      addons: addonSelections,
     };
 
     // If offline, store locally in sync queue
     if (!offlineStore.isOnline()) {
       const offlineItem = offlineStore.enqueueAction("WALKIN_CREATE", payload);
       setSubmitting(false);
+      setCreatedWalkIn({
+        id: offlineItem.localReceiptNumber || `OFFLINE-${Date.now()}`,
+        visitorCount: guestCount,
+        durationHours,
+        customerName: payload.customerName,
+        paymentMethod,
+        isOffline: true,
+      });
       setStep(3);
       onSuccess({
         id: offlineItem.localReceiptNumber || `OFFLINE-${Date.now()}`,
@@ -122,6 +177,7 @@ export default function WalkInSheetModal({
         throw new Error(data.error || "Failed to record walk-in.");
       }
 
+      setCreatedWalkIn(data.walkIn);
       setStep(3);
       onSuccess(data.walkIn);
     } catch (err: any) {
@@ -132,7 +188,7 @@ export default function WalkInSheetModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in">
       <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-white overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-sky-50/50">
@@ -229,7 +285,7 @@ export default function WalkInSheetModal({
                               isOverflow
                                 ? "bg-slate-100 border-slate-200 text-slate-300 cursor-not-allowed"
                                 : isSelected
-                                ? "bg-[#0284C7] border-[#0284C7] text-white shadow-xs"
+                                ? "bg-[#0284C7] border-[#0284C7] text-white shadow-sm"
                                 : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
                             }`}
                           >
@@ -283,7 +339,7 @@ export default function WalkInSheetModal({
                           onClick={() => setDurationHours(hrs)}
                           className={`min-h-[44px] rounded-2xl border text-xs font-bold transition flex items-center justify-center gap-2 ${
                             durationHours === hrs
-                              ? "bg-slate-900 border-slate-900 text-white shadow-xs"
+                              ? "bg-slate-900 border-slate-900 text-white shadow-sm"
                               : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
                           }`}
                         >
@@ -298,7 +354,7 @@ export default function WalkInSheetModal({
                   <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between">
                     <div>
                       <span className="text-[11px] text-slate-500 font-medium block">
-                        Calculated Charge ({guestCount} × ₹150 × {durationHours}h)
+                        Calculated Charge ({guestCount} × ₹{pricePerHour} × {durationHours}h)
                       </span>
                       <span className="text-xl font-mono font-black text-slate-900">
                         ₹{totalPrice}
@@ -308,7 +364,7 @@ export default function WalkInSheetModal({
                       type="button"
                       disabled={!capacityCheck.allowed}
                       onClick={() => setStep(2)}
-                      className="min-h-[44px] px-5 bg-[#0284C7] hover:bg-[#0369a1] disabled:opacity-40 text-white text-xs font-bold rounded-2xl transition flex items-center gap-2 active:scale-95 shadow-xs"
+                      className="min-h-[44px] px-5 bg-[#0284C7] hover:bg-[#0369a1] disabled:opacity-40 text-white text-xs font-bold rounded-2xl transition flex items-center gap-2 active:scale-95 shadow-sm"
                     >
                       <span>Select Payment</span>
                       <ArrowRight className="w-4 h-4" />
@@ -342,7 +398,7 @@ export default function WalkInSheetModal({
                         onClick={() => setPaymentMethod("CASH")}
                         className={`min-h-[52px] p-3 rounded-2xl border text-xs font-bold transition flex items-center justify-center gap-2.5 ${
                           paymentMethod === "CASH"
-                            ? "bg-emerald-600 border-emerald-600 text-white shadow-xs"
+                            ? "bg-emerald-600 border-emerald-600 text-white shadow-sm"
                             : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
                         }`}
                       >
@@ -355,7 +411,7 @@ export default function WalkInSheetModal({
                         onClick={() => setPaymentMethod("UPI")}
                         className={`min-h-[52px] p-3 rounded-2xl border text-xs font-bold transition flex items-center justify-center gap-2.5 ${
                           paymentMethod === "UPI"
-                            ? "bg-[#0284C7] border-[#0284C7] text-white shadow-xs"
+                            ? "bg-[#0284C7] border-[#0284C7] text-white shadow-sm"
                             : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
                         }`}
                       >
@@ -365,31 +421,104 @@ export default function WalkInSheetModal({
                     </div>
                   </div>
 
-                  {/* Optional Guest Name / Phone */}
+                  {/* Optional Guest Name, Phone, Add-ons & Locker */}
                   <div className="space-y-3 pt-2 border-t border-slate-100">
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                        Customer / Group Name (Optional):
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Shameer & Friends"
-                        value={customerName}
-                        onChange={(e) => setCustomerName(e.target.value)}
-                        className="w-full min-h-[44px] px-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                        Phone (Optional):
-                      </label>
-                      <input
-                        type="tel"
-                        placeholder="10-digit number"
-                        value={customerPhone}
-                        onChange={(e) => setCustomerPhone(e.target.value)}
-                        className="w-full min-h-[44px] px-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-mono font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
-                      />
+                    {catalog.length > 0 && (
+                      <div className="space-y-2">
+                        <label className="block text-[11px] font-bold text-slate-700">
+                          Counter Rentals, Sales &amp; Locker Deposits (Optional):
+                        </label>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {catalog.map((item) => {
+                            const qty = selectedAddons[item.id] || 0;
+                            const unitSum = (item.unitPrice || 0) + (item.depositAmount || 0);
+                            return (
+                              <div
+                                key={item.id}
+                                className={`p-2.5 rounded-2xl border flex items-center justify-between gap-2 text-xs ${
+                                  qty > 0
+                                    ? "bg-sky-50 border-sky-300"
+                                    : "bg-slate-50 border-slate-200"
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <div className="font-bold text-slate-900 truncate">{item.name}</div>
+                                  <div className="text-[10px] text-slate-500">
+                                    ₹{unitSum}
+                                    {item.depositAmount > 0 ? " (Refundable dep.)" : ""}
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setSelectedAddons((p) => ({
+                                        ...p,
+                                        [item.id]: Math.max(0, (p[item.id] || 0) - 1),
+                                      }))
+                                    }
+                                    className="w-6 h-6 rounded-lg bg-white border border-slate-200 font-bold"
+                                  >
+                                    -
+                                  </button>
+                                  <span className="w-5 text-center font-mono font-bold">{qty}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setSelectedAddons((p) => ({
+                                        ...p,
+                                        [item.id]: (p[item.id] || 0) + 1,
+                                      }))
+                                    }
+                                    className="w-6 h-6 rounded-lg bg-white border border-slate-200 font-bold"
+                                  >
+                                    +
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          Name (Optional):
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Shameer"
+                          value={customerName}
+                          onChange={(e) => setCustomerName(e.target.value)}
+                          className="w-full min-h-[40px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          Phone (Optional):
+                        </label>
+                        <input
+                          type="tel"
+                          placeholder="10-digit"
+                          value={customerPhone}
+                          onChange={(e) => setCustomerPhone(e.target.value)}
+                          className="w-full min-h-[40px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-semibold text-slate-800"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          Locker / Band #:
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. L-12"
+                          value={lockerNumber}
+                          onChange={(e) => setLockerNumber(e.target.value)}
+                          className="w-full min-h-[40px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-800"
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -405,7 +534,7 @@ export default function WalkInSheetModal({
                       type="button"
                       disabled={submitting}
                       onClick={handleSubmit}
-                      className="flex-1 min-h-[44px] bg-[#0284C7] hover:bg-[#0369a1] text-white font-bold text-xs rounded-2xl transition shadow-xs flex items-center justify-center gap-2"
+                      className="flex-1 min-h-[44px] bg-[#0284C7] hover:bg-[#0369a1] text-white font-bold text-xs rounded-2xl transition shadow-sm flex items-center justify-center gap-2"
                     >
                       {submitting ? "Processing..." : `Confirm & Admit (${guestCount} Swimmers)`}
                     </button>
@@ -416,7 +545,7 @@ export default function WalkInSheetModal({
               {/* STEP 3: Confirmed Screen */}
               {step === 3 && (
                 <div className="text-center py-6 space-y-4">
-                  <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-xs">
+                  <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-sm">
                     <CheckCircle2 className="w-8 h-8" />
                   </div>
                   <div>
@@ -429,20 +558,59 @@ export default function WalkInSheetModal({
                   </div>
                   <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs font-mono font-semibold text-slate-700">
                     Collected ₹{totalPrice} via {paymentMethod}
+                    {addonDepositTotal > 0 ? ` (Includes ₹${addonDepositTotal} refundable deposit)` : ""}
                   </div>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="w-full min-h-[44px] bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-2xl transition"
-                  >
-                    Done
-                  </button>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setThermalSlip({
+                          title: "WALK-IN ENTRY SLIP",
+                          receiptNumber: createdWalkIn?.receiptNumber || undefined,
+                          referenceId: createdWalkIn?.id || `WALKIN-${Date.now()}`,
+                          customerName: customerName.trim() || `Walk-in (${guestCount} Guests)`,
+                          customerPhone: customerPhone.trim() || null,
+                          sessionType: "PUBLIC WALK-IN",
+                          dateStr: getPoolDate(),
+                          timeWindow: `${durationHours}h Session`,
+                          guests: guestCount,
+                          lockerNumber: lockerNumber.trim() || null,
+                          lineItems: [
+                            { label: `Pool Entry (${guestCount}x ${durationHours}h)`, amount: swimPrice },
+                            ...catalog
+                              .filter((item) => (selectedAddons[item.id] || 0) > 0)
+                              .map((item) => ({
+                                label: `${item.name} x${selectedAddons[item.id]}`,
+                                amount:
+                                  selectedAddons[item.id] *
+                                  ((item.unitPrice || 0) + (item.depositAmount || 0)),
+                              })),
+                          ],
+                          totalAmount: totalPrice,
+                          paidAmount: totalPrice,
+                          paymentMethod,
+                          notes: addonDepositTotal > 0 ? `Includes ₹${addonDepositTotal} refundable deposit` : null,
+                        })
+                      }
+                      className="flex-1 min-h-[44px] bg-white hover:bg-slate-50 border border-slate-200 text-slate-900 font-bold text-xs rounded-2xl transition"
+                    >
+                      Print 80mm Slip
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="flex-1 min-h-[44px] bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-2xl transition"
+                    >
+                      Done
+                    </button>
+                  </div>
                 </div>
               )}
             </>
           )}
         </div>
       </div>
+      <ThermalReceiptSlipModal slip={thermalSlip} onClose={() => setThermalSlip(null)} />
     </div>
   );
 }

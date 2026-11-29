@@ -131,7 +131,7 @@ export default function AdminOverviewPage() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
             {/* 1. Walk-in */}
             <Link
-              href="/admin/walkins"
+              href="/admin/operations?action=walkin"
               className="flex items-center gap-2.5 sm:gap-3 p-2.5 sm:p-3 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/25 backdrop-blur-md transition active:scale-[0.98] text-left group shadow-sm"
             >
               <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-400/25 text-emerald-300 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
@@ -209,7 +209,7 @@ export default function AdminOverviewPage() {
         {/* Metric 1: Today's Bookings (Soft Blue Tint) */}
         <div className="bg-[#F0F6FE] rounded-3xl p-4 border border-[#DBEAFE]/80 shadow-[0_4px_20px_rgba(30,70,120,0.04)] space-y-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#DBEAFE] text-[#1D68BD] flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-8 h-8 rounded-xl bg-[#DBEAFE] text-[#1D68BD] flex items-center justify-center shrink-0 shadow-sm">
               <Calendar className="w-4 h-4" />
             </div>
             <span className="text-xs font-semibold text-slate-600">Today's Bookings</span>
@@ -225,7 +225,7 @@ export default function AdminOverviewPage() {
         {/* Metric 2: Today's Collections (Soft Amber/Cream Tint) */}
         <div className="bg-[#FEF9EE] rounded-3xl p-4 border border-[#FEEBC8]/80 shadow-[0_4px_20px_rgba(30,70,120,0.04)] space-y-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#FEF3C7] text-[#D97706] flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-8 h-8 rounded-xl bg-[#FEF3C7] text-[#D97706] flex items-center justify-center shrink-0 shadow-sm">
               <Coins className="w-4 h-4" />
             </div>
             <span className="text-xs font-semibold text-slate-600">Today's Collections</span>
@@ -241,7 +241,7 @@ export default function AdminOverviewPage() {
         {/* Metric 3: Monthly Revenue (Soft Purple Tint) */}
         <div className="bg-[#FAF5FF] rounded-3xl p-4 border border-[#F3E8FF]/80 shadow-[0_4px_20px_rgba(30,70,120,0.04)] space-y-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#F3E8FF] text-[#9333EA] flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-8 h-8 rounded-xl bg-[#F3E8FF] text-[#9333EA] flex items-center justify-center shrink-0 shadow-sm">
               <BarChart3 className="w-4 h-4" />
             </div>
             <span className="text-xs font-semibold text-slate-600">Monthly Revenue</span>
@@ -257,7 +257,7 @@ export default function AdminOverviewPage() {
         {/* Metric 4: Outstanding Balances (Soft Red/Rose Tint) */}
         <div className="bg-[#FEF2F2] rounded-3xl p-4 border border-[#FEE2E2]/80 shadow-[0_4px_20px_rgba(30,70,120,0.04)] space-y-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#FEE2E2] text-[#DC2626] flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-8 h-8 rounded-xl bg-[#FEE2E2] text-[#DC2626] flex items-center justify-center shrink-0 shadow-sm">
               <Wallet className="w-4 h-4" />
             </div>
             <span className="text-xs font-semibold text-slate-600">Outstanding Balances</span>
@@ -273,7 +273,7 @@ export default function AdminOverviewPage() {
         {/* Metric 5: Public Occupancy (Soft Emerald/Mint Tint) */}
         <div className="bg-[#F0FDF8] rounded-3xl p-4 border border-[#DCFCE7]/80 shadow-[0_4px_20px_rgba(30,70,120,0.04)] space-y-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#DCFCE7] text-[#059669] flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-8 h-8 rounded-xl bg-[#DCFCE7] text-[#059669] flex items-center justify-center shrink-0 shadow-sm">
               <Users className="w-4 h-4" />
             </div>
             <span className="text-xs font-semibold text-slate-600">Public Occupancy</span>
@@ -315,7 +315,7 @@ export default function AdminOverviewPage() {
               type="button"
               onClick={() => setScheduleFilter("ALL")}
               className={`px-3 py-1 rounded-xl transition-all ${
-                scheduleFilter === "ALL" ? "bg-[#1D68BD] text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
+                scheduleFilter === "ALL" ? "bg-[#1D68BD] text-white shadow-sm" : "text-slate-600 hover:text-slate-900"
               }`}
             >
               All ({todayBookings.length})
@@ -324,7 +324,7 @@ export default function AdminOverviewPage() {
               type="button"
               onClick={() => setScheduleFilter("PUBLIC")}
               className={`px-3 py-1 rounded-xl transition-all ${
-                scheduleFilter === "PUBLIC" ? "bg-[#1D68BD] text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
+                scheduleFilter === "PUBLIC" ? "bg-[#1D68BD] text-white shadow-sm" : "text-slate-600 hover:text-slate-900"
               }`}
             >
               Public ({publicBookings.length})
@@ -333,7 +333,7 @@ export default function AdminOverviewPage() {
               type="button"
               onClick={() => setScheduleFilter("FAMILY")}
               className={`px-3 py-1 rounded-xl transition-all ${
-                scheduleFilter === "FAMILY" ? "bg-[#1D68BD] text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
+                scheduleFilter === "FAMILY" ? "bg-[#1D68BD] text-white shadow-sm" : "text-slate-600 hover:text-slate-900"
               }`}
             >
               Family ({familyBookings.length})
@@ -439,7 +439,7 @@ export default function AdminOverviewPage() {
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-[#F3E8FF] text-[#7E22CE] border border-purple-200 shadow-2xs group-hover:bg-[#E9D5FF] transition">
+                      <span className="px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-[#F3E8FF] text-[#7E22CE] border border-purple-200 shadow-sm group-hover:bg-[#E9D5FF] transition">
                         Booked
                       </span>
                       <ChevronRight className="w-3.5 h-3.5 text-purple-400 group-hover:text-purple-700 group-hover:translate-x-0.5 transition" />
@@ -449,22 +449,32 @@ export default function AdminOverviewPage() {
               }
 
               return (
-                <div
+                <Link
                   key={`${slot.start}-${i}`}
+                  href={slot.bookedGuests > 0 ? bookingUrl : "/admin/bookings"}
                   className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50/80 hover:bg-slate-100/60 transition font-semibold text-slate-800"
                 >
-                  <span className="tabular-nums">{slot.label}</span>
+                  <div className="flex flex-col min-w-0 pr-2">
+                    <span className="tabular-nums">{slot.label}</span>
+                    {slot.bookedGuests > 0 && !isPast && (
+                      <span className="text-[10px] text-sky-700 font-medium">
+                        {slot.bookedGuests}/{slot.maxCapacity} booked • {slot.remainingSpots} spots left
+                      </span>
+                    )}
+                  </div>
 
                   <span
                     className={`px-2.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
                       isPast
                         ? "bg-slate-100 text-slate-400"
+                        : slot.bookedGuests > 0
+                        ? "bg-sky-50 text-[#1D68BD] border border-sky-200"
                         : "bg-[#DCFCE7] text-[#15803D]"
                     }`}
                   >
-                    {slot.status}
+                    {isPast ? "Past" : slot.bookedGuests > 0 ? `${slot.remainingSpots} Open` : "Available"}
                   </span>
-                </div>
+                </Link>
               );
             })}
           </div>
@@ -479,55 +489,75 @@ export default function AdminOverviewPage() {
             </div>
 
             <div className="space-y-2.5 text-xs">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span className="text-slate-700 font-medium">Daily Cleaning</span>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2
+                      className={`w-4 h-4 shrink-0 ${
+                        metrics?.maintenanceStatus?.dailyCleaning?.completed ? "text-emerald-500" : "text-amber-500"
+                      }`}
+                    />
+                    <span className="text-slate-700 font-medium">Daily Cleaning</span>
+                  </div>
+                  <span className="text-[11px] text-slate-500 font-semibold">
+                    {metrics?.maintenanceStatus?.dailyCleaning?.text || "Not logged today"}
+                  </span>
                 </div>
-                <span className="text-[11px] text-slate-500 font-semibold">
-                  {metrics?.maintenanceStatus?.dailyCleaning?.text || "Completed (8:30 AM)"}
-                </span>
-              </div>
 
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span className="text-slate-700 font-medium">Chlorine Level</span>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2
+                      className={`w-4 h-4 shrink-0 ${
+                        metrics?.maintenanceStatus?.chlorine?.ok ? "text-emerald-500" : "text-amber-500"
+                      }`}
+                    />
+                    <span className="text-slate-700 font-medium">Chlorine Level</span>
+                  </div>
+                  <span className="text-[11px] text-slate-500 font-semibold">
+                    {metrics?.maintenanceStatus?.chlorine?.text || "Pending"}
+                  </span>
                 </div>
-                <span className="text-[11px] text-slate-500 font-semibold">
-                  {metrics?.maintenanceStatus?.chlorine?.text || "Within range (2.0 ppm)"}
-                </span>
-              </div>
 
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span className="text-slate-700 font-medium">pH Level</span>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2
+                      className={`w-4 h-4 shrink-0 ${
+                        metrics?.maintenanceStatus?.ph?.ok ? "text-emerald-500" : "text-amber-500"
+                      }`}
+                    />
+                    <span className="text-slate-700 font-medium">pH Level</span>
+                  </div>
+                  <span className="text-[11px] text-slate-500 font-semibold">
+                    {metrics?.maintenanceStatus?.ph?.text || "Pending"}
+                  </span>
                 </div>
-                <span className="text-[11px] text-slate-500 font-semibold">
-                  {metrics?.maintenanceStatus?.ph?.text || "Within range (7.4)"}
-                </span>
-              </div>
 
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span className="text-slate-700 font-medium">Filter &amp; Pump</span>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2
+                      className={`w-4 h-4 shrink-0 ${
+                        metrics?.maintenanceStatus?.filterPump?.ok ? "text-emerald-500" : "text-amber-500"
+                      }`}
+                    />
+                    <span className="text-slate-700 font-medium">Filter &amp; Pump</span>
+                  </div>
+                  <span className="text-[11px] text-slate-500 font-semibold">
+                    {metrics?.maintenanceStatus?.filterPump?.status || "Pending"}
+                  </span>
                 </div>
-                <span className="text-[11px] text-slate-500 font-semibold">
-                  {metrics?.maintenanceStatus?.filterPump?.status || "OK"}
-                </span>
-              </div>
 
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span className="text-slate-700 font-medium">Safety Equipment</span>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2
+                      className={`w-4 h-4 shrink-0 ${
+                        metrics?.maintenanceStatus?.safetyEquipment?.ok ? "text-emerald-500" : "text-amber-500"
+                      }`}
+                    />
+                    <span className="text-slate-700 font-medium">Safety Equipment</span>
+                  </div>
+                  <span className="text-[11px] text-slate-500 font-semibold">
+                    {metrics?.maintenanceStatus?.safetyEquipment?.status || "Pending"}
+                  </span>
                 </div>
-                <span className="text-[11px] text-slate-500 font-semibold">
-                  {metrics?.maintenanceStatus?.safetyEquipment?.status || "OK"}
-                </span>
-              </div>
             </div>
           </div>
 
@@ -607,7 +637,7 @@ export default function AdminOverviewPage() {
             <div className="space-y-3.5 text-xs">
               <div className="space-y-0.5">
                 <div className="flex items-center gap-1.5 font-bold text-slate-700">
-                  <span className="w-2.5 h-2.5 rounded-xs bg-[#38BDF8] shrink-0" />
+                  <span className="w-2.5 h-2.5 rounded-sm bg-[#38BDF8] shrink-0" />
                   <span>Public Swimming</span>
                 </div>
                 <div className="text-base font-black text-slate-900 pl-4 tabular-nums">
@@ -617,7 +647,7 @@ export default function AdminOverviewPage() {
 
               <div className="space-y-0.5">
                 <div className="flex items-center gap-1.5 font-bold text-slate-700">
-                  <span className="w-2.5 h-2.5 rounded-xs bg-[#C084FC] shrink-0" />
+                  <span className="w-2.5 h-2.5 rounded-sm bg-[#C084FC] shrink-0" />
                   <span>Family Booking</span>
                 </div>
                 <div className="text-base font-black text-slate-900 pl-4 tabular-nums">
@@ -663,7 +693,16 @@ export default function AdminOverviewPage() {
                       )}
                       <div>
                         <span className="font-semibold text-slate-800 block">{act.title}</span>
-                        <span className="text-[10px] text-slate-400">Just now</span>
+                        <span className="text-[10px] text-slate-400 tabular-nums">
+                          {act.createdAt
+                            ? new Date(act.createdAt).toLocaleTimeString("en-IN", {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                                hour12: true,
+                                timeZone: "Asia/Kolkata",
+                              })
+                            : "Today"}
+                        </span>
                       </div>
                     </div>
                     {act.amount && (

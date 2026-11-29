@@ -1,6 +1,8 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getPoolDateTime } from "@/lib/timezone";
+import { doesPhoneMatch, normalizeIndianPhone10 } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +17,17 @@ export async function GET(req: NextRequest) {
 
     if (!rawBookingId || !rawPhone) {
       return NextResponse.json(
-        { error: "Both Booking Reference ID and registered Phone Number are required for verification." },
+        {
+          error:
+            "Both Booking Reference ID and registered Phone Number are required for verification.",
+        },
+        { status: 400 }
+      );
+    }
+
+    if (!normalizeIndianPhone10(rawPhone)) {
+      return NextResponse.json(
+        { error: "Please enter a valid 10-digit phone number." },
         { status: 400 }
       );
     }
@@ -25,9 +37,6 @@ export async function GET(req: NextRequest) {
       .trim()
       .replace(/[\s_]+/g, "-")
       .toUpperCase();
-
-    // Clean phone input for robust matching (e.g. +91 9800011111 vs 9800011111)
-    const normalizedQueryPhone = rawPhone.replace(/\D/g, "");
 
     const booking = await prisma.booking.findUnique({
       where: { id: cleanBookingId },
@@ -43,41 +52,46 @@ export async function GET(req: NextRequest) {
     });
 
     if (!booking) {
-      return NextResponse.json({ error: "No booking found with this reference ID." }, { status: 404 });
+      return NextResponse.json(
+        { error: "No booking found with this reference ID." },
+        { status: 404 }
+      );
     }
 
-    const normalizedBookingPhone = booking.customerPhone.replace(/\D/g, "");
-    if (!normalizedBookingPhone.endsWith(normalizedQueryPhone) && !normalizedQueryPhone.endsWith(normalizedBookingPhone)) {
-      // Insecure Direct Object Reference (IDOR) protection: phone mismatch
+    if (!doesPhoneMatch(booking.customerPhone, rawPhone)) {
       return NextResponse.json(
-        { error: "Verification failed. The phone number does not match this booking record." },
+        {
+          error:
+            "Verification failed. The phone number does not match this booking record.",
+        },
         { status: 403 }
       );
     }
 
     // Auto-generate qrToken if missing on legacy records
-    if (!booking.qrToken) {
-      const generatedToken = `MAKPASS-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+    let qrToken = booking.qrToken;
+    if (!qrToken) {
+      qrToken = `MAKPASS-${crypto.randomBytes(6).toString("hex").toUpperCase()}`;
       await prisma.booking.update({
         where: { id: booking.id },
-        data: { qrToken: generatedToken },
+        data: { qrToken },
       });
-      (booking as any).qrToken = generatedToken;
     }
 
     const settings = await prisma.poolSetting.findUnique({
       where: { id: "singleton_settings" },
     });
 
-    // Check reschedule eligibility
     const bookingDateTime = getPoolDateTime(booking.bookingDate, booking.startTime);
     const hoursUntilBooking = (bookingDateTime.getTime() - Date.now()) / (1000 * 60 * 60);
     const canReschedule =
       booking.status === "CONFIRMED" &&
+      booking.checkInStatus === "PENDING" &&
       hoursUntilBooking >= (settings?.rescheduleCutoffHours || 6);
 
     const canCancel =
       booking.status === "CONFIRMED" &&
+      booking.checkInStatus === "PENDING" &&
       hoursUntilBooking >= (settings?.cancellationCutoffHours || 12);
 
     return NextResponse.json({
@@ -98,6 +112,9 @@ export async function GET(req: NextRequest) {
         customerName: booking.customerName,
         customerPhone: booking.customerPhone,
         customerEmail: booking.customerEmail,
+        customerPlace: booking.customerPlace,
+        qrToken,
+        checkInStatus: booking.checkInStatus,
         notes: booking.notes,
         cancellationReason: booking.cancellationReason,
         createdAt: booking.createdAt,
@@ -114,6 +131,9 @@ export async function GET(req: NextRequest) {
       },
     });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Failed to lookup booking." }, { status: 500 });
+    return NextResponse.json(
+      { error: err.message || "Failed to lookup booking." },
+      { status: 500 }
+    );
   }
 }

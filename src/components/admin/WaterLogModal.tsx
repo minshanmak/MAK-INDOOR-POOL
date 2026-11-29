@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { X, Droplets, CheckCircle2, AlertTriangle, ShieldCheck } from "lucide-react";
-import { getPoolDate } from "@/lib/timezone";
+import { getPoolDate, getPoolTime } from "@/lib/timezone";
 
 interface WaterLogModalProps {
   isOpen: boolean;
@@ -23,13 +23,20 @@ export default function WaterLogModal({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (isOpen) {
+      setErrorMsg(null);
+      setRemarks("");
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
-  const numChlorine = parseFloat(chlorinePpm) || 0;
-  const numPh = parseFloat(phLevel) || 0;
+  const numChlorine = parseFloat(chlorinePpm);
+  const numPh = parseFloat(phLevel);
 
-  const isChlorineOptimal = numChlorine >= 1.5 && numChlorine <= 3.0;
-  const isPhOptimal = numPh >= 7.2 && numPh <= 7.6;
+  const isChlorineOptimal = Number.isFinite(numChlorine) && numChlorine >= 1.5 && numChlorine <= 3.0;
+  const isPhOptimal = Number.isFinite(numPh) && numPh >= 7.2 && numPh <= 7.6;
   const isOutOfRange = !isChlorineOptimal || !isPhOptimal || filterStatus === "ISSUE";
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -37,22 +44,24 @@ export default function WaterLogModal({
     setLoading(true);
     setErrorMsg(null);
 
-    const now = new Date();
-    const timeStr = now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
-
     try {
       const res = await fetch("/api/admin/maintenance", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "WATER_READING",
+          type: "WATER_READING",
           date: getPoolDate(),
-          time: timeStr,
+          time: getPoolTime(),
           chlorinePpm: numChlorine,
           phLevel: numPh,
           waterClarity,
           status: isOutOfRange ? "WARNING" : "OPTIMAL",
-          remarks: remarks.trim() || undefined,
+          remarks: [
+            filterStatus !== "OPTIMAL" ? `Filter: ${filterStatus}` : "",
+            remarks.trim(),
+          ]
+            .filter(Boolean)
+            .join(" | ") || undefined,
         }),
       });
 
@@ -71,7 +80,7 @@ export default function WaterLogModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in">
       <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-white overflow-hidden">
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-sky-50/50">
@@ -177,7 +186,7 @@ export default function WaterLogModal({
                 onClick={() => setFilterStatus("OPTIMAL")}
                 className={`min-h-[44px] rounded-2xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${
                   filterStatus === "OPTIMAL"
-                    ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+                    ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
                     : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                 }`}
               >
@@ -189,7 +198,7 @@ export default function WaterLogModal({
                 onClick={() => setFilterStatus("BACKWASH_NEEDED")}
                 className={`min-h-[44px] rounded-2xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${
                   filterStatus === "BACKWASH_NEEDED"
-                    ? "bg-amber-600 text-white border-amber-600 shadow-xs"
+                    ? "bg-amber-600 text-white border-amber-600 shadow-sm"
                     : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                 }`}
               >
@@ -214,7 +223,7 @@ export default function WaterLogModal({
           <button
             type="submit"
             disabled={loading}
-            className="w-full min-h-[44px] bg-[#0284C7] hover:bg-[#0369a1] text-white text-xs font-bold rounded-2xl transition shadow-xs flex items-center justify-center gap-2"
+            className="w-full min-h-[44px] bg-[#0284C7] hover:bg-[#0369a1] text-white text-xs font-bold rounded-2xl transition shadow-sm flex items-center justify-center gap-2"
           >
             {loading ? "Submitting Log..." : "Save Water Log"}
           </button>

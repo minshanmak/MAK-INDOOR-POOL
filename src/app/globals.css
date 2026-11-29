@@ -69,16 +69,16 @@ svg.lucide,
   vector-effect: non-scaling-stroke;
 }
 
-/* Print styling for customer receipts */
+/* Print styling for customer receipts & 80mm thermal slips */
 @media print {
   body * {
     visibility: hidden;
   }
-  #booking-receipt,
-  #booking-receipt * {
+  body:not(.printing-thermal) #booking-receipt,
+  body:not(.printing-thermal) #booking-receipt * {
     visibility: visible;
   }
-  #booking-receipt {
+  body:not(.printing-thermal) #booking-receipt {
     position: absolute;
     left: 0;
     top: 0;
@@ -87,5 +87,23 @@ svg.lucide,
     padding: 24px;
     border: none !important;
     background: white !important;
+  }
+
+  body.printing-thermal #thermal-receipt,
+  body.printing-thermal #thermal-receipt * {
+    visibility: visible;
+  }
+  body.printing-thermal #thermal-receipt {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 72mm !important;
+    max-width: 72mm !important;
+    margin: 0 !important;
+    padding: 4mm !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: white !important;
+    color: #000000 !important;
   }
 }

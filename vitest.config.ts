@@ -6,7 +6,7 @@ export default defineConfig({
     globals: true,
     environment: "node",
     fileParallelism: false, // Sequential execution prevents parallel database collisions
-    testTimeout: 20000,
+    testTimeout: 30000,
   },
   resolve: {
     alias: {

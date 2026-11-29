@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   X,
   FileCheck2,
@@ -22,6 +22,8 @@ interface EndOfDayModalProps {
     expectedCash: number;
     expectedUpi: number;
     onlineAdvances: number;
+    cashOutflows?: number;
+    upiOutflows?: number;
     pendingBalances: Array<{
       bookingId: string;
       customerName: string;
@@ -54,14 +56,54 @@ export default function EndOfDayModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
 
+  const [liveExpected, setLiveExpected] = useState<{
+    expectedCash: number;
+    expectedUpi: number;
+    onlineAdvances: number;
+    cashOutflows?: number;
+    upiOutflows?: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setRevealed(false);
+      setSubmittedSuccess(false);
+      setErrorMsg(null);
+      setActualCashInput("");
+      setActualUpiInput("");
+      setVarianceNote("");
+      setManagerApproval("");
+      setLiveExpected(null);
+      fetch(`/api/admin/closing?date=${getPoolDate()}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.expectedCollections) {
+            setLiveExpected({
+              expectedCash: d.expectedCollections.cash,
+              expectedUpi: d.expectedCollections.upi,
+              onlineAdvances: d.expectedCollections.gateway,
+              cashOutflows: d.expectedCollections.cashRefunds,
+              upiOutflows: d.expectedCollections.upiRefunds,
+            });
+          }
+        })
+        .catch(() => {});
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
+
+  const resolvedExpectedCash = liveExpected?.expectedCash ?? expectedData.expectedCash;
+  const resolvedExpectedUpi = liveExpected?.expectedUpi ?? expectedData.expectedUpi;
+  const resolvedCashOutflows = liveExpected?.cashOutflows ?? expectedData.cashOutflows ?? 0;
+  const resolvedUpiOutflows = liveExpected?.upiOutflows ?? expectedData.upiOutflows ?? 0;
 
   const actualCash = parseFloat(actualCashInput) || 0;
   const actualUpi = parseFloat(actualUpiInput) || 0;
 
-  const cashVariance = actualCash - expectedData.expectedCash;
-  const upiVariance = actualUpi - expectedData.expectedUpi;
-  const totalVariance = cashVariance + upiVariance;
+  const cashVariance = Math.round((actualCash - resolvedExpectedCash) * 100) / 100;
+  const upiVariance = Math.round((actualUpi - resolvedExpectedUpi) * 100) / 100;
+  const totalVariance = Math.round((cashVariance + upiVariance) * 100) / 100;
 
   const hasVariance = totalVariance !== 0;
 
@@ -115,7 +157,7 @@ export default function EndOfDayModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in">
       <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-white overflow-hidden max-h-[92vh] flex flex-col">
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-sky-50/50">
@@ -144,7 +186,7 @@ export default function EndOfDayModal({
 
         {submittedSuccess ? (
           <div className="p-8 text-center space-y-4">
-            <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-xs">
+            <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-sm">
               <CheckCircle2 className="w-8 h-8" />
             </div>
             <div>
@@ -218,7 +260,7 @@ export default function EndOfDayModal({
 
                 <button
                   type="submit"
-                  className="w-full min-h-[44px] bg-[#0284C7] hover:bg-[#0369a1] text-white text-xs font-bold rounded-2xl transition shadow-xs flex items-center justify-center gap-2"
+                  className="w-full min-h-[44px] bg-[#0284C7] hover:bg-[#0369a1] text-white text-xs font-bold rounded-2xl transition shadow-sm flex items-center justify-center gap-2"
                 >
                   <Eye className="w-4 h-4" />
                   <span>Reveal Variance &amp; Reconcile</span>
@@ -229,10 +271,15 @@ export default function EndOfDayModal({
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
-                    <span className="text-slate-500 block">Expected Cash</span>
+                    <span className="text-slate-500 block">Expected Cash (Net)</span>
                     <span className="font-mono font-bold text-slate-900 text-sm">
-                      ₹{expectedData.expectedCash.toLocaleString("en-IN")}
+                      ₹{resolvedExpectedCash.toLocaleString("en-IN")}
                     </span>
+                    {resolvedCashOutflows > 0 && (
+                      <span className="text-[10px] text-amber-700 block">
+                        After -₹{resolvedCashOutflows} refunds/dep.
+                      </span>
+                    )}
                     <div className="text-[11px] mt-1 pt-1 border-t border-slate-200/60 flex justify-between">
                       <span className="text-slate-500">Counted:</span>
                       <span className="font-bold">₹{actualCash}</span>
@@ -254,10 +301,15 @@ export default function EndOfDayModal({
                   </div>
 
                   <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
-                    <span className="text-slate-500 block">Expected UPI</span>
+                    <span className="text-slate-500 block">Expected UPI (Net)</span>
                     <span className="font-mono font-bold text-slate-900 text-sm">
-                      ₹{expectedData.expectedUpi.toLocaleString("en-IN")}
+                      ₹{resolvedExpectedUpi.toLocaleString("en-IN")}
                     </span>
+                    {resolvedUpiOutflows > 0 && (
+                      <span className="text-[10px] text-amber-700 block">
+                        After -₹{resolvedUpiOutflows} refunds/dep.
+                      </span>
+                    )}
                     <div className="text-[11px] mt-1 pt-1 border-t border-slate-200/60 flex justify-between">
                       <span className="text-slate-500">Counted:</span>
                       <span className="font-bold">₹{actualUpi}</span>
@@ -376,7 +428,7 @@ export default function EndOfDayModal({
                     type="button"
                     disabled={submitting}
                     onClick={handleFinalClose}
-                    className="flex-1 min-h-[44px] bg-[#0284C7] hover:bg-[#0369a1] text-white font-bold text-xs rounded-2xl transition shadow-xs flex items-center justify-center gap-2"
+                    className="flex-1 min-h-[44px] bg-[#0284C7] hover:bg-[#0369a1] text-white font-bold text-xs rounded-2xl transition shadow-sm flex items-center justify-center gap-2"
                   >
                     {submitting ? "Closing Register..." : "Submit & Close Day Register"}
                   </button>

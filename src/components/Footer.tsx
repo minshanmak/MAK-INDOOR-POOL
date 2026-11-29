@@ -127,7 +127,7 @@ export default function Footer() {
               </li>
               <li className="flex items-center gap-2">
                 <MapPin className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                <span>Calicut, Kerala</span>
+                <span>Moonniyur, Malappuram, Kerala</span>
               </li>
               <li className="flex items-center gap-2">
                 <MessageCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
