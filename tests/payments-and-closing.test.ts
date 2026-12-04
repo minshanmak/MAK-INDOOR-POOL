@@ -2,9 +2,13 @@ import { describe, it, expect, beforeEach, afterAll } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { paymentGateway } from "@/lib/payments/payment-gateway";
 import { confirmBooking } from "@/lib/booking-engine";
+import { calculateDailyExpectedFigures } from "@/lib/closing-metrics";
 
 async function cleanupPaymentTests() {
-  const testDates = ["2099-11-20", "2099-11-21"];
+  const testDates = ["2099-11-20", "2099-11-21", "2099-11-22"];
+  await prisma.expense.deleteMany({
+    where: { expenseDate: { in: testDates } },
+  });
   const testBookings = await prisma.booking.findMany({
     where: {
       bookingDate: { in: testDates },
@@ -119,6 +123,56 @@ describe("Payments, Financial Integrity & End-of-Day Reconciliation", () => {
     });
     expect(unchangedBooking?.totalPaid).toBe(0);
     expect(unchangedBooking?.balanceAmount).toBe(300);
+  });
+
+  it("deducts paidFromDrawer cash/UPI expenses from daily expected figures without altering drawer for bank expenses", async () => {
+    const testDate = "2099-11-22";
+
+    await confirmBooking({
+      bookingType: "PUBLIC",
+      date: testDate,
+      startTime: "10:00",
+      endTime: "11:00",
+      guestCount: 4,
+      customerName: "Drawer Test",
+      customerPhone: "+919800055555",
+      initialPayment: {
+        amount: 600,
+        method: "CASH",
+        transactionRef: "TEST-CASH-600",
+      },
+    });
+
+    // Note: payment.createdAt defaults to now (today), so baseline expectedCash reflects today;
+    // we verify the exact delta contributed by 2099-11-22 drawer vs non-drawer expenses.
+    const baseline = await calculateDailyExpectedFigures(testDate);
+
+    await prisma.expense.createMany({
+      data: [
+        {
+          expenseDate: testDate,
+          category: "CHLORINE_CHEMICALS",
+          title: "Liquid Chlorine Counter Buy",
+          amount: 250,
+          paymentMethod: "CASH",
+          paidFromDrawer: true,
+        },
+        {
+          expenseDate: testDate,
+          category: "ELECTRICITY",
+          title: "Monthly Electricity Bill",
+          amount: 4500,
+          paymentMethod: "BANK_TRANSFER",
+          paidFromDrawer: false,
+        },
+      ],
+    });
+
+    const afterExpenses = await calculateDailyExpectedFigures(testDate);
+    expect(afterExpenses.cashExpenses).toBe(250);
+    expect(afterExpenses.totalDayExpenses).toBe(4750);
+    expect(afterExpenses.expectedCash).toBe(baseline.expectedCash - 250);
+    expect(afterExpenses.expectedUpi).toBe(baseline.expectedUpi);
   });
 });
 

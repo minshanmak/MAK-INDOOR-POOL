@@ -43,12 +43,19 @@ export async function POST(req: NextRequest) {
     const event = JSON.parse(rawBody);
     if (event?.event === "payment.captured") {
       const entity = event?.payload?.payment?.entity;
-      if (entity?.id && entity?.order_id && entity?.notes?.bookingId) {
+      const noteBookingId = String(entity?.notes?.bookingId || "");
+      if (
+        entity?.id &&
+        entity?.order_id &&
+        noteBookingId &&
+        !noteBookingId.startsWith("HOLD-") &&
+        noteBookingId !== "CHECKOUT"
+      ) {
         await paymentGateway.verifyAndRecordPayment({
           orderId: String(entity.order_id),
           paymentId: String(entity.id),
-          bookingId: String(entity.notes.bookingId),
-          amount: Math.round((Number(entity.amount) || 0) / 100 * 100) / 100,
+          bookingId: noteBookingId,
+          amount: Math.round(((Number(entity.amount) || 0) / 100) * 100) / 100,
           idempotencyKey: `rzp_wh_${entity.id}`,
           skipSignatureCheck: true,
         });

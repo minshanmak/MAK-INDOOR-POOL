@@ -7,6 +7,7 @@ import {
   computeValidatedAddonLines,
   persistAddonOrdersAndPayments,
 } from "@/lib/counter-addons";
+import { formatPoolHour12 } from "@/lib/membership-plans";
 
 export const DEFAULT_MEMBERSHIP_PLANS = [
   {
@@ -78,6 +79,9 @@ export async function checkMemberSwimEligibility(
   const currentTimeStr = getPoolTime(now);
   const currentMin = timeToMinutes(currentTimeStr);
 
+  // Close strictly prior-day open sessions first so unclosed yesterday visits never block today's check-in.
+  await closeStalePreviousDayWalkIns(db, now);
+
   const activeCheckIn = await db.memberCheckIn.findFirst({
     where: { memberPassId: pass.id, status: "ACTIVE" },
   });
@@ -93,6 +97,13 @@ export async function checkMemberSwimEligibility(
   if (pass.status === "SUSPENDED") {
     return { eligible: false, alreadyCheckedIn: false, reason: "Member pass is suspended." };
   }
+  if (pass.startDate && pass.startDate > todayStr) {
+    return {
+      eligible: false,
+      alreadyCheckedIn: false,
+      reason: `Member pass is valid starting ${pass.startDate}.`,
+    };
+  }
   if (pass.status === "EXPIRED" || pass.expiryDate < todayStr) {
     return {
       eligible: false,
@@ -101,14 +112,22 @@ export async function checkMemberSwimEligibility(
     };
   }
   if (
-    pass.totalSessions !== null &&
-    pass.totalSessions !== undefined &&
-    (pass.remainingSessions ?? 0) <= 0
+    pass.status === "EXHAUSTED" ||
+    (pass.totalSessions !== null &&
+      pass.totalSessions !== undefined &&
+      (pass.remainingSessions ?? 0) <= 0)
   ) {
     return {
       eligible: false,
       alreadyCheckedIn: false,
       reason: "All sessions on this pass have been used. Please renew.",
+    };
+  }
+  if (pass.status !== "ACTIVE") {
+    return {
+      eligible: false,
+      alreadyCheckedIn: false,
+      reason: `Member pass status is ${pass.status} and cannot be admitted.`,
     };
   }
 
@@ -132,24 +151,53 @@ export async function checkMemberSwimEligibility(
     endMinutes % 60
   ).padStart(2, "0")}`;
 
+  if (publicEndHour <= openHour) {
+    return {
+      eligible: false,
+      alreadyCheckedIn: false,
+      reason: "Public swimming hours are currently closed in System Settings.",
+    };
+  }
+
   if (currentMin < openHour * 60 || currentMin >= publicEndHour * 60) {
     return {
       eligible: false,
       alreadyCheckedIn: false,
-      reason: `Member passes are valid during Public hours (${openHour}:00 AM – ${
-        publicEndHour > 12 ? publicEndHour - 12 : publicEndHour
-      }:00 PM).`,
+      reason: `Member passes are valid during Public hours (${formatPoolHour12(openHour)} – ${formatPoolHour12(
+        publicEndHour
+      )}).`,
+    };
+  }
+  if (endMinutes > publicEndHour * 60) {
+    return {
+      eligible: false,
+      alreadyCheckedIn: false,
+      reason: `Member session (${durationHours}h) extends past Public swimming cutoff (${formatPoolHour12(
+        publicEndHour
+      )}).`,
     };
   }
 
-  // Check exclusive family booking overlap
-  const familyBookings = await db.booking.findMany({
-    where: {
-      bookingDate: todayStr,
-      type: "FAMILY",
-      status: { in: ["CONFIRMED", "HOLD"] },
-    },
-  });
+  // Check exclusive family booking & family hold overlap
+  const [familyBookings, activeFamilyHolds] = await Promise.all([
+    db.booking.findMany({
+      where: {
+        bookingDate: todayStr,
+        type: "FAMILY",
+        status: { in: ["CONFIRMED", "HOLD"] },
+      },
+    }),
+    db.slotHold
+      ? db.slotHold.findMany({
+          where: {
+            date: todayStr,
+            bookingType: "FAMILY",
+            status: "ACTIVE",
+            expiresAt: { gt: now },
+          },
+        })
+      : Promise.resolve([]),
+  ]);
   const familyConflict = familyBookings.find((fb: any) =>
     isTimeOverlapping(currentTimeStr, targetEndStr, fb.startTime, fb.endTime)
   );
@@ -160,21 +208,40 @@ export async function checkMemberSwimEligibility(
       reason: `Pool is exclusively reserved for a private family session (${familyConflict.startTime} – ${familyConflict.endTime}).`,
     };
   }
+  const familyHoldConflict = activeFamilyHolds.find((fh: any) =>
+    isTimeOverlapping(currentTimeStr, targetEndStr, fh.startTime, fh.endTime)
+  );
+  if (familyHoldConflict) {
+    return {
+      eligible: false,
+      alreadyCheckedIn: false,
+      reason: `Pool is temporarily held for a private family checkout (${familyHoldConflict.startTime} – ${familyHoldConflict.endTime}).`,
+    };
+  }
 
-  await closeStalePreviousDayWalkIns(db, now);
-
-  const [activeWalkIns, activeMemberVisits, overlappingPublicBookings] = await Promise.all([
-    db.walkIn.findMany({ where: { status: "ACTIVE" } }),
-    db.memberCheckIn.findMany({ where: { status: "ACTIVE" } }),
-    db.booking.findMany({
-      where: {
-        bookingDate: todayStr,
-        type: "PUBLIC",
-        status: "CONFIRMED",
-        checkInStatus: { not: "CHECKED_OUT" },
-      },
-    }),
-  ]);
+  const [activeWalkIns, activeMemberVisits, overlappingPublicBookings, activePublicHolds] =
+    await Promise.all([
+      db.walkIn.findMany({ where: { status: "ACTIVE" } }),
+      db.memberCheckIn.findMany({ where: { status: "ACTIVE" } }),
+      db.booking.findMany({
+        where: {
+          bookingDate: todayStr,
+          type: "PUBLIC",
+          status: "CONFIRMED",
+          checkInStatus: { not: "CHECKED_OUT" },
+        },
+      }),
+      db.slotHold
+        ? db.slotHold.findMany({
+            where: {
+              date: todayStr,
+              bookingType: "PUBLIC",
+              status: "ACTIVE",
+              expiresAt: { gt: now },
+            },
+          })
+        : Promise.resolve([]),
+    ]);
 
   const activeWalkInGuests = activeWalkIns
     .filter((w: any) => isWalkInOverlapping(w, todayStr, currentTimeStr, targetEndStr, now))
@@ -183,10 +250,18 @@ export async function checkMemberSwimEligibility(
     isWalkInOverlapping(m, todayStr, currentTimeStr, targetEndStr, now)
   ).length;
   const activePublicBookingGuests = overlappingPublicBookings
-    .filter((b: any) => isTimeOverlapping(currentTimeStr, targetEndStr, b.startTime, b.endTime))
+    .filter(
+      (b: any) =>
+        b.checkInStatus === "CHECKED_IN" ||
+        isTimeOverlapping(currentTimeStr, targetEndStr, b.startTime, b.endTime)
+    )
     .reduce((s: number, b: any) => s + b.guestCount, 0);
+  const activePublicHoldGuests = activePublicHolds
+    .filter((h: any) => isTimeOverlapping(currentTimeStr, targetEndStr, h.startTime, h.endTime))
+    .reduce((s: number, h: any) => s + h.guestCount, 0);
 
-  const currentOccupancy = activeWalkInGuests + activeMemberCount + activePublicBookingGuests;
+  const currentOccupancy =
+    activeWalkInGuests + activeMemberCount + activePublicBookingGuests + activePublicHoldGuests;
   if (currentOccupancy + 1 > maxCapacity) {
     return {
       eligible: false,
@@ -280,6 +355,7 @@ export async function admitMemberPass(params: {
       await persistAddonOrdersAndPayments(tx, {
         lines: computedAddons.lines,
         memberCheckInId: checkIn.id,
+        memberPassId: pass.id,
         defaultLocker: resolvedLocker,
         paymentMethod: allowedMethod,
         staffUserId,

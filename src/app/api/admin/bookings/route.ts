@@ -9,9 +9,10 @@ import {
   nextSequentialReceiptNumber,
   timeToMinutes,
 } from "@/lib/booking-engine";
-import { calculateBookingPrice } from "@/lib/pricing";
+import { calculateBookingPrice, resolvePricingConfig } from "@/lib/pricing";
 import { notificationService } from "@/lib/notifications";
 import { isValidIsoDate, isValidTimeSlot, normalizeIndianPhone10 } from "@/lib/phone";
+import { settleHeldAddonDepositsTx } from "@/lib/counter-addons";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +52,7 @@ export async function GET(req: NextRequest) {
       payments: true,
       receipts: true,
       refunds: true,
+      addonOrders: true,
     },
     take: 150,
   });
@@ -82,19 +84,25 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: "Booking not found" }, { status: 404 });
     }
 
-    if (existing.status === "CANCELLED") {
+    if (existing.status === "CANCELLED" || existing.status === "COMPLETED") {
       return NextResponse.json(
-        { error: "Cancelled bookings cannot be updated." },
+        { error: "Completed or cancelled bookings cannot be updated." },
         { status: 400 }
       );
     }
 
+    const allowedStatuses = new Set(["CONFIRMED", "COMPLETED", "NO_SHOW"]);
+    const allowedCheckInStatuses = new Set(["PENDING", "CHECKED_IN", "CHECKED_OUT"]);
+    if (status !== undefined && !allowedStatuses.has(status)) {
+      return NextResponse.json({ error: "Invalid booking status." }, { status: 400 });
+    }
+    if (checkInStatus !== undefined && !allowedCheckInStatuses.has(checkInStatus)) {
+      return NextResponse.json({ error: "Invalid check-in status." }, { status: 400 });
+    }
+
     const targetCheckInStatus =
       checkInStatus || (status === "COMPLETED" ? "CHECKED_OUT" : existing.checkInStatus);
-    const targetStatus =
-      status === "COMPLETED" || status === "NO_SHOW" || status === "CONFIRMED"
-        ? status
-        : existing.status;
+    const targetStatus = status || existing.status;
 
     const updated = await prisma.$transaction(async (tx) => {
       const saved = await tx.booking.update({
@@ -134,7 +142,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const body = await req.json();
+  let body: any;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
+  }
   const {
     action,
     bookingId,
@@ -265,63 +278,114 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "bookingId is required" }, { status: 400 });
     }
 
-    const b = await prisma.booking.findUnique({
-      where: { id: bookingId },
-    });
-    if (!b) {
-      return NextResponse.json({ error: "Booking not found" }, { status: 404 });
-    }
+    const now = new Date();
+    const todayStr = getPoolDate(now);
+    const checkInTimeStr = getPoolTime(now);
 
-    if (b.status === "CANCELLED") {
-      return NextResponse.json(
-        { error: "Cannot admit: Booking has been cancelled." },
-        { status: 400 }
-      );
-    }
-    if (b.checkInStatus === "CHECKED_IN") {
-      return NextResponse.json(
-        { error: "Guest is already checked in." },
-        { status: 400 }
-      );
-    }
+    try {
+      const updated = await prisma.$transaction(
+        async (tx) => {
+          const b = await tx.booking.findUnique({ where: { id: bookingId } });
+          if (!b) throw new Error("Booking not found.");
+          if (b.status !== "CONFIRMED") {
+            throw new Error(`Cannot admit: Booking status is ${b.status}.`);
+          }
+          if (b.checkInStatus === "CHECKED_IN") {
+            throw new Error("Guest is already checked in.");
+          }
+          if (b.checkInStatus !== "PENDING") {
+            throw new Error(`Cannot admit: Booking is already ${b.checkInStatus}.`);
+          }
+          if (b.bookingDate !== todayStr) {
+            const isPast = b.bookingDate < todayStr;
+            throw new Error(
+              `Cannot admit: Booking is for ${b.bookingDate} (${isPast ? "Past Date" : "Future Date"}), not today (${todayStr}). Please reschedule or update the session date to today first.`
+            );
+          }
 
-    const todayStr = getPoolDate(new Date());
-    if (b.bookingDate !== todayStr) {
-      const isPast = b.bookingDate < todayStr;
-      return NextResponse.json(
-        {
-          error: `Cannot admit: Booking is for ${b.bookingDate} (${isPast ? "Past Date" : "Future Date"}), not today (${todayStr}). Please reschedule or update the session date to today first.`,
+          const settings = await tx.poolSetting.findUnique({
+            where: { id: "singleton_settings" },
+          });
+          if (settings?.maintenanceMode) {
+            throw new Error(
+              settings.maintenanceMessage || "Pool is temporarily closed for maintenance."
+            );
+          }
+
+          if (b.type === "PUBLIC") {
+            const [activeWalkIns, activeMembers, checkedInBookings] = await Promise.all([
+              tx.walkIn.findMany({ where: { status: "ACTIVE" } }),
+              tx.memberCheckIn.findMany({ where: { status: "ACTIVE" } }),
+              tx.booking.findMany({
+                where: {
+                  bookingDate: todayStr,
+                  status: "CONFIRMED",
+                  checkInStatus: "CHECKED_IN",
+                  id: { not: b.id },
+                },
+              }),
+            ]);
+            if (checkedInBookings.some((cb) => cb.type === "FAMILY")) {
+              throw new Error(
+                "Cannot admit public pass while a private family session is active in the pool."
+              );
+            }
+            const maxCap = settings?.maxCapacity ?? 25;
+            const liveGuests =
+              activeWalkIns.reduce((s, w) => s + w.visitorCount, 0) +
+              activeMembers.length +
+              checkedInBookings.reduce((s, cb) => s + cb.guestCount, 0);
+            if (liveGuests + b.guestCount > maxCap) {
+              throw new Error(
+                `Pool at live capacity (${liveGuests}/${maxCap} swimmers currently inside). Wait for a swimmer to exit before admitting ${b.guestCount} guest(s).`
+              );
+            }
+          }
+
+          const existingNotes = b.notes ? `${b.notes} | ` : "";
+          const updatedNotes = `${existingNotes}Checked in at ${checkInTimeStr}`;
+
+          const claimed = await tx.booking.updateMany({
+            where: {
+              id: b.id,
+              status: "CONFIRMED",
+              checkInStatus: "PENDING",
+            },
+            data: {
+              notes: updatedNotes,
+              checkInStatus: "CHECKED_IN",
+              admittedAt: now,
+              admittedByUserId: user.userId,
+            },
+          });
+          if (claimed.count !== 1) {
+            throw new Error("Booking was already admitted or modified concurrently.");
+          }
+
+          const saved = await tx.booking.findUnique({ where: { id: b.id } });
+          await tx.auditLog.create({
+            data: {
+              entityType: "BOOKING",
+              entityId: b.id,
+              action: "UPDATE",
+              performedByUserId: user.userId,
+              userRole: user.role,
+              details: `Online guest for booking ${b.id} arrived and checked in at ${checkInTimeStr}.`,
+            },
+          });
+
+          return saved;
         },
-        { status: 400 }
+        { isolationLevel: "Serializable" }
+      );
+
+      return NextResponse.json({ success: true, booking: updated });
+    } catch (err: any) {
+      return NextResponse.json(
+        { error: err.message || "Failed to admit online booking." },
+        { status: err.message === "Booking not found." ? 404 : 400 }
       );
     }
-
-    const checkInTimeStr = getPoolTime(new Date());
-    const existingNotes = b.notes ? `${b.notes} | ` : "";
-    const updatedNotes = `${existingNotes}Checked in at ${checkInTimeStr}`;
-
-    const updated = await prisma.booking.update({
-      where: { id: bookingId },
-      data: {
-        notes: updatedNotes,
-        checkInStatus: "CHECKED_IN",
-        admittedAt: new Date(),
-        admittedByUserId: user.userId,
-      },
-    });
-
-    await prisma.auditLog.create({
-      data: {
-        entityType: "BOOKING",
-        entityId: b.id,
-        action: "UPDATE",
-        performedByUserId: user.userId,
-        userRole: user.role,
-        details: `Online guest for booking ${b.id} arrived and checked in at ${checkInTimeStr}.`,
-      },
-    });
-
-    return NextResponse.json({ success: true, booking: updated });
   }
 
   if (action === "CHECK_OUT_BOOKING") {
@@ -335,37 +399,154 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "bookingId is required" }, { status: 400 });
     }
 
-    const b = await prisma.booking.findUnique({ where: { id: bookingId } });
-    if (!b) {
-      return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+    const {
+      overstayCollected,
+      overstayPaymentMethod = "CASH",
+      waiveOverstay,
+      overrideReason,
+      depositAction,
+      depositRefundMethod = "CASH",
+    } = body;
+
+    const rawOverstay =
+      overstayCollected === undefined || overstayCollected === null
+        ? 0
+        : Number(overstayCollected);
+    if (!Number.isFinite(rawOverstay) || rawOverstay < 0) {
+      return NextResponse.json({ error: "Invalid overstay payment amount." }, { status: 400 });
     }
-    if (b.status === "CANCELLED") {
-      return NextResponse.json({ error: "Booking is cancelled." }, { status: 400 });
+    if (
+      rawOverstay > 0 &&
+      !hasPermission(user.role, user.permissions, PERMISSIONS.PAYMENTS_CREATE)
+    ) {
+      return NextResponse.json(
+        { error: "Forbidden: Payment collection permission required to settle overstay." },
+        { status: 403 }
+      );
     }
 
-    const checkOutStr = getPoolTime(new Date());
-    const updated = await prisma.$transaction(async (tx) => {
-      const saved = await tx.booking.update({
-        where: { id: b.id },
-        data: {
-          status: "COMPLETED",
-          checkInStatus: "CHECKED_OUT",
-        },
-      });
-      await tx.auditLog.create({
-        data: {
-          entityType: "BOOKING",
-          entityId: b.id,
-          action: "UPDATE",
-          performedByUserId: user.userId,
-          userRole: user.role,
-          details: `Booking ${b.id} checked out & completed at ${checkOutStr}.`,
-        },
-      });
-      return saved;
-    });
+    const overstayPayMethod = overstayPaymentMethod === "UPI" ? "UPI" : "CASH";
+    const depRefundMethod = depositRefundMethod === "UPI" ? "UPI" : "CASH";
+    const depTargetStatus = depositAction === "FORFEITED" ? "FORFEITED" : "REFUNDED";
 
-    return NextResponse.json({ success: true, booking: updated });
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        const b = await tx.booking.findUnique({
+          where: { id: bookingId },
+          include: { addonOrders: true, receipts: { orderBy: { issuedAt: "desc" }, take: 1 } },
+        });
+        if (!b) throw new Error("Booking not found.");
+        if (b.status === "CANCELLED") throw new Error("Booking is cancelled.");
+        if (b.checkInStatus === "CHECKED_OUT" || b.status === "COMPLETED") {
+          return { booking: b, receiptNumber: b.receipts?.[0]?.receiptNumber || null };
+        }
+
+        const now = new Date();
+        const checkOutStr = getPoolTime(now);
+        const claimed = await tx.booking.updateMany({
+          where: {
+            id: b.id,
+            status: "CONFIRMED",
+            checkInStatus: { not: "CHECKED_OUT" },
+          },
+          data: {
+            status: "COMPLETED",
+            checkInStatus: "CHECKED_OUT",
+            ...(rawOverstay > 0
+              ? { totalPaid: Math.round((b.totalPaid + rawOverstay) * 100) / 100 }
+              : {}),
+          },
+        });
+        if (claimed.count !== 1) {
+          const latest = await tx.booking.findUnique({ where: { id: b.id } });
+          return { booking: latest || b, receiptNumber: null };
+        }
+
+        if (rawOverstay > 0) {
+          await tx.payment.create({
+            data: {
+              bookingId: b.id,
+              amount: rawOverstay,
+              method: overstayPayMethod,
+              category: "OVERSTAY",
+              status: "SUCCESS",
+              transactionRef: `BKOVS-${Date.now()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`,
+              recordedByUserId: user.userId,
+              notes: `Booking overstay settlement at counter exit`,
+            },
+          });
+        }
+
+        const heldOrders = (b.addonOrders || []).filter((o) => o.depositStatus === "HELD");
+        let totalSettledDeposit = 0;
+        if (heldOrders.length > 0) {
+          totalSettledDeposit = await settleHeldAddonDepositsTx(tx, {
+            orders: heldOrders,
+            targetStatus: depTargetStatus,
+            refundMethod: depRefundMethod,
+            now,
+          });
+        }
+
+        let receiptNumber: string | null = null;
+        if (rawOverstay > 0 || totalSettledDeposit > 0) {
+          receiptNumber = await nextSequentialReceiptNumber(
+            tx,
+            getPoolDate(now).replace(/-/g, "")
+          );
+          await tx.receipt.create({
+            data: {
+              receiptNumber,
+              bookingId: b.id,
+              customerName: b.customerName,
+              customerPhone: b.customerPhone,
+              totalAmount: rawOverstay,
+              paidAmount: rawOverstay,
+              balanceAmount: 0,
+              paymentMethod: rawOverstay > 0 ? overstayPayMethod : depRefundMethod,
+              itemsSummary: JSON.stringify([
+                ...(rawOverstay > 0 ? [{ label: "Overstay Fee", amount: rawOverstay }] : []),
+                ...(totalSettledDeposit > 0
+                  ? [
+                      {
+                        label:
+                          depTargetStatus === "REFUNDED"
+                            ? `Deposit Returned (${depRefundMethod})`
+                            : "Deposit Forfeited",
+                        amount: totalSettledDeposit,
+                      },
+                    ]
+                  : []),
+              ]),
+            },
+          });
+        }
+
+        const saved = await tx.booking.findUnique({ where: { id: b.id } });
+        await tx.auditLog.create({
+          data: {
+            entityType: "BOOKING",
+            entityId: b.id,
+            action: "UPDATE",
+            performedByUserId: user.userId,
+            userRole: user.role,
+            details: `Booking ${b.id} checked out & completed at ${checkOutStr}.${rawOverstay > 0 ? ` Overstay collected: ₹${rawOverstay} via ${overstayPayMethod}.` : ""}${waiveOverstay ? ` (Waived: ${overrideReason || "staff"})` : ""}${totalSettledDeposit > 0 ? ` Deposit ₹${totalSettledDeposit} marked ${depTargetStatus}.` : ""}`,
+          },
+        });
+        return { booking: saved, receiptNumber };
+      });
+
+      return NextResponse.json({
+        success: true,
+        booking: result.booking,
+        receiptNumber: result.receiptNumber,
+      });
+    } catch (err: any) {
+      return NextResponse.json(
+        { error: err.message || "Failed to check out booking." },
+        { status: err.message === "Booking not found." ? 404 : 400 }
+      );
+    }
   }
 
   if (action === "UPDATE_BOOKING") {
@@ -399,9 +580,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Booking not found" }, { status: 404 });
     }
 
-    if (booking.status === "CANCELLED") {
+    if (booking.status === "CANCELLED" || booking.status === "COMPLETED") {
       return NextResponse.json(
-        { error: "Cancelled bookings cannot be modified." },
+        { error: "Completed or cancelled bookings cannot be modified." },
         { status: 400 }
       );
     }
@@ -414,7 +595,14 @@ export async function POST(req: NextRequest) {
       newName !== undefined ? String(newName).trim() : booking.customerName;
     const targetPhoneRaw =
       newPhone !== undefined ? String(newPhone).trim() : booking.customerPhone;
-    const targetPhone = normalizeIndianPhone10(targetPhoneRaw) || targetPhoneRaw;
+    const normalizedPhone = normalizeIndianPhone10(targetPhoneRaw);
+    if (!normalizedPhone) {
+      return NextResponse.json(
+        { error: "Please provide a valid 10-digit Indian mobile number." },
+        { status: 400 }
+      );
+    }
+    const targetPhone = normalizedPhone;
     const targetPlace =
       newPlace !== undefined ? String(newPlace).trim() : booking.customerPlace;
     const targetNotes = newNotes !== undefined ? newNotes : booking.notes;
@@ -479,16 +667,18 @@ export async function POST(req: NextRequest) {
       booking.type as "PUBLIC" | "FAMILY",
       durationHours,
       targetGuestCount,
-      {
-        defaultPublicRate: settings?.defaultPublicRate || 150,
-        defaultFamilyBaseRate: settings?.defaultFamilyBaseRate || 1500,
-        familyBaseGuests: settings?.familyBaseGuests || 12,
-        familyExtraRate: settings?.familyExtraRate || 100,
-        familyAdvanceAmount: settings?.familyAdvanceAmount || 750,
-      }
+      resolvePricingConfig(settings)
     );
 
     const newTotalAmount = pricing.totalPrice;
+    if (newTotalAmount < booking.totalPaid - 0.01) {
+      return NextResponse.json(
+        {
+          error: `Updated booking total (₹${newTotalAmount}) is lower than already paid amount (₹${booking.totalPaid}). Cancel & refund instead or keep paid slot value.`,
+        },
+        { status: 400 }
+      );
+    }
     const newBalance = Math.max(
       0,
       Math.round((newTotalAmount - booking.totalPaid) * 100) / 100

@@ -13,7 +13,6 @@ import {
   MapPin,
   CreditCard,
   Banknote,
-  Sparkles,
   Waves,
   RefreshCw,
   Printer,
@@ -40,7 +39,7 @@ interface SlotInfo {
   status: "AVAILABLE" | "BOOKED" | "HELD" | "PAST";
   reason?: string;
   currentOccupancy?: number;
-  remainingSpots?: number;
+  remainingCapacity?: number;
 }
 
 export default function StaffBookingModal({
@@ -91,6 +90,9 @@ export default function StaffBookingModal({
     publicEndHour: 16,
     openHour: 9,
     closeHour: 23,
+    poolName: "M.A.K Indoor Swimming Pool",
+    address: "Kalathingalpara, Moonniyur",
+    phone: "+91 99477 14716",
   });
 
   // UI state
@@ -102,24 +104,27 @@ export default function StaffBookingModal({
   const [smsSent, setSmsSent] = useState(false);
   const [thermalSlip, setThermalSlip] = useState<ThermalSlipData | null>(null);
 
-  // Sync defaultBookingType if prop changes
+  // Load fresh pool settings and reset transient modal state whenever opened
   useEffect(() => {
-    if (defaultBookingType) {
-      setBookingType(defaultBookingType);
-      if (defaultBookingType === "FAMILY") {
-        setGuestCount(10);
-        setSelectedSlot(defaultSlot || "16:00");
-      } else {
-        setGuestCount(2);
-        setSelectedSlot(defaultSlot || "10:00");
-      }
-    }
-  }, [defaultBookingType, defaultSlot]);
+    if (!isOpen) return;
+    setSuccessBooking(null);
+    setErrorMsg(null);
+    setSmsSent(false);
+    setCustomAdvance(false);
+    setDurationHours(1);
+    setCustomerName("");
+    setCustomerPhone("");
+    setCustomerPlace("");
+    setStaffNotes("");
+    setPaymentMethod("CASH");
+    setSelectedDate(defaultDate || todayStr);
+    const nextType = defaultBookingType || "FAMILY";
+    setBookingType(nextType);
+    setGuestCount(nextType === "FAMILY" ? 10 : 2);
+    setSelectedSlot(defaultSlot || (nextType === "FAMILY" ? "16:00" : "10:00"));
 
-  // Load pool settings on mount
-  useEffect(() => {
     fetch("/api/pool-config")
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then((cfg) => {
         if (cfg) {
           setPricingConfig((prev) => ({
@@ -133,11 +138,14 @@ export default function StaffBookingModal({
             publicEndHour: cfg.publicEndHour ?? 16,
             openHour: cfg.openHour ?? 9,
             closeHour: cfg.closeHour ?? 23,
+            poolName: cfg.poolName || prev.poolName,
+            address: cfg.address || prev.address,
+            phone: cfg.contactPhone || cfg.phone || prev.phone,
           }));
         }
       })
       .catch((err) => console.error("Error loading pool config", err));
-  }, []);
+  }, [isOpen, defaultBookingType, defaultSlot, defaultDate, todayStr]);
 
   // Fetch slots availability when date or bookingType changes
   const fetchAvailability = useCallback(async () => {
@@ -190,12 +198,14 @@ export default function StaffBookingModal({
     }
   }, [bookingType, guestCount, durationHours, pricingConfig]);
 
-  // Keep advanceAmount updated when pricing changes unless user typed custom
+  // Keep advanceAmount within [0, pricing.totalPrice] when pricing changes
   useEffect(() => {
     if (!customAdvance) {
-      setAdvanceAmount(pricing.suggestedAdvance);
+      setAdvanceAmount(Math.min(pricing.totalPrice, pricing.suggestedAdvance));
+    } else if (advanceAmount > pricing.totalPrice) {
+      setAdvanceAmount(pricing.totalPrice);
     }
-  }, [pricing.suggestedAdvance, customAdvance]);
+  }, [pricing.suggestedAdvance, pricing.totalPrice, customAdvance, advanceAmount]);
 
   // Helper: format 24h to 12h label
   const format12Hour = (time24: string) => {
@@ -218,13 +228,26 @@ export default function StaffBookingModal({
     return getEndTime(selectedSlot, durationHours);
   }, [selectedSlot, durationHours]);
 
-  // Multi-hour slot collision check
+  // Multi-hour slot & operating-hours boundary check
+  const maxEndHour =
+    bookingType === "PUBLIC"
+      ? pricingConfig.publicEndHour || 16
+      : pricingConfig.closeHour || 23;
+
   const slotConflict = useMemo(() => {
-    if (!selectedSlot || durationHours <= 1) return null;
+    if (!selectedSlot) return null;
     const [startH] = selectedSlot.split(":").map(Number);
-    for (let i = 1; i < durationHours; i++) {
+    for (let i = 0; i < durationHours; i++) {
       const nextH = startH + i;
       const nextSlotKey = `${String(nextH).padStart(2, "0")}:00`;
+      if (nextH >= maxEndHour) {
+        return {
+          slotKey: nextSlotKey,
+          label: `${format12Hour(`${String(maxEndHour).padStart(2, "0")}:00`)} cutoff`,
+          status: "CLOSED" as const,
+          reason: `Duration exceeds closing cutoff (${format12Hour(`${String(maxEndHour).padStart(2, "0")}:00`)})`,
+        };
+      }
       const slotData = daySlots[nextSlotKey];
       if (slotData && slotData.status !== "AVAILABLE") {
         return {
@@ -236,7 +259,21 @@ export default function StaffBookingModal({
       }
     }
     return null;
-  }, [selectedSlot, durationHours, daySlots]);
+  }, [selectedSlot, durationHours, daySlots, maxEndHour]);
+
+  const maxGuestsForSelection = useMemo(() => {
+    if (bookingType === "FAMILY") return pricingConfig.maxCapacity || 25;
+    const [startH] = (selectedSlot || "09:00").split(":").map(Number);
+    let minCap = pricingConfig.maxCapacity || 25;
+    for (let i = 0; i < durationHours; i++) {
+      const key = `${String(startH + i).padStart(2, "0")}:00`;
+      const cap = daySlots[key]?.remainingCapacity;
+      if (cap !== undefined) {
+        minCap = Math.min(minCap, cap);
+      }
+    }
+    return Math.max(0, minCap);
+  }, [bookingType, selectedSlot, durationHours, daySlots, pricingConfig.maxCapacity]);
 
   // Available slots array
   const slotList = useMemo(() => {
@@ -292,10 +329,28 @@ export default function StaffBookingModal({
       setErrorMsg("Please enter a valid 10-digit mobile number.");
       return;
     }
+    const cleanPlace = customerPlace.trim();
+    if (cleanPlace.length < 2) {
+      setErrorMsg("Please enter customer place / town.");
+      return;
+    }
     if (slotConflict) {
       setErrorMsg(
-        `Cannot book ${durationHours} hours: Slot ${slotConflict.label} is already ${slotConflict.status}. Please choose 1 hour or select another start time.`
+        slotConflict.reason ||
+          `Cannot book ${durationHours} hours: Slot ${slotConflict.label} is already ${slotConflict.status}.`
       );
+      return;
+    }
+    if (guestCount > maxGuestsForSelection) {
+      setErrorMsg(
+        bookingType === "PUBLIC"
+          ? `Only ${maxGuestsForSelection} spot(s) remain across the selected hours. Reduce guest count or pick another slot.`
+          : `Family sessions support up to ${maxGuestsForSelection} guests max.`
+      );
+      return;
+    }
+    if (advanceAmount < 0 || advanceAmount > pricing.totalPrice + 0.01) {
+      setErrorMsg(`Initial payment must be between ₹0 and ₹${pricing.totalPrice}.`);
       return;
     }
 
@@ -309,7 +364,7 @@ export default function StaffBookingModal({
         guestCount: Number(guestCount),
         customerName: customerName.trim(),
         customerPhone: cleanPhone,
-        customerPlace: customerPlace.trim() || undefined,
+        customerPlace: cleanPlace,
         notes: staffNotes.trim() || undefined,
         isStaffCreated: true,
         paymentMethod,
@@ -338,42 +393,42 @@ export default function StaffBookingModal({
 
   const handleCopyWhatsApp = () => {
     if (!successBooking) return;
-    const msg = `*M.A.K INDOOR POOL BOOKING CONFIRMATION*\n\n` +
-      `📌 Booking ID: *${successBooking.id}*\n` +
-      `👤 Name: ${customerName}\n` +
-      `📅 Date: ${selectedDate}\n` +
-      `⏰ Time: ${format12Hour(selectedSlot)} – ${format12Hour(calculatedEndTime)} (${durationHours} Hr)\n` +
-      `👥 Guests: ${guestCount} Person(s)\n` +
-      `🏷️ Type: ${bookingType === "FAMILY" ? "Family (Exclusive Session)" : "Public Swimming"}\n` +
-      `💰 Total: ₹${pricing.totalPrice}\n` +
-      `✅ Paid: ₹${advanceAmount} (${paymentMethod})\n` +
-      `💵 Balance Due: ₹${Math.max(0, pricing.totalPrice - advanceAmount)}\n\n` +
-      `📍 Location: Kalathingalpara, Moonniyur\n` +
+    const msg = `*${pricingConfig.poolName.toUpperCase()} — BOOKING CONFIRMATION*\n\n` +
+      `Booking ID: *${successBooking.id}*\n` +
+      `Name: ${customerName}\n` +
+      `Date: ${selectedDate}\n` +
+      `Time: ${format12Hour(selectedSlot)} - ${format12Hour(calculatedEndTime)} (${durationHours} Hr)\n` +
+      `Guests: ${guestCount} Person(s)\n` +
+      `Type: ${bookingType === "FAMILY" ? "Family (Exclusive Session)" : "Public Swimming"}\n` +
+      `Total: ₹${pricing.totalPrice}\n` +
+      `Paid: ₹${advanceAmount} (${paymentMethod})\n` +
+      `Balance Due: ₹${Math.max(0, pricing.totalPrice - advanceAmount)}\n\n` +
+      `Location: ${pricingConfig.address}\n` +
       `Thank you for booking with us!`;
 
-    navigator.clipboard.writeText(msg);
+    navigator.clipboard?.writeText?.(msg);
     setCopiedWhatsApp(true);
     setTimeout(() => setCopiedWhatsApp(false), 3000);
   };
 
   const handleDirectWhatsApp = () => {
     if (!customerPhone || !successBooking) return;
-    const origin = typeof window !== "undefined" ? window.location.origin : "https://makindoorpool.com";
-    const passUrl = `${origin}/booking-status?ref=${successBooking.id}&phone=${customerPhone}`;
-    const msg =
-      `🏊‍♂️ *M.A.K INDOOR POOL - BOOKING CONFIRMED* 🏊‍♂️\n\n` +
-      `Hello *${customerName}*, your pool reservation is locked!\n\n` +
-      `📋 *Pass ID:* ${successBooking.id}\n` +
-      `📅 *Date:* ${selectedDate}\n` +
-      `⏰ *Time Slot:* ${format12Hour(selectedSlot)} – ${format12Hour(calculatedEndTime)}\n` +
-      `👥 *Guests:* ${guestCount} Person(s)\n` +
-      `🏷️ *Type:* ${bookingType === "FAMILY" ? "Family (Exclusive Session)" : "Public Swimming"}\n\n` +
-      `💰 *Total:* ₹${pricing.totalPrice}\n` +
-      `✅ *Paid:* ₹${advanceAmount} (${paymentMethod})\n` +
-      (pricing.totalPrice - advanceAmount > 0 ? `💵 *Balance Due:* ₹${pricing.totalPrice - advanceAmount}\n\n` : `✅ *Fully Paid*\n\n`) +
-      `🎫 *Digital Pass:* \n${passUrl}\n\n` +
-      `📍 Kalathingalpara, Moonniyur | 📞 +91 99477 14716`;
     const cleanPhone = customerPhone.replace(/\D/g, "").slice(-10);
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const passUrl = `${origin}/booking-status?ref=${successBooking.id}&phone=${cleanPhone}`;
+    const msg =
+      `*${pricingConfig.poolName.toUpperCase()} - BOOKING CONFIRMED*\n\n` +
+      `Hello *${customerName}*, your pool reservation is locked!\n\n` +
+      `Pass ID: ${successBooking.id}\n` +
+      `Date: ${selectedDate}\n` +
+      `Time Slot: ${format12Hour(selectedSlot)} - ${format12Hour(calculatedEndTime)}\n` +
+      `Guests: ${guestCount} Person(s)\n` +
+      `Type: ${bookingType === "FAMILY" ? "Family (Exclusive Session)" : "Public Swimming"}\n\n` +
+      `Total: ₹${pricing.totalPrice}\n` +
+      `Paid: ₹${advanceAmount} (${paymentMethod})\n` +
+      (pricing.totalPrice - advanceAmount > 0 ? `Balance Due: ₹${pricing.totalPrice - advanceAmount}\n\n` : `Status: Fully Paid\n\n`) +
+      `Digital Pass:\n${passUrl}\n\n` +
+      `${pricingConfig.address} | ${pricingConfig.phone}`;
     window.open(`https://wa.me/91${cleanPhone}?text=${encodeURIComponent(msg)}`, "_blank");
   };
 
@@ -409,20 +464,20 @@ export default function StaffBookingModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in overflow-y-auto">
-      <div className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-white overflow-hidden my-auto">
+      <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-auto">
         {/* Success View */}
         {successBooking ? (
           <div className="p-6 sm:p-8 space-y-6 text-center">
-            <div className="w-16 h-16 rounded-3xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto shadow-inner">
+            <div className="w-16 h-16 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto shadow-inner">
               <CheckCircle2 className="w-9 h-9 stroke-[2]" />
             </div>
 
             <div className="space-y-1">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 uppercase tracking-wide">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 uppercase tracking-wide">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 Slot Locked & Confirmed
               </span>
-              <h2 className="text-xl font-black text-slate-900 tracking-tight">
+              <h2 className="text-xl font-bold text-slate-900 tracking-tight">
                 Staff Booking Created!
               </h2>
               <p className="text-xs text-slate-500 font-medium">
@@ -471,15 +526,15 @@ export default function StaffBookingModal({
               <div className="bg-white rounded-xl p-3 border border-slate-200/80 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] text-slate-400 font-bold block">Total Amount</span>
-                  <span className="text-sm font-black text-slate-900">₹{pricing.totalPrice}</span>
+                  <span className="text-sm font-bold text-slate-900">₹{pricing.totalPrice}</span>
                 </div>
                 <div className="text-center">
                   <span className="text-[10px] text-emerald-600 font-bold block">Paid ({paymentMethod})</span>
-                  <span className="text-sm font-black text-emerald-700">₹{advanceAmount}</span>
+                  <span className="text-sm font-bold text-emerald-700">₹{advanceAmount}</span>
                 </div>
                 <div className="text-right">
                   <span className="text-[10px] text-rose-500 font-bold block">Balance Due</span>
-                  <span className="text-sm font-black text-rose-600">
+                  <span className="text-sm font-bold text-rose-600">
                     ₹{Math.max(0, pricing.totalPrice - advanceAmount)}
                   </span>
                 </div>
@@ -568,7 +623,7 @@ export default function StaffBookingModal({
                   <Calendar className="w-5 h-5 stroke-[1.75]" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-slate-900 tracking-tight flex items-center gap-2">
+                  <h3 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
                     <span>New Staff Booking</span>
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
                       Front Desk
@@ -611,7 +666,7 @@ export default function StaffBookingModal({
                     }}
                     className={`p-3 rounded-2xl text-left border transition flex items-center gap-3 ${
                       bookingType === "FAMILY"
-                        ? "bg-purple-50 border-purple-500 ring-2 ring-purple-500/20 text-purple-950 font-black shadow-sm"
+                        ? "bg-purple-50 border-purple-500 ring-2 ring-purple-500/20 text-purple-950 font-bold shadow-sm"
                         : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700 font-bold"
                     }`}
                   >
@@ -625,7 +680,7 @@ export default function StaffBookingModal({
                     <div>
                       <div className="font-extrabold text-xs">Family (Exclusive)</div>
                       <div className="text-[10px] text-purple-700 font-medium">
-                        04:00 PM – 11:00 PM • Private
+                        {format12Hour(`${String(pricingConfig.openHour).padStart(2, "0")}:00`)} – {format12Hour(`${String(pricingConfig.closeHour).padStart(2, "0")}:00`)} • Exclusive
                       </div>
                     </div>
                   </button>
@@ -638,7 +693,7 @@ export default function StaffBookingModal({
                     }}
                     className={`p-3 rounded-2xl text-left border transition flex items-center gap-3 ${
                       bookingType === "PUBLIC"
-                        ? "bg-sky-50 border-[#1D68BD] ring-2 ring-blue-500/20 text-sky-950 font-black shadow-sm"
+                        ? "bg-sky-50 border-[#1D68BD] ring-2 ring-blue-500/20 text-sky-950 font-bold shadow-sm"
                         : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700 font-bold"
                     }`}
                   >
@@ -652,7 +707,7 @@ export default function StaffBookingModal({
                     <div>
                       <div className="font-extrabold text-xs">Public Swimming</div>
                       <div className="text-[10px] text-sky-700 font-medium">
-                        09:00 AM – 04:00 PM • General
+                        {format12Hour(`${String(pricingConfig.openHour).padStart(2, "0")}:00`)} – {format12Hour(`${String(pricingConfig.publicEndHour).padStart(2, "0")}:00`)} • General
                       </div>
                     </div>
                   </button>
@@ -752,9 +807,9 @@ export default function StaffBookingModal({
                           <div className="font-extrabold text-[11px] leading-tight">
                             {format12Hour(key)}
                           </div>
-                          <div className="flex items-center justify-between mt-1 text-[9px] font-black">
+                          <div className="flex items-center justify-between mt-1 text-[9px] font-bold">
                             <span
-                              className={`px-1.5 py-0.2 rounded-md uppercase tracking-wider ${
+                              className={`px-1.5 py-0.5 rounded-md uppercase tracking-wider ${
                                 isSelected
                                   ? "bg-white/20 text-white"
                                   : isAvailable
@@ -766,9 +821,9 @@ export default function StaffBookingModal({
                             >
                               {info.status === "AVAILABLE" ? "Open" : info.status}
                             </span>
-                            {bookingType === "PUBLIC" && isAvailable && info.remainingSpots !== undefined && (
+                            {bookingType === "PUBLIC" && isAvailable && info.remainingCapacity !== undefined && (
                               <span className={isSelected ? "text-blue-100" : "text-slate-500"}>
-                                {info.remainingSpots} free
+                                {info.remainingCapacity} free
                               </span>
                             )}
                           </div>
@@ -782,23 +837,30 @@ export default function StaffBookingModal({
                 <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <span className="font-bold text-slate-600 text-[11px]">Duration:</span>
-                    {[1, 2, 3].map((dur) => (
-                      <button
-                        key={dur}
-                        type="button"
-                        onClick={() => setDurationHours(dur)}
-                        className={`px-3 py-1.5 rounded-xl font-black text-[11px] transition ${
-                          durationHours === dur
-                            ? "bg-[#1D68BD] text-white shadow-sm"
-                            : "bg-slate-100 hover:bg-slate-200 text-slate-700"
-                        }`}
-                      >
-                        {dur} {dur === 1 ? "Hour" : "Hours"}
-                      </button>
-                    ))}
+                    {[1, 2, 3].map((dur) => {
+                      const [sH] = (selectedSlot || "09:00").split(":").map(Number);
+                      const exceedsCap = sH + dur > maxEndHour;
+                      return (
+                        <button
+                          key={dur}
+                          type="button"
+                          disabled={exceedsCap}
+                          onClick={() => setDurationHours(dur)}
+                          className={`px-3 py-1.5 rounded-xl font-bold text-[11px] transition ${
+                            exceedsCap
+                              ? "bg-slate-100 text-slate-300 cursor-not-allowed"
+                              : durationHours === dur
+                              ? "bg-[#1D68BD] text-white shadow-sm"
+                              : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+                          }`}
+                        >
+                          {dur} {dur === 1 ? "Hour" : "Hours"}
+                        </button>
+                      );
+                    })}
                   </div>
 
-                  <div className="text-[11px] font-black text-slate-700">
+                  <div className="text-[11px] font-bold text-slate-700">
                     Reserved Slot:{" "}
                     <span className="text-blue-700">
                       {format12Hour(selectedSlot)} – {format12Hour(calculatedEndTime)}
@@ -810,7 +872,7 @@ export default function StaffBookingModal({
                   <div className="p-2.5 bg-amber-50 text-amber-800 text-[11px] rounded-xl flex items-center gap-2 border border-amber-200">
                     <AlertCircle className="w-4 h-4 shrink-0" />
                     <span>
-                      ⚠️ Next slot ({slotConflict.label}) is already <strong>{slotConflict.status}</strong>! Please choose 1 Hour or a different starting slot.
+                      Next slot ({slotConflict.label}) is already <strong>{slotConflict.status}</strong>. Please choose 1 Hour or a different starting slot.
                     </span>
                   </div>
                 )}
@@ -827,22 +889,30 @@ export default function StaffBookingModal({
                     <button
                       type="button"
                       onClick={() => setGuestCount(Math.max(1, guestCount - 1))}
-                      className="w-8 h-8 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-black shadow-sm flex items-center justify-center transition"
+                      className="w-8 h-8 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-bold shadow-sm flex items-center justify-center transition"
                     >
                       -
                     </button>
                     <input
                       type="number"
                       min={1}
-                      max={pricingConfig.maxCapacity || 30}
+                      max={Math.max(1, maxGuestsForSelection)}
                       value={guestCount}
-                      onChange={(e) => setGuestCount(Math.max(1, Number(e.target.value)))}
-                      className="w-full text-center font-black text-sm bg-transparent border-0 focus:ring-0 text-slate-900"
+                      onChange={(e) => {
+                        const parsed = parseInt(e.target.value, 10);
+                        setGuestCount(
+                          Number.isFinite(parsed)
+                            ? Math.min(Math.max(1, maxGuestsForSelection), Math.max(1, parsed))
+                            : 1
+                        );
+                      }}
+                      className="w-full text-center font-bold text-sm bg-transparent border-0 focus:ring-0 text-slate-900"
                     />
                     <button
                       type="button"
-                      onClick={() => setGuestCount(guestCount + 1)}
-                      className="w-8 h-8 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-black shadow-sm flex items-center justify-center transition"
+                      disabled={guestCount >= maxGuestsForSelection}
+                      onClick={() => setGuestCount(Math.min(maxGuestsForSelection, guestCount + 1))}
+                      className="w-8 h-8 rounded-xl bg-white hover:bg-slate-100 disabled:opacity-40 text-slate-700 font-bold shadow-sm flex items-center justify-center transition"
                     >
                       +
                     </button>
@@ -858,7 +928,7 @@ export default function StaffBookingModal({
                 <div className="bg-blue-50/70 border border-blue-100 rounded-2xl p-3 flex flex-col justify-between">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-blue-900">Total Calculated Amount</span>
-                    <span className="text-base font-black text-blue-900 tabular-nums">
+                    <span className="text-base font-bold text-blue-900 tabular-nums">
                       ₹{pricing.totalPrice}
                     </span>
                   </div>
@@ -869,7 +939,7 @@ export default function StaffBookingModal({
                   </div>
                   <div className="mt-2 pt-2 border-t border-blue-200/60 flex items-center justify-between text-[11px]">
                     <span className="font-bold text-slate-600">Balance on Arrival:</span>
-                    <span className="font-black text-rose-600">
+                    <span className="font-bold text-rose-600">
                       ₹{Math.max(0, pricing.totalPrice - advanceAmount)}
                     </span>
                   </div>
@@ -889,7 +959,7 @@ export default function StaffBookingModal({
                         setCustomAdvance(false);
                         setAdvanceAmount(pricing.totalPrice);
                       }}
-                      className="text-[10px] font-black text-blue-700 hover:underline"
+                      className="text-[10px] font-bold text-blue-700 hover:underline"
                     >
                       Pay Full (₹{pricing.totalPrice})
                     </button>
@@ -900,11 +970,17 @@ export default function StaffBookingModal({
                       type="number"
                       min={0}
                       value={advanceAmount}
+                      max={pricing.totalPrice}
                       onChange={(e) => {
                         setCustomAdvance(true);
-                        setAdvanceAmount(Number(e.target.value));
+                        const parsed = parseFloat(e.target.value);
+                        setAdvanceAmount(
+                          Number.isFinite(parsed)
+                            ? Math.min(pricing.totalPrice, Math.max(0, parsed))
+                            : 0
+                        );
                       }}
-                      className="w-full pl-7 pr-3 py-2 bg-slate-50 border border-slate-200/80 rounded-2xl font-black text-xs text-slate-800"
+                      className="w-full pl-7 pr-3 py-2 bg-slate-50 border border-slate-200/80 rounded-2xl font-bold text-xs text-slate-800"
                     />
                   </div>
                   <div className="flex items-center gap-1.5 mt-1.5">
@@ -997,10 +1073,12 @@ export default function StaffBookingModal({
                   <div className="relative">
                     <input
                       type="text"
-                      placeholder="Place / Town (Optional)"
+                      required
+                      minLength={2}
+                      placeholder="Place / Town *"
                       value={customerPlace}
                       onChange={(e) => setCustomerPlace(e.target.value)}
-                      className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs font-medium text-slate-800 focus:bg-white focus:ring-2 focus:ring-[#1D68BD]/20 transition"
+                      className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-[#1D68BD]/20 transition"
                     />
                     <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" />
                   </div>
@@ -1026,7 +1104,7 @@ export default function StaffBookingModal({
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting || !!slotConflict}
+                  disabled={submitting || !!slotConflict || maxGuestsForSelection < 1}
                   className="px-6 py-2.5 rounded-2xl bg-[#1D68BD] hover:bg-[#155299] active:scale-95 text-white font-extrabold shadow-md shadow-blue-700/20 transition flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submitting ? (

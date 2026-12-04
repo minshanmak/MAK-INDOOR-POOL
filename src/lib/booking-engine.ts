@@ -2,8 +2,7 @@ import crypto from "crypto";
 import { prisma } from "./prisma";
 import {
   calculateBookingPrice,
-  DEFAULT_PRICING,
-  PricingConfig,
+  resolvePricingConfig,
 } from "./pricing";
 import { getPoolDate, getPoolDateTime, getPoolHour } from "./timezone";
 import { notificationService } from "./notifications";
@@ -13,6 +12,7 @@ import {
   isValidTimeSlot,
   normalizeIndianPhone10,
 } from "./phone";
+import { isValidContactEmail } from "./settings-validation";
 
 export interface SlotAvailabilityQuery {
   bookingType: "PUBLIC" | "FAMILY";
@@ -125,7 +125,7 @@ export function validateOperatingHours(
  * Computes true peak simultaneous swimmer occupancy across [queryStartMin, queryEndMin]
  * using sweep-line events rather than summing disjoint intervals.
  */
-function calculatePeakOverlapGuests(
+export function calculatePeakOverlapGuests(
   queryDate: string,
   queryStartTime: string,
   queryEndTime: string,
@@ -765,6 +765,16 @@ export async function createTemporaryHold(
 ): Promise<{ holdToken: string; expiresAt: Date; holdTtlMinutes: number }> {
   return prisma.$transaction(
     async (tx) => {
+      if (query.excludeHoldToken) {
+        await tx.slotHold.updateMany({
+          where: {
+            holdToken: query.excludeHoldToken,
+            status: "ACTIVE",
+          },
+          data: { status: "EXPIRED" },
+        });
+      }
+
       const availability = await checkAvailability(query, tx);
       if (!availability.available) {
         throw new Error(availability.reason || "Slot is not available.");
@@ -888,14 +898,26 @@ export async function confirmBookingInTx(
   if (!Number.isInteger(input.guestCount) || input.guestCount < 1) {
     throw new Error("Guest count must be at least 1 swimmer.");
   }
-  if (!input.customerName?.trim() || !input.customerPhone?.trim()) {
-    throw new Error("Customer name and phone number are required.");
+  const cleanName = input.customerName?.trim() || "";
+  if (cleanName.length < 2 || cleanName.length > 80 || !input.customerPhone?.trim()) {
+    throw new Error("Customer name (2–80 chars) and phone number are required.");
+  }
+  const cleanEmail = input.customerEmail?.trim() || "";
+  if (cleanEmail && !isValidContactEmail(cleanEmail)) {
+    throw new Error("Customer email address is invalid.");
   }
 
   const now = new Date();
   const settings = await tx.poolSetting.findUnique({
     where: { id: "singleton_settings" },
   });
+
+  if (settings?.maintenanceMode) {
+    throw new Error(
+      settings.maintenanceMessage ||
+        "Pool is temporarily closed for scheduled maintenance."
+    );
+  }
 
   const hoursValidation = validateOperatingHours(
     input.bookingType,
@@ -960,16 +982,7 @@ export async function confirmBookingInTx(
     }
   }
 
-  const pricingConfig: PricingConfig = {
-    defaultPublicRate:
-      settings?.defaultPublicRate || DEFAULT_PRICING.defaultPublicRate,
-    defaultFamilyBaseRate:
-      settings?.defaultFamilyBaseRate || DEFAULT_PRICING.defaultFamilyBaseRate,
-    familyBaseGuests: settings?.familyBaseGuests || DEFAULT_PRICING.familyBaseGuests,
-    familyExtraRate: settings?.familyExtraRate || DEFAULT_PRICING.familyExtraRate,
-    familyAdvanceAmount:
-      settings?.familyAdvanceAmount || DEFAULT_PRICING.familyAdvanceAmount,
-  };
+  const pricingConfig = resolvePricingConfig(settings);
 
   const startMin = timeToMinutes(input.startTime);
   const endMin = timeToMinutes(input.endTime);

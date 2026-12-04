@@ -36,6 +36,12 @@ export async function GET() {
   const openHour = settings?.openHour ?? 9;
   const publicEndHour = settings?.publicEndHour ?? 16;
   const closeHour = settings?.closeHour ?? 23;
+  const formatHour12 = (h: number) => {
+    const hNorm = h % 24;
+    const period = hNorm >= 12 ? "PM" : "AM";
+    const h12 = hNorm % 12 === 0 ? 12 : hNorm % 12;
+    return `${h12}:00 ${period}`;
+  };
 
   const notifications: AdminNotification[] = [];
 
@@ -52,8 +58,8 @@ export async function GET() {
       category: "SAFETY",
       priority: "URGENT",
       title: "Morning Water Quality Test Due",
-      message: `The ${openHour}:00 AM chlorine and pH safety check has not been logged for today.`,
-      time: `${openHour}:00 AM IST`,
+      message: `The ${formatHour12(openHour)} chlorine and pH safety check has not been logged for today.`,
+      time: `${formatHour12(openHour)} IST`,
       actionUrl: "/admin/maintenance",
       actionLabel: "Log Water Test",
       createdAt: `${todayStr}T${String(openHour).padStart(2, "0")}:00:00+05:30`,
@@ -68,7 +74,7 @@ export async function GET() {
       priority: "URGENT",
       title: "Afternoon Water Quality Test Due",
       message: "The mandatory afternoon second water safety reading is due.",
-      time: `${afternoonHour > 12 ? afternoonHour - 12 : afternoonHour}:00 PM IST`,
+      time: `${formatHour12(afternoonHour)} IST`,
       actionUrl: "/admin/maintenance",
       actionLabel: "Log Water Test",
       createdAt: `${todayStr}T${String(afternoonHour).padStart(2, "0")}:00:00+05:30`,

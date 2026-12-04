@@ -16,12 +16,16 @@ import {
   IndianRupee,
   Copy,
   Check,
-  Sparkles,
   AlertTriangle,
   ArrowRight,
   XCircle,
 } from "lucide-react";
 import { formatSlotTime, getPoolDate } from "@/lib/timezone";
+
+function parseMinutes(time24: string): number {
+  const [h, m] = String(time24 || "00:00").split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
 
 interface EditBookingModalProps {
   booking: any | null;
@@ -41,12 +45,12 @@ function format12Hour(time24: string): string {
 }
 
 const QUICK_REASONS = [
-  "📞 Phone Request (Time Shift)",
-  "👥 Added Swimmers",
-  "📅 Rescheduled Date",
-  "📱 Phone / Name Typo Fix",
-  "⏳ Extended Duration",
-  "🚶 Counter Walk-in Request",
+  "Phone Request (Time Shift)",
+  "Added Swimmers",
+  "Rescheduled Date",
+  "Phone / Name Typo Fix",
+  "Extended Duration",
+  "Counter Walk-in Request",
 ];
 
 export default function EditBookingModal({
@@ -176,6 +180,11 @@ export default function EditBookingModal({
 
   // Build slot list for the booking type
   const isFamily = booking?.type === "FAMILY";
+  const maxEndHour = isFamily ? pricingConfig.closeHour || 23 : pricingConfig.publicEndHour || 16;
+
+  const origStartMin = useMemo(() => parseMinutes(booking?.startTime), [booking?.startTime]);
+  const origEndMin = useMemo(() => parseMinutes(booking?.endTime), [booking?.endTime]);
+
   const slotList = useMemo(() => {
     if (!booking) return [];
     const list: {
@@ -187,32 +196,30 @@ export default function EditBookingModal({
     }[] = [];
 
     const openH = pricingConfig.openHour || 9;
-    const closeH = pricingConfig.closeHour || 23;
-    const pubEndH = pricingConfig.publicEndHour || 16;
-
     const startH = openH;
-    const endH = isFamily ? closeH : pubEndH;
+    const endH = maxEndHour;
 
     for (let h = startH; h < endH; h++) {
       const key = `${String(h).padStart(2, "0")}:00`;
       const endKey = `${String(h + 1).padStart(2, "0")}:00`;
       const label = `${format12Hour(key)} – ${format12Hour(endKey)}`;
 
+      const hMin = h * 60;
       const isCurrentBookingSlot =
-        booking.bookingDate === date && booking.startTime === key;
+        booking.bookingDate === date && hMin >= origStartMin && hMin < origEndMin;
 
       const slotData = daySlots[key];
       let status: "AVAILABLE" | "BOOKED" | "HELD" | "PAST" =
         slotData?.status || "AVAILABLE";
 
-      // If this slot is the booking's own slot, it is NEVER booked against itself!
+      // If this hour is inside the booking's own interval, it is never blocked against itself
       if (isCurrentBookingSlot) {
         status = "AVAILABLE";
       }
 
       let remainingSpots = slotData?.remainingCapacity;
-      if (isCurrentBookingSlot && remainingSpots !== undefined) {
-        remainingSpots += booking.guestCount;
+      if (!isFamily && isCurrentBookingSlot && remainingSpots !== undefined) {
+        remainingSpots = Math.min(pricingConfig.maxCapacity || 25, remainingSpots + booking.guestCount);
       }
 
       list.push({
@@ -225,30 +232,63 @@ export default function EditBookingModal({
     }
 
     return list;
-  }, [booking, date, daySlots, isFamily, pricingConfig]);
+  }, [booking, date, daySlots, isFamily, pricingConfig, maxEndHour, origStartMin, origEndMin]);
 
-  // Check multi-hour conflict
+  // Check multi-hour conflict and closing cutoff boundary
   const slotConflict = useMemo(() => {
-    if (durationHours <= 1 || !startTime) return null;
+    if (!startTime) return null;
     const [startH] = startTime.split(":").map(Number);
-    for (let i = 1; i < durationHours; i++) {
-      const checkKey = `${String(startH + i).padStart(2, "0")}:00`;
-      const slotData = daySlots[checkKey];
-      const isBookingOwnConsecutive =
-        booking?.bookingDate === date &&
-        booking?.startTime === startTime &&
-        i < (booking?.durationHours || 1);
+    for (let i = 0; i < durationHours; i++) {
+      const checkH = startH + i;
+      const checkKey = `${String(checkH).padStart(2, "0")}:00`;
+      if (checkH >= maxEndHour) {
+        return {
+          slot: checkKey,
+          label: format12Hour(checkKey),
+          status: "CLOSED",
+          message: `Cannot extend past ${isFamily ? "closing time" : "public session cutoff"} (${format12Hour(`${String(maxEndHour).padStart(2, "0")}:00`)}).`,
+        };
+      }
 
-      if (slotData && slotData.status !== "AVAILABLE" && !isBookingOwnConsecutive) {
+      const checkMin = checkH * 60;
+      const isOwnHour =
+        booking?.bookingDate === date && checkMin >= origStartMin && checkMin < origEndMin;
+      const slotData = daySlots[checkKey];
+
+      if (!isOwnHour && slotData && slotData.status !== "AVAILABLE") {
         return {
           slot: checkKey,
           label: format12Hour(checkKey),
           status: slotData.status,
+          message: `Cannot book ${durationHours} hour(s): Slot ${format12Hour(checkKey)} is already ${slotData.status}.`,
         };
       }
     }
     return null;
-  }, [startTime, durationHours, daySlots, booking, date]);
+  }, [startTime, durationHours, daySlots, booking, date, maxEndHour, isFamily, origStartMin, origEndMin]);
+
+  // Maximum swimmers allowed for the selected date/slot/duration
+  const maxGuestsForSelection = useMemo(() => {
+    const cap = pricingConfig.maxCapacity || 25;
+    if (isFamily || !startTime) return cap;
+    const [startH] = startTime.split(":").map(Number);
+    let minAvail = cap;
+    for (let i = 0; i < durationHours; i++) {
+      const checkH = startH + i;
+      if (checkH >= maxEndHour) continue;
+      const checkKey = `${String(checkH).padStart(2, "0")}:00`;
+      const checkMin = checkH * 60;
+      const isOwnHour =
+        booking?.bookingDate === date && checkMin >= origStartMin && checkMin < origEndMin;
+      const slotData = daySlots[checkKey];
+      if (slotData?.remainingCapacity !== undefined) {
+        const ownCount = isOwnHour ? Number(booking?.guestCount || 0) : 0;
+        const avail = Math.min(cap, slotData.remainingCapacity + ownCount);
+        minAvail = Math.min(minAvail, avail);
+      }
+    }
+    return Math.max(0, minAvail);
+  }, [pricingConfig.maxCapacity, isFamily, startTime, durationHours, maxEndHour, booking, date, origStartMin, origEndMin, daySlots]);
 
   // Live price calculation estimate
   const pricePreview = useMemo(() => {
@@ -297,7 +337,22 @@ export default function EditBookingModal({
 
     if (slotConflict) {
       setErrorMsg(
-        `Cannot extend to ${durationHours} hours: Slot ${slotConflict.label} is already ${slotConflict.status}. Please choose 1 hour or select another start time.`
+        slotConflict.message ||
+          `Cannot extend to ${durationHours} hours: Slot ${slotConflict.label} is already ${slotConflict.status}. Please choose fewer hours or select another start time.`
+      );
+      return;
+    }
+
+    if (pricePreview.newBalance < -0.01) {
+      setErrorMsg(
+        `New total (₹${pricePreview.newTotal}) cannot be less than ₹${pricePreview.alreadyPaid} already paid. Cancel and process a refund instead.`
+      );
+      return;
+    }
+
+    if (!loadingSlots && guestCount > maxGuestsForSelection) {
+      setErrorMsg(
+        `Only ${maxGuestsForSelection} spot(s) available for the selected slot and duration.`
       );
       return;
     }
@@ -341,7 +396,7 @@ export default function EditBookingModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/65 backdrop-blur-sm animate-in fade-in overflow-y-auto">
-      <div className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-white/80 overflow-hidden my-auto max-h-[92vh] flex flex-col">
+      <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-auto max-h-[92vh] flex flex-col">
         {/* Modal Header */}
         <div className="bg-[#0F172A] text-white p-4 sm:p-5 relative overflow-hidden shrink-0">
           <div className="flex items-center justify-between relative z-10">
@@ -531,7 +586,7 @@ export default function EditBookingModal({
 
                       <div className="flex items-center justify-between mt-1 text-[9px] font-bold">
                         <span
-                          className={`px-1.5 py-0.2 rounded-md uppercase tracking-wider ${
+                          className={`px-1.5 py-0.5 rounded-md uppercase tracking-wider ${
                             isSelected
                               ? "bg-white/20 text-white"
                               : isCurrentBookingSlot
@@ -579,28 +634,32 @@ export default function EditBookingModal({
               </div>
 
               <div className="grid grid-cols-3 gap-2">
-                {[1, 2, 3].map((hrs) => (
-                  <button
-                    key={hrs}
-                    type="button"
-                    onClick={() => setDurationHours(hrs)}
-                    className={`py-2 px-3 rounded-xl font-bold text-xs border transition flex items-center justify-center gap-1.5 ${
-                      durationHours === hrs
-                        ? "bg-[#1D68BD] text-white border-[#1D68BD] shadow-sm"
-                        : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700"
-                    }`}
-                  >
-                    <span>{hrs} {hrs === 1 ? "Hour" : "Hours"}</span>
-                  </button>
-                ))}
+                {[1, 2, 3].map((hrs) => {
+                  const [startH] = (startTime || "09:00").split(":").map(Number);
+                  const exceedsCutoff = startH + hrs > maxEndHour;
+                  return (
+                    <button
+                      key={hrs}
+                      type="button"
+                      disabled={exceedsCutoff}
+                      onClick={() => setDurationHours(hrs)}
+                      className={`py-2 px-3 rounded-xl font-bold text-xs border transition flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed ${
+                        durationHours === hrs
+                          ? "bg-[#1D68BD] text-white border-[#1D68BD] shadow-sm"
+                          : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700"
+                      }`}
+                    >
+                      <span>{hrs} {hrs === 1 ? "Hour" : "Hours"}</span>
+                    </button>
+                  );
+                })}
               </div>
 
               {slotConflict && (
                 <div className="mt-1.5 p-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl flex items-center gap-2 text-[11px] font-medium">
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                   <span>
-                    Cannot extend to {durationHours} hours: Slot {slotConflict.label} is already{" "}
-                    {slotConflict.status}.
+                    {slotConflict.message || `Cannot extend to ${durationHours} hours: Slot ${slotConflict.label} is already ${slotConflict.status}.`}
                   </span>
                 </div>
               )}
@@ -617,8 +676,8 @@ export default function EditBookingModal({
 
               <span className="text-[10px] font-medium text-slate-500">
                 {isFamily
-                  ? "Base ₹1,500/hr (12 guests) + ₹100/extra guest"
-                  : "₹150 per swimmer per hour"}
+                  ? `Base ₹${(pricingConfig.defaultFamilyBaseRate || 1500).toLocaleString("en-IN")}/hr (${pricingConfig.familyBaseGuests || 12} guests) + ₹${pricingConfig.familyExtraRate || 100}/extra guest`
+                  : `₹${pricingConfig.defaultPublicRate || 150} per swimmer per hour`}
               </span>
             </div>
 
@@ -637,8 +696,9 @@ export default function EditBookingModal({
                 </span>
                 <button
                   type="button"
-                  onClick={() => setGuestCount(guestCount + 1)}
-                  className="w-8 h-8 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center shadow-sm transition"
+                  disabled={guestCount >= maxGuestsForSelection}
+                  onClick={() => setGuestCount(Math.min(maxGuestsForSelection, guestCount + 1))}
+                  className="w-8 h-8 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center shadow-sm transition disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   +
                 </button>
@@ -650,8 +710,9 @@ export default function EditBookingModal({
                   <button
                     key={cnt}
                     type="button"
+                    disabled={cnt > maxGuestsForSelection}
                     onClick={() => setGuestCount(cnt)}
-                    className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition ${
+                    className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition disabled:opacity-40 disabled:cursor-not-allowed ${
                       guestCount === cnt
                         ? "bg-[#1D68BD] text-white shadow-sm"
                         : "bg-slate-100 hover:bg-slate-200 text-slate-700"
@@ -662,6 +723,11 @@ export default function EditBookingModal({
                 ))}
               </div>
             </div>
+            {!loadingSlots && guestCount > maxGuestsForSelection && (
+              <p className="text-[11px] font-semibold text-rose-600">
+                Selected swimmers ({guestCount}) exceed available capacity ({maxGuestsForSelection}).
+              </p>
+            )}
           </div>
 
           {/* SECTION 5: Financial Recalculation Card */}
@@ -700,12 +766,12 @@ export default function EditBookingModal({
               className={`p-2 rounded-xl text-center font-bold text-xs flex items-center justify-center gap-2 ${
                 pricePreview.newBalance > 0
                   ? "bg-amber-100/80 text-amber-900 border border-amber-300"
-                  : pricePreview.newBalance === 0
+                  : pricePreview.newBalance >= -0.01
                   ? "bg-emerald-100/80 text-emerald-900 border border-emerald-300"
-                  : "bg-blue-100/80 text-blue-900 border border-blue-300"
+                  : "bg-rose-50 text-rose-800 border border-rose-300"
               }`}
             >
-              <IndianRupee className="w-3.5 h-3.5" />
+              <IndianRupee className="w-3.5 h-3.5 shrink-0" />
               {pricePreview.newBalance > 0 ? (
                 <span>
                   Collect Counter Balance:{" "}
@@ -714,12 +780,11 @@ export default function EditBookingModal({
                   </strong>{" "}
                   (Cash / UPI QR)
                 </span>
-              ) : pricePreview.newBalance === 0 ? (
+              ) : pricePreview.newBalance >= -0.01 ? (
                 <span>Fully Settled — No additional payment required</span>
               ) : (
                 <span>
-                  Customer Excess Credit:{" "}
-                  <strong className="tabular-nums">₹{Math.abs(pricePreview.newBalance)}</strong>
+                  New total (₹{pricePreview.newTotal}) cannot be less than ₹{pricePreview.alreadyPaid} already paid. Cancel &amp; process refund instead.
                 </span>
               )}
             </div>
@@ -779,8 +844,8 @@ export default function EditBookingModal({
           {/* SECTION 7: 1-Tap Quick Reason Chips for Audit Trail */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#1D68BD]" />
+              <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                <Edit3 className="w-3.5 h-3.5 text-[#1D68BD]" />
                 <span>5. Reason for Update (Audit Log - Required)</span>
               </label>
               <span className="text-[10px] text-slate-400 font-medium">1-tap to fill</span>
@@ -848,7 +913,12 @@ export default function EditBookingModal({
               </button>
               <button
                 type="submit"
-                disabled={submitting || !!slotConflict}
+                disabled={
+                  submitting ||
+                  !!slotConflict ||
+                  pricePreview.newBalance < -0.01 ||
+                  (!loadingSlots && guestCount > maxGuestsForSelection)
+                }
                 className="px-5 py-2 rounded-2xl bg-[#1D68BD] hover:bg-[#155299] text-white font-bold shadow-md shadow-blue-700/20 active:scale-95 transition flex items-center gap-2 disabled:opacity-50"
               >
                 {submitting ? (

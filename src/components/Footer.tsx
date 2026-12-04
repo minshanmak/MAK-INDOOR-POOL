@@ -1,20 +1,43 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Phone,
   MapPin,
   MessageCircle,
+  Mail,
   Instagram,
   Youtube,
   Facebook,
 } from "lucide-react";
 import MakLogo from "@/components/MakLogo";
+import {
+  DEFAULT_FACILITY_BRANDING,
+  toTelHref,
+  toWhatsAppHref,
+} from "@/lib/settings-validation";
 
 export default function Footer() {
   const pathname = usePathname();
+  const [branding, setBranding] = useState(DEFAULT_FACILITY_BRANDING);
+
+  useEffect(() => {
+    fetch("/api/pool-config")
+      .then((res) => res.json())
+      .then((cfg) => {
+        if (cfg && !cfg.error) {
+          setBranding({
+            poolName: cfg.poolName || DEFAULT_FACILITY_BRANDING.poolName,
+            address: cfg.address || DEFAULT_FACILITY_BRANDING.address,
+            contactPhone: cfg.contactPhone || DEFAULT_FACILITY_BRANDING.contactPhone,
+            contactEmail: cfg.contactEmail || DEFAULT_FACILITY_BRANDING.contactEmail,
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Do not render public footer on admin management pages or booking page
   if (pathname.startsWith("/admin") || pathname === "/book") {
@@ -27,7 +50,7 @@ export default function Footer() {
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-8 lg:gap-10">
           {/* Column 1: Brand Info */}
           <div className="space-y-3 lg:col-span-1">
-            <Link href="/" aria-label="M.A.K Indoor Pool">
+            <Link href="/" aria-label={branding.poolName}>
               <MakLogo size="lg" light={true} />
             </Link>
             <p className="text-slate-400 text-xs leading-relaxed max-w-xs pt-1">
@@ -121,18 +144,26 @@ export default function Footer() {
             <ul className="space-y-2.5 text-xs text-slate-300">
               <li className="flex items-center gap-2">
                 <Phone className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                <a href="tel:+919947714716" className="hover:text-white transition-colors tabular-nums font-semibold">
-                  +91 99477 14716
+                <a href={toTelHref(branding.contactPhone)} className="hover:text-white transition-colors tabular-nums font-semibold">
+                  {branding.contactPhone}
                 </a>
               </li>
-              <li className="flex items-center gap-2">
-                <MapPin className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                <span>Moonniyur, Malappuram, Kerala</span>
+              <li className="flex items-start gap-2">
+                <MapPin className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
+                <span>{branding.address}</span>
               </li>
+              {branding.contactEmail && (
+                <li className="flex items-center gap-2">
+                  <Mail className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                  <a href={`mailto:${branding.contactEmail}`} className="hover:text-white transition-colors truncate">
+                    {branding.contactEmail}
+                  </a>
+                </li>
+              )}
               <li className="flex items-center gap-2">
                 <MessageCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <a
-                  href="https://wa.me/919947714716"
+                  href={toWhatsAppHref(branding.contactPhone)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="hover:text-white transition-colors"
@@ -181,7 +212,7 @@ export default function Footer() {
         {/* Bottom Bar: Copyright & MishGa Attribution */}
         <div className="mt-12 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-400 text-center sm:text-left">
           <div className="flex items-center gap-3">
-            <p>© 2026 M.A.K Indoor Pool. All rights reserved.</p>
+            <p>© {new Date().getFullYear()} {branding.poolName}. All rights reserved.</p>
             <span>•</span>
             <Link
               href="/admin/login"

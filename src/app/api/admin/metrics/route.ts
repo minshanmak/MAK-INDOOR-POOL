@@ -15,7 +15,11 @@ import {
   getWalkInOverstayDetails,
   getWalkInRemainingMinutes,
 } from "@/lib/walkins";
-import { calculatePublicOverstay, calculatePrivateOverstay } from "@/lib/pricing";
+import {
+  calculatePublicOverstay,
+  calculatePrivateOverstay,
+  resolvePricingConfig,
+} from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
 
@@ -100,12 +104,27 @@ export async function GET() {
   const prevMonthStart = new Date(`${prevYear}-${prevMonth}-01T00:00:00+05:30`);
   const prevMonthEnd = new Date(monthStart.getTime() - 1);
 
-  // 4. Today's Active Bookings (exclude cancelled from live counts & schedule)
-  const allTodayBookings = await prisma.booking.findMany({
-    where: { bookingDate: todayStr },
-    orderBy: { startTime: "asc" },
-  });
-  const todayBookings = allTodayBookings.filter((b) => b.status !== "CANCELLED");
+  // 4. Today's Active Bookings & Holds (exclude cancelled from live counts & schedule)
+  const [allTodayBookings, todayActiveHolds] = await Promise.all([
+    prisma.booking.findMany({
+      where: { bookingDate: todayStr },
+      include: {
+        addonOrders: true,
+        payments: {
+          where: { status: "SUCCESS" },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+        },
+      },
+      orderBy: { startTime: "asc" },
+    }),
+    prisma.slotHold.findMany({
+      where: { date: todayStr, status: "ACTIVE", expiresAt: { gt: now } },
+    }),
+  ]);
+  const todayBookings = allTodayBookings.filter(
+    (b) => b.status !== "CANCELLED" && b.status !== "NO_SHOW"
+  );
 
   // Detect any live Private Family session (including daytime private slots between openHour and publicEndHour)
   const activePrivateBooking = todayBookings.find(
@@ -155,10 +174,12 @@ export async function GET() {
     netUpi: todayExpected.expectedUpi,
     grossCash: todayExpected.grossCash,
     grossUpi: todayExpected.grossUpi,
-    cashRefunds: todayExpected.cashRefunds,
-    upiRefunds: todayExpected.upiRefunds,
+    cashRefunds: Math.round((todayExpected.cashRefunds + todayExpected.cashExpenses) * 100) / 100,
+    upiRefunds: Math.round((todayExpected.upiRefunds + todayExpected.upiExpenses) * 100) / 100,
     cashDepositRefunds: todayExpected.cashDepositRefunds,
     upiDepositRefunds: todayExpected.upiDepositRefunds,
+    cashExpenses: todayExpected.cashExpenses,
+    upiExpenses: todayExpected.upiExpenses,
   };
 
   const yesterdayTotal = yesterdayExpected.totalExpected;
@@ -298,17 +319,25 @@ export async function GET() {
     const label = `${formatHourLabel12(h)} – ${formatHourLabel12(h + 1)}`;
 
     const bookedFamily = confirmedFamilyBookings.find(
-      (b) => start < b.endTime && end > b.startTime
+      (b) => b.checkInStatus !== "CHECKED_OUT" && start < b.endTime && end > b.startTime
+    );
+    const heldFamily = todayActiveHolds.find(
+      (h) => h.bookingType === "FAMILY" && start < h.endTime && end > h.startTime
     );
     const matchingPublic = confirmedPublicBookings.filter(
-      (b) => start < b.endTime && end > b.startTime
+      (b) => b.checkInStatus !== "CHECKED_OUT" && start < b.endTime && end > b.startTime
     );
     const bookedPublic = matchingPublic[0];
     const bookedGuests = matchingPublic.reduce((sum, b) => sum + b.guestCount, 0);
+    const heldPublicGuests = todayActiveHolds
+      .filter(
+        (h) => h.bookingType === "PUBLIC" && start < h.endTime && end > h.startTime
+      )
+      .reduce((sum, h) => sum + h.guestCount, 0);
 
     const isOngoing = currentTimeStr >= start && currentTimeStr < end;
-    const walkInGuests = isOngoing ? activeWalkInGuests : 0;
-    const totalSwimmers = bookedGuests + walkInGuests;
+    const walkInGuests = isOngoing ? activeWalkInGuests + activeMemberGuests : 0;
+    const totalSwimmers = bookedGuests + heldPublicGuests + walkInGuests;
     const remainingSpots = Math.max(0, maxCapacity - totalSwimmers);
 
     let status = "Available";
@@ -317,10 +346,10 @@ export async function GET() {
     const guestCount =
       bookedFamily?.guestCount || (totalSwimmers > 0 ? totalSwimmers : undefined);
     const bookingId = bookedFamily?.id || bookedPublic?.id;
-    const bookingType = bookedFamily ? "FAMILY" : bookedPublic ? "PUBLIC" : undefined;
+    const bookingType = bookedFamily || heldFamily ? "FAMILY" : bookedPublic ? "PUBLIC" : undefined;
     const customerPhone = bookedFamily?.customerPhone || bookedPublic?.customerPhone;
 
-    if (bookedFamily) {
+    if (bookedFamily || heldFamily) {
       status = "Booked";
     } else if (remainingSpots <= 0) {
       status = "Booked";
@@ -581,6 +610,7 @@ export async function GET() {
         hour12: true,
         timeZone: "Asia/Kolkata",
       }),
+      plannedEndTimeIso: overstayInfo.targetEndTime.toISOString(),
       durationHours: w.durationHours,
       ratePerHour: w.ratePerHour,
       checkInTime: w.checkInTime.toISOString(),
@@ -663,23 +693,31 @@ export async function GET() {
       Math.round((now.getTime() - plannedEnd.getTime()) / 60000)
     );
 
+    const pricingCfg = resolvePricingConfig(settings);
     const isPublic = b.type === "PUBLIC";
     let isOverdue = false;
     let projectedCharge = 0;
 
     if (isPublic) {
-      const overstay = calculatePublicOverstay(overdueMinutes, b.guestCount);
+      const overstay = calculatePublicOverstay(
+        overdueMinutes,
+        b.guestCount,
+        pricingCfg.defaultPublicRate
+      );
       isOverdue = overdueMinutes > 5;
       projectedCharge = overstay.projectedCharge;
     } else {
-      const overstay = calculatePrivateOverstay(overdueMinutes, b.guestCount);
+      const overstay = calculatePrivateOverstay(overdueMinutes, b.guestCount, pricingCfg);
       isOverdue = overdueMinutes > 0;
       projectedCharge = overstay.projectedCharge;
     }
 
+    const isGracePeriod = isPublic
+      ? overdueMinutes > 0 && overdueMinutes <= 5
+      : false;
     let urgency: "OVERDUE" | "EXPIRING_SOON" | "ACTIVE" = "ACTIVE";
     if (isOverdue) urgency = "OVERDUE";
-    else if (remainingMinutes <= 10) urgency = "EXPIRING_SOON";
+    else if (isGracePeriod || remainingMinutes <= 10) urgency = "EXPIRING_SOON";
 
     activeSessions.push({
       sessionId: `booking-${b.id}`,
@@ -691,16 +729,23 @@ export async function GET() {
       source: "ONLINE",
       startTime: b.startTime,
       plannedEndTime: b.endTime,
+      plannedEndTimeIso: plannedEnd.toISOString(),
       durationHours: b.durationHours,
-      paymentMethod: "GATEWAY",
+      paymentMethod: b.payments?.[0]?.method || (b.isStaffCreated ? "CASH" : "GATEWAY"),
       totalAmount: b.totalAmount,
       totalPaid: b.totalPaid,
       balanceAmount: b.balanceAmount,
       paymentStatus: b.balanceAmount > 0 ? "BALANCE_DUE" : "PAID",
       remainingMinutes: Math.max(0, remainingMinutes),
       isOverdue,
+      isGracePeriod,
       overdueMinutes,
       projectedOverstayCharge: projectedCharge,
+      lockerNumber: b.lockerNumber || null,
+      heldDepositAmount: (b.addonOrders || [])
+        .filter((o: any) => o.depositStatus === "HELD")
+        .reduce((s: number, o: any) => s + (o.depositTotal || 0), 0),
+      addonOrders: b.addonOrders || [],
       urgency,
       canExtend: true,
     });
@@ -804,7 +849,7 @@ export async function GET() {
   const hourlyOccupancy = timelineHours.map((h) => {
     const hourStr = `${String(h).padStart(2, "0")}:00`;
     const nextHourStr = `${String(h + 1).padStart(2, "0")}:00`;
-    const swimmers = todayBookings
+    const bookingSwimmers = todayBookings
       .filter(
         (b) =>
           (b.status === "CONFIRMED" || b.status === "COMPLETED") &&
@@ -812,10 +857,13 @@ export async function GET() {
           b.endTime > hourStr
       )
       .reduce((sum, b) => sum + b.guestCount, 0);
+    const counterSwimmers =
+      h === currentHour ? activeWalkInGuests + activeMemberGuests : 0;
+    const swimmers = bookingSwimmers + counterSwimmers;
 
     return {
       hour: h,
-      label: `${h > 12 ? h - 12 : h} ${h >= 12 ? "PM" : "AM"}`,
+      label: `${h % 12 === 0 ? 12 : h % 12} ${h >= 12 ? "PM" : "AM"}`,
       swimmers,
       maxCapacity,
       pct: Math.min(100, Math.round((swimmers / maxCapacity) * 100)),
@@ -827,6 +875,8 @@ export async function GET() {
     modeChangeInfo,
     currentTimeStr,
     todayStr,
+    maintenanceMode: Boolean(settings?.maintenanceMode),
+    maintenanceMessage: settings?.maintenanceMessage || null,
     turnoverWarning,
     waterLogDue,
     outOfRangeAlert,
@@ -890,6 +940,7 @@ export async function GET() {
       holdTtlMinutes,
     },
     holdTtlMinutes,
+    activeHoldsCount: todayActiveHolds.length,
     slotStatuses: allSlotStatuses,
     activeSessions,
     pendingBalancesList,

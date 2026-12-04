@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { formatPoolTime } from "@/lib/timezone";
 import { offlineStore } from "@/lib/offline-store";
+import { normalizeIndianPhone10 } from "@/lib/phone";
 import type { OfflineSyncQueueItem } from "@/lib/counter-types";
 import {
   WifiOff,
@@ -12,11 +13,18 @@ import {
   FileClock,
   AlertTriangle,
   Trash2,
+  Database,
+  Download,
 } from "lucide-react";
 
 export default function AdminOfflineSyncPage() {
   const [isOnline, setIsOnline] = useState(true);
   const [offlineQueue, setOfflineQueue] = useState<OfflineSyncQueueItem[]>([]);
+  const [cacheStats, setCacheStats] = useState<{ count: number; cachedAt: number | null }>({
+    count: 0,
+    cachedAt: null,
+  });
+  const [refreshingCache, setRefreshingCache] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncLog, setSyncLog] = useState<string[]>([]);
 
@@ -24,23 +32,26 @@ export default function AdminOfflineSyncPage() {
   const [offlineVisitorCount, setOfflineVisitorCount] = useState(2);
   const [offlineDuration, setOfflineDuration] = useState(1);
   const [offlineCustName, setOfflineCustName] = useState("");
+  const [offlineCustPhone, setOfflineCustPhone] = useState("");
   const [offlinePaymentMethod, setOfflinePaymentMethod] = useState<"CASH" | "UPI">("CASH");
+  const [formError, setFormError] = useState<string | null>(null);
 
-  const reloadQueue = useCallback(() => {
+  const reloadLocalState = useCallback(() => {
     setOfflineQueue(offlineStore.getPendingQueue());
+    setCacheStats(offlineStore.getCacheStats());
   }, []);
 
   useEffect(() => {
-    setIsOnline(navigator.onLine);
+    setIsOnline(typeof navigator !== "undefined" ? navigator.onLine : true);
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
-    reloadQueue();
+    reloadLocalState();
 
     fetch("/api/pool-config")
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then((cfg) => {
         if (cfg?.defaultPublicRate) setRatePerHour(Number(cfg.defaultPublicRate));
       })
@@ -50,11 +61,41 @@ export default function AdminOfflineSyncPage() {
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
-  }, [reloadQueue]);
+  }, [reloadLocalState]);
+
+  const handleRefreshBookingCache = async () => {
+    if (!isOnline) return;
+    setRefreshingCache(true);
+    try {
+      const res = await fetch("/api/admin/metrics");
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Could not refresh booking cache.");
+      if (Array.isArray(json.todayBookings)) {
+        offlineStore.cacheTodayBookings(json.todayBookings);
+        reloadLocalState();
+      }
+    } catch (err: any) {
+      setSyncLog((prev) => [`Cache refresh failed: ${err.message}`, ...prev]);
+    } finally {
+      setRefreshingCache(false);
+    }
+  };
 
   const handleQueueOfflineWalkin = (e: React.FormEvent) => {
     e.preventDefault();
-    const totalCharge = offlineVisitorCount * offlineDuration * ratePerHour;
+    setFormError(null);
+
+    let cleanPhone: string | null = null;
+    if (offlineCustPhone.trim()) {
+      const norm = normalizeIndianPhone10(offlineCustPhone);
+      if (!norm) {
+        setFormError("Please enter a valid 10-digit Indian mobile number (or leave blank).");
+        return;
+      }
+      cleanPhone = norm;
+    }
+
+    const totalCharge = Math.round(offlineVisitorCount * offlineDuration * ratePerHour * 100) / 100;
     offlineStore.enqueueAction("WALKIN_CREATE", {
       action: "CHECK_IN",
       visitorCount: offlineVisitorCount,
@@ -64,9 +105,11 @@ export default function AdminOfflineSyncPage() {
       collectedAmount: totalCharge,
       paymentMethod: offlinePaymentMethod,
       customerName: offlineCustName.trim() || `Walk-in (${offlineVisitorCount} Guests)`,
+      customerPhone: cleanPhone,
     });
     setOfflineCustName("");
-    reloadQueue();
+    setOfflineCustPhone("");
+    reloadLocalState();
   };
 
   const handleProcessSync = async () => {
@@ -82,11 +125,16 @@ export default function AdminOfflineSyncPage() {
           const payload = {
             ...item.payload,
             action: "CHECK_IN",
+            offlineQueueId: item.id,
+            offlineCheckInAt: new Date(item.createdAt).toISOString(),
             collectedAmount:
               item.payload.collectedAmount ??
-              (item.payload.visitorCount || 1) *
-                (item.payload.durationHours || 1) *
-                (item.payload.ratePerHour || ratePerHour),
+              Math.round(
+                (item.payload.visitorCount || 1) *
+                  (item.payload.durationHours || 1) *
+                  (item.payload.ratePerHour || ratePerHour) *
+                  100
+              ) / 100,
           };
           const res = await fetch("/api/admin/walkins", {
             method: "POST",
@@ -108,7 +156,12 @@ export default function AdminOfflineSyncPage() {
           const res = await fetch("/api/admin/bookings/scan", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(item.payload),
+            body: JSON.stringify({
+              ...item.payload,
+              kind: "BOOKING",
+              offlineQueueId: item.id,
+              offlineAdmittedAt: new Date(item.createdAt).toISOString(),
+            }),
           });
           const json = await res.json().catch(() => ({}));
           if (res.ok) {
@@ -130,68 +183,117 @@ export default function AdminOfflineSyncPage() {
     }
 
     setSyncLog(logs);
-    reloadQueue();
+    reloadLocalState();
     setSyncing(false);
   };
 
   const handleDismissItem = (id: string) => {
     offlineStore.markSynced(id);
-    reloadQueue();
+    reloadLocalState();
   };
 
-  const previewAmount = offlineVisitorCount * offlineDuration * ratePerHour;
+  const handleClearConflicts = () => {
+    offlineStore.clearConflicts();
+    reloadLocalState();
+  };
+
+  const handleExportQueue = () => {
+    const queue = offlineStore.getPendingQueue();
+    const blob = new Blob([JSON.stringify(queue, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `mak-offline-queue-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const previewAmount = Math.round(offlineVisitorCount * offlineDuration * ratePerHour * 100) / 100;
+  const conflictCount = offlineQueue.filter((i) => i.status === "CONFLICT").length;
 
   return (
     <div className="space-y-4 max-w-7xl mx-auto pb-12">
-      <div className="flex justify-end items-center pb-1">
+      {/* Status & Local Cache Readiness Bar */}
+      <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
+          <div
+            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 ${
+              isOnline
+                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                : "bg-amber-50 border-amber-300 text-amber-900"
+            }`}
+          >
+            {isOnline ? (
+              <Wifi className="w-3.5 h-3.5 text-emerald-600" />
+            ) : (
+              <WifiOff className="w-3.5 h-3.5 text-amber-600" />
+            )}
+            <span>{isOnline ? "Online — Ready to Sync" : "Offline Mode — Saving Locally"}</span>
+          </div>
+
+          <div className="text-xs text-slate-600 flex items-center gap-1.5">
+            <Database className="w-3.5 h-3.5 text-slate-400" />
+            <span>
+              Cached Today Bookings:{" "}
+              <strong className="font-mono text-slate-900">{cacheStats.count}</strong>
+            </span>
+            {cacheStats.cachedAt && (
+              <span className="text-[11px] text-slate-400">
+                (Updated {formatPoolTime(new Date(cacheStats.cachedAt), true)})
+              </span>
+            )}
+          </div>
+        </div>
+
         <button
           type="button"
-          onClick={() => setIsOnline(!isOnline)}
-          className={`px-3.5 py-2 rounded-2xl border text-xs font-bold transition flex items-center gap-1.5 shadow-sm ${
-            isOnline
-              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-              : "bg-amber-100 border-amber-300 text-amber-900"
-          }`}
+          onClick={handleRefreshBookingCache}
+          disabled={!isOnline || refreshingCache}
+          className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 text-xs font-semibold border border-slate-200 inline-flex items-center gap-1.5 self-start sm:self-auto"
         >
-          {isOnline ? (
-            <Wifi className="w-4 h-4 text-emerald-600" />
-          ) : (
-            <WifiOff className="w-4 h-4 text-amber-600" />
-          )}
-          <span>
-            {isOnline ? "Network: Online (Simulate Offline)" : "Network: Offline (Simulated)"}
-          </span>
+          <RefreshCw className={`w-3.5 h-3.5 ${refreshingCache ? "animate-spin" : ""}`} />
+          <span>{refreshingCache ? "Refreshing..." : "Refresh Booking Cache"}</span>
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4 text-xs">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Emergency Local Walk-in Entry */}
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4 text-xs">
           <div className="flex justify-between items-center border-b border-slate-100 pb-3">
             <h2 className="font-bold text-slate-900 text-sm flex items-center gap-2">
               <FileClock className="w-4 h-4 text-amber-600" />
-              Queue Operational Entry (Local Only)
+              <span>Emergency Offline Walk-in Queue</span>
             </h2>
-            <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded">
+            <span className="bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold px-2 py-0.5 rounded">
               Local Storage
             </span>
           </div>
 
           <p className="text-slate-600">
-            Records saved here are stored safely in browser storage ({" "}
-            <strong>₹{ratePerHour}/person/hr</strong>) until synchronized with the live server.
+            Entries queued here are stored on this device with their exact entry time (
+            <strong>₹{ratePerHour}/person/hr</strong>) until synchronized to the server.
           </p>
 
+          {formError && (
+            <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 font-medium">
+              {formError}
+            </div>
+          )}
+
           <form onSubmit={handleQueueOfflineWalkin} className="space-y-3">
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-2.5">
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Swimmers</label>
                 <input
                   type="number"
                   min={1}
+                  max={50}
                   required
                   value={offlineVisitorCount}
-                  onChange={(e) => setOfflineVisitorCount(Math.max(1, Number(e.target.value)))}
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
+                  onChange={(e) =>
+                    setOfflineVisitorCount(Math.min(50, Math.max(1, Number(e.target.value) || 1)))
+                  }
+                  className="w-full px-2.5 py-2 border border-slate-300 rounded-lg font-mono"
                 />
               </div>
               <div>
@@ -199,8 +301,9 @@ export default function AdminOfflineSyncPage() {
                 <select
                   value={offlineDuration}
                   onChange={(e) => setOfflineDuration(Number(e.target.value))}
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
+                  className="w-full px-2.5 py-2 border border-slate-300 rounded-lg"
                 >
+                  <option value={0.5}>30 Mins</option>
                   <option value={1}>1 Hour</option>
                   <option value={2}>2 Hours</option>
                 </select>
@@ -212,7 +315,7 @@ export default function AdminOfflineSyncPage() {
                   onChange={(e) =>
                     setOfflinePaymentMethod(e.target.value === "UPI" ? "UPI" : "CASH")
                   }
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
+                  className="w-full px-2.5 py-2 border border-slate-300 rounded-lg"
                 >
                   <option value="CASH">Cash</option>
                   <option value="UPI">UPI</option>
@@ -220,35 +323,72 @@ export default function AdminOfflineSyncPage() {
               </div>
             </div>
 
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Customer / Group Name
-              </label>
-              <input
-                type="text"
-                value={offlineCustName}
-                onChange={(e) => setOfflineCustName(e.target.value)}
-                placeholder="Walk-in Swimmer"
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Customer / Group Name
+                </label>
+                <input
+                  type="text"
+                  value={offlineCustName}
+                  onChange={(e) => setOfflineCustName(e.target.value)}
+                  placeholder="Walk-in Swimmer"
+                  className="w-full px-2.5 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Phone (Optional)
+                </label>
+                <input
+                  type="tel"
+                  value={offlineCustPhone}
+                  onChange={(e) => setOfflineCustPhone(e.target.value)}
+                  placeholder="10-digit mobile"
+                  className="w-full px-2.5 py-2 border border-slate-300 rounded-lg font-mono"
+                />
+              </div>
             </div>
 
             <button
               type="submit"
-              className="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-2.5 rounded-xl"
+              className="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2.5 rounded-lg transition"
             >
-              Queue Entry (₹{previewAmount} • Local Storage)
+              Queue Offline Entry (₹{previewAmount})
             </button>
           </form>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4 text-xs flex flex-col justify-between">
+        {/* Pending Queue & Server Sync */}
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4 text-xs flex flex-col justify-between">
           <div>
-            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3 gap-2">
               <h2 className="font-bold text-slate-900 text-sm flex items-center gap-2">
                 <UploadCloud className="w-4 h-4 text-[#1D68BD]" />
-                Pending Synchronization Queue ({offlineQueue.length})
+                <span>Pending Synchronization Queue ({offlineQueue.length})</span>
               </h2>
+              <div className="flex items-center gap-1.5">
+                {offlineQueue.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleExportQueue}
+                    className="px-2 py-1 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold inline-flex items-center gap-1"
+                    title="Export local queue backup as JSON"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>Export</span>
+                  </button>
+                )}
+                {conflictCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearConflicts}
+                    className="px-2 py-1 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold"
+                  >
+                    Clear Failed ({conflictCount})
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="mt-3 space-y-2 max-h-64 overflow-y-auto">
@@ -256,7 +396,7 @@ export default function AdminOfflineSyncPage() {
                 offlineQueue.map((item) => (
                   <div
                     key={item.id}
-                    className={`p-3 rounded-xl space-y-1 border ${
+                    className={`p-3 rounded-lg space-y-1 border ${
                       item.status === "CONFLICT"
                         ? "bg-rose-50/70 border-rose-200"
                         : "bg-amber-50/60 border-amber-200"
@@ -270,13 +410,13 @@ export default function AdminOfflineSyncPage() {
                       </span>
                       <div className="flex items-center gap-1.5">
                         <span
-                          className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded ${
+                          className={`text-[11px] font-bold px-1.5 py-0.5 rounded ${
                             item.status === "CONFLICT"
                               ? "bg-rose-100 text-rose-800"
                               : "bg-amber-100 text-amber-900"
                           }`}
                         >
-                          {item.status === "CONFLICT" ? "SYNC FAILED" : "NOT SERVER CONFIRMED"}
+                          {item.status === "CONFLICT" ? "Sync Failed" : "Pending Sync"}
                         </span>
                         <button
                           type="button"
@@ -293,7 +433,9 @@ export default function AdminOfflineSyncPage() {
                         Amount: ₹{item.payload?.collectedAmount ?? 0} (
                         {item.payload?.paymentMethod || "CASH"})
                       </span>
-                      <span>Queued: {formatPoolTime(new Date(item.createdAt))}</span>
+                      <span className="font-mono">
+                        Queued: {formatPoolTime(new Date(item.createdAt), true)}
+                      </span>
                     </div>
                     {item.error && (
                       <div className="text-[11px] text-rose-700 font-semibold flex items-center gap-1 pt-0.5">
@@ -305,7 +447,7 @@ export default function AdminOfflineSyncPage() {
                 ))
               ) : (
                 <div className="p-6 text-center text-slate-400">
-                  Queue is empty. All records synchronized.
+                  Queue is empty. All local records synchronized.
                 </div>
               )}
             </div>
@@ -315,20 +457,24 @@ export default function AdminOfflineSyncPage() {
             <button
               type="button"
               onClick={handleProcessSync}
-              disabled={offlineQueue.length === 0 || syncing}
-              className="w-full bg-[#1D68BD] hover:bg-[#155299] disabled:opacity-50 text-white font-bold py-2.5 rounded-xl shadow flex items-center justify-center gap-2"
+              disabled={offlineQueue.length === 0 || syncing || !isOnline}
+              className="w-full bg-[#1D68BD] hover:bg-[#155299] disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg flex items-center justify-center gap-2 transition"
             >
               <RefreshCw className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />
-              {syncing
-                ? "Synchronizing to Database..."
-                : `Synchronize ${offlineQueue.length} Record(s)`}
+              <span>
+                {syncing
+                  ? "Synchronizing to Database..."
+                  : !isOnline
+                  ? "Waiting for Internet Connection..."
+                  : `Synchronize ${offlineQueue.length} Record(s)`}
+              </span>
             </button>
           </div>
         </div>
       </div>
 
       {syncLog.length > 0 && (
-        <div className="bg-slate-900 text-slate-200 p-4 rounded-2xl text-xs font-mono space-y-1">
+        <div className="bg-slate-900 text-slate-200 p-4 rounded-xl text-xs font-mono space-y-1">
           <span className="font-bold text-sky-400 block mb-1">
             Synchronization Audit Log:
           </span>

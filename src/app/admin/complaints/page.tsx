@@ -26,16 +26,19 @@ export default function AdminComplaintsPage() {
   // Resolve Modal State
   const [resolvingComplaint, setResolvingComplaint] = useState<any | null>(null);
   const [resolutionText, setResolutionText] = useState("");
+  const [feedbackBanner, setFeedbackBanner] = useState<{ type: "error" | "success"; msg: string } | null>(null);
 
   const fetchData = async () => {
     setLoading(true);
     try {
       const res = await fetch("/api/admin/complaints");
       const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to load complaints.");
       setComplaints(json.complaints || []);
       setFeedbacks(json.feedbacks || []);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      setFeedbackBanner({ type: "error", msg: err?.message || "Failed to load complaints." });
     } finally {
       setLoading(false);
     }
@@ -48,6 +51,7 @@ export default function AdminComplaintsPage() {
   const handleCreateComplaint = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
+    setFeedbackBanner(null);
     try {
       const res = await fetch("/api/admin/complaints", {
         method: "POST",
@@ -60,15 +64,16 @@ export default function AdminComplaintsPage() {
           customerPhone,
         }),
       });
-      if (res.ok) {
-        setShowCreate(false);
-        setDescription("");
-        setCustomerName("");
-        setCustomerPhone("");
-        fetchData();
-      }
-    } catch (err) {
-      console.error(err);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Failed to create complaint.");
+      setShowCreate(false);
+      setDescription("");
+      setCustomerName("");
+      setCustomerPhone("");
+      setFeedbackBanner({ type: "success", msg: "Complaint ticket logged." });
+      fetchData();
+    } catch (err: any) {
+      setFeedbackBanner({ type: "error", msg: err?.message || "Failed to log complaint." });
     } finally {
       setSubmitting(false);
     }
@@ -77,6 +82,7 @@ export default function AdminComplaintsPage() {
   const handleResolveComplaint = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!resolvingComplaint) return;
+    setFeedbackBanner(null);
     try {
       const res = await fetch("/api/admin/complaints", {
         method: "POST",
@@ -88,17 +94,19 @@ export default function AdminComplaintsPage() {
           status: "RESOLVED",
         }),
       });
-      if (res.ok) {
-        setResolvingComplaint(null);
-        setResolutionText("");
-        fetchData();
-      }
-    } catch (err) {
-      console.error(err);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Failed to resolve complaint.");
+      setResolvingComplaint(null);
+      setResolutionText("");
+      setFeedbackBanner({ type: "success", msg: "Complaint marked resolved." });
+      fetchData();
+    } catch (err: any) {
+      setFeedbackBanner({ type: "error", msg: err?.message || "Failed to resolve complaint." });
     }
   };
 
   const handleToggleFeedbackApproval = async (feedbackId: string, currentApproval: boolean) => {
+    setFeedbackBanner(null);
     try {
       const res = await fetch("/api/admin/complaints", {
         method: "POST",
@@ -109,9 +117,11 @@ export default function AdminComplaintsPage() {
           isApproved: !currentApproval,
         }),
       });
-      if (res.ok) fetchData();
-    } catch (err) {
-      console.error(err);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Failed to update review visibility.");
+      fetchData();
+    } catch (err: any) {
+      setFeedbackBanner({ type: "error", msg: err?.message || "Failed to update feedback visibility." });
     }
   };
 
@@ -121,6 +131,24 @@ export default function AdminComplaintsPage() {
 
   return (
     <div className="space-y-4 max-w-7xl mx-auto pb-12">
+      {feedbackBanner && (
+        <div
+          className={`px-4 py-3 rounded-2xl text-xs font-semibold flex items-center justify-between gap-2 border ${
+            feedbackBanner.type === "error"
+              ? "bg-rose-50 border-rose-200 text-rose-800"
+              : "bg-emerald-50 border-emerald-200 text-emerald-800"
+          }`}
+        >
+          <span>{feedbackBanner.msg}</span>
+          <button
+            type="button"
+            onClick={() => setFeedbackBanner(null)}
+            className="underline text-[11px]"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       {/* Top Action Row */}
       <div className="flex justify-end items-center pb-1">
         <button

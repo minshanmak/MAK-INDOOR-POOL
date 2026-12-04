@@ -1,13 +1,14 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { X, Clock, Calendar, Users, AlertCircle, CheckCircle2 } from "lucide-react";
-import { getPoolDate } from "@/lib/timezone";
+import React, { useEffect, useState, useCallback } from "react";
+import { X, Clock, Calendar, Users, AlertCircle, CheckCircle2, Trash2, RefreshCw } from "lucide-react";
+import { formatSlotTime, getPoolDate } from "@/lib/timezone";
 
 interface SlotHoldModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: (hold: any) => void;
+  onReleased?: () => void;
   holdTtlMinutes?: number;
   maxCapacity?: number;
 }
@@ -16,6 +17,7 @@ export default function SlotHoldModal({
   isOpen,
   onClose,
   onSuccess,
+  onReleased,
   holdTtlMinutes = 15,
   maxCapacity = 25,
 }: SlotHoldModalProps) {
@@ -23,20 +25,43 @@ export default function SlotHoldModal({
   const [date, setDate] = useState<string>(getPoolDate());
   const [startTime, setStartTime] = useState<string>("16:00");
   const [endTime, setEndTime] = useState<string>("17:00");
-  const [guestCount, setGuestCount] = useState<number>(8);
+  const [guestCount, setGuestCount] = useState<number>(Math.min(8, maxCapacity));
   const [callerName, setCallerName] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [holdSuccess, setHoldSuccess] = useState<any | null>(null);
+  const [activeHolds, setActiveHolds] = useState<any[]>([]);
+  const [loadingHolds, setLoadingHolds] = useState(false);
+  const [releasingToken, setReleasingToken] = useState<string | null>(null);
+
+  const fetchActiveHolds = useCallback(async () => {
+    setLoadingHolds(true);
+    try {
+      const res = await fetch("/api/bookings/hold");
+      if (res.ok) {
+        const data = await res.json();
+        setActiveHolds(Array.isArray(data.holds) ? data.holds : []);
+      }
+    } catch {
+      // Non-fatal: keep modal usable if hold list fetch fails
+    } finally {
+      setLoadingHolds(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
       setHoldSuccess(null);
       setErrorMsg(null);
+      setBookingType("FAMILY");
+      setStartTime("16:00");
+      setEndTime("17:00");
+      setGuestCount(Math.min(8, maxCapacity));
       setCallerName("");
       setDate(getPoolDate());
+      fetchActiveHolds();
     }
-  }, [isOpen]);
+  }, [isOpen, maxCapacity, fetchActiveHolds]);
 
   if (!isOpen) return null;
 
@@ -65,6 +90,7 @@ export default function SlotHoldModal({
       }
 
       setHoldSuccess(data);
+      fetchActiveHolds();
       onSuccess(data);
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to hold slot.");
@@ -73,13 +99,33 @@ export default function SlotHoldModal({
     }
   };
 
+  const handleReleaseHold = async (holdToken: string) => {
+    setReleasingToken(holdToken);
+    setErrorMsg(null);
+    try {
+      const res = await fetch(`/api/bookings/hold?holdToken=${encodeURIComponent(holdToken)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to release hold.");
+      }
+      await fetchActiveHolds();
+      onReleased?.();
+    } catch (err: any) {
+      setErrorMsg(err.message || "Failed to release hold.");
+    } finally {
+      setReleasingToken(null);
+    }
+  };
+
   const effectiveTtl = holdSuccess?.holdTtlMinutes || holdTtlMinutes;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in">
-      <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-white overflow-hidden">
+      <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-sky-50/50">
+        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-sky-50/50 shrink-0">
           <div>
             <h3 className="text-base font-extrabold text-slate-900 tracking-tight">
               {holdTtlMinutes}-Minute Soft Hold
@@ -98,6 +144,7 @@ export default function SlotHoldModal({
           </button>
         </div>
 
+        <div className="overflow-y-auto flex-1">
         {holdSuccess ? (
           <div className="p-6 text-center space-y-4">
             <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-sm">
@@ -111,6 +158,12 @@ export default function SlotHoldModal({
                 The slot has been blocked across the system until{" "}
                 <strong>{new Date(holdSuccess.expiresAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</strong>.
               </p>
+              {holdSuccess.holdToken && (
+                <div className="mt-3 p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Hold Reference Token</p>
+                  <p className="text-xs font-mono font-bold text-slate-800 select-all mt-0.5 break-all">{holdSuccess.holdToken}</p>
+                </div>
+              )}
             </div>
             <button
               type="button"
@@ -191,6 +244,7 @@ export default function SlotHoldModal({
                 </label>
                 <input
                   type="date"
+                  min={getPoolDate()}
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
                   className="w-full min-h-[44px] px-3 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-mono font-bold text-slate-900"
@@ -203,9 +257,16 @@ export default function SlotHoldModal({
                 <input
                   type="number"
                   min={1}
-                  max={bookingType === "PUBLIC" ? maxCapacity : Math.max(30, maxCapacity)}
+                  max={maxCapacity}
                   value={guestCount}
-                  onChange={(e) => setGuestCount(Number(e.target.value))}
+                  onChange={(e) => {
+                    const parsed = parseInt(e.target.value, 10);
+                    setGuestCount(
+                      Number.isFinite(parsed)
+                        ? Math.min(maxCapacity, Math.max(1, parsed))
+                        : 1
+                    );
+                  }}
                   className="w-full min-h-[44px] px-3 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-mono font-bold text-slate-900"
                 />
               </div>
@@ -233,6 +294,56 @@ export default function SlotHoldModal({
             </button>
           </form>
         )}
+
+        {/* Active Soft Holds List with Early Release */}
+        <div className="px-6 pb-5 pt-2 border-t border-slate-100 bg-slate-50/50 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+              Active Soft Holds ({activeHolds.length})
+            </span>
+            <button
+              type="button"
+              onClick={fetchActiveHolds}
+              disabled={loadingHolds}
+              className="text-[11px] font-bold text-[#0284C7] hover:text-[#0369a1] flex items-center gap-1"
+            >
+              <RefreshCw className={`w-3 h-3 ${loadingHolds ? "animate-spin" : ""}`} />
+              <span>Refresh</span>
+            </button>
+          </div>
+          {activeHolds.length === 0 ? (
+            <p className="text-[11px] text-slate-400">No active phone enquiry holds right now.</p>
+          ) : (
+            <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
+              {activeHolds.map((hold) => (
+                <div
+                  key={hold.holdToken}
+                  className="p-2.5 rounded-2xl bg-white border border-slate-200/90 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-900 truncate">
+                      {hold.callerName || "Phone Enquiry"} &bull; {hold.bookingType} ({hold.guestCount}p)
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {hold.date} &bull; {formatSlotTime(hold.startTime)} – {formatSlotTime(hold.endTime)} &bull; Expires{" "}
+                      {new Date(hold.expiresAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleReleaseHold(hold.holdToken)}
+                    disabled={releasingToken === hold.holdToken}
+                    className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] shrink-0 flex items-center gap-1 disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>{releasingToken === hold.holdToken ? "..." : "Release"}</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        </div>
       </div>
     </div>
   );

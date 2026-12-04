@@ -16,11 +16,29 @@ export default function MemberPassCardModal({
   onPrintThermal,
 }: MemberPassCardModalProps) {
   const [qrUrl, setQrUrl] = useState("");
+  const [poolBrand, setPoolBrand] = useState({
+    poolName: "M.A.K Indoor Pool",
+    address: "Moonniyur",
+  });
+
+  useEffect(() => {
+    fetch("/api/pool-config")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((cfg) => {
+        if (cfg) {
+          setPoolBrand({
+            poolName: cfg.poolName || "M.A.K Indoor Pool",
+            address: cfg.address || "Moonniyur",
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!pass) return;
     const origin =
-      typeof window !== "undefined" ? window.location.origin : "https://makindoorpool.com";
+      typeof window !== "undefined" ? window.location.origin : "";
     const payload = `${origin}/admin/scan?code=${pass.qrToken || pass.id}`;
     QRCode.toDataURL(payload, { width: 280, margin: 1, errorCorrectionLevel: "H" })
       .then(setQrUrl)
@@ -31,7 +49,7 @@ export default function MemberPassCardModal({
 
   const handleWhatsApp = () => {
     const text =
-      `*M.A.K INDOOR POOL - MEMBER PASS*\n\n` +
+      `*${poolBrand.poolName.toUpperCase()} - MEMBER PASS*\n\n` +
       `*Pass ID:* ${pass.id}\n` +
       `*Member:* ${pass.customerName}\n` +
       `*Plan:* ${pass.plan?.name || "Membership"}\n` +
@@ -40,19 +58,19 @@ export default function MemberPassCardModal({
         ? `*Sessions:* ${pass.remainingSessions} / ${pass.totalSessions} left\n`
         : `*Access:* Unlimited Public Sessions\n`) +
       `*Scan Code:* ${pass.qrToken || pass.id}\n\n` +
-      `Show this Pass ID or QR at M.A.K Pool Moonniyur for fast admission!`;
+      `Show this Pass ID or QR at ${poolBrand.poolName} (${poolBrand.address}) for fast admission!`;
     const cleanPhone = String(pass.customerPhone || "").replace(/\D/g, "").slice(-10);
     window.open(`https://wa.me/91${cleanPhone}?text=${encodeURIComponent(text)}`, "_blank");
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
-      <div className="bg-white rounded-3xl shadow-2xl border border-white w-full max-w-sm overflow-hidden">
+      <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden">
         <div className="px-5 py-4 bg-gradient-to-r from-[#0F172A] to-[#1D68BD] text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Ticket className="w-5 h-5 text-cyan-300" />
             <div>
-              <h3 className="text-sm font-black tracking-tight">{pass.id}</h3>
+              <h3 className="text-sm font-bold tracking-tight">{pass.id}</h3>
               <p className="text-[11px] text-sky-200">{pass.plan?.name}</p>
             </div>
           </div>
@@ -73,7 +91,7 @@ export default function MemberPassCardModal({
           )}
 
           <div>
-            <h4 className="text-base font-black text-slate-900">{pass.customerName}</h4>
+            <h4 className="text-base font-bold text-slate-900">{pass.customerName}</h4>
             <p className="text-xs text-slate-500 font-mono">{pass.customerPhone}</p>
           </div>
 

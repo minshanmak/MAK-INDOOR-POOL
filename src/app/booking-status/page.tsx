@@ -98,11 +98,13 @@ function BookingStatusContent() {
   }, [searchParams]);
 
   // Direct lookup when URL parameters are present
-  const performDirectLookup = async (id: string, ph: string) => {
+  const performDirectLookup = async (id: string, ph: string, preserveFeedback = false) => {
     setLoading(true);
     setError(null);
-    setRescheduleMsg(null);
-    setCancelMsg(null);
+    if (!preserveFeedback) {
+      setRescheduleMsg(null);
+      setCancelMsg(null);
+    }
     try {
       const res = await fetch(
         `/api/bookings/lookup?bookingId=${encodeURIComponent(id)}&phone=${encodeURIComponent(ph)}`
@@ -112,7 +114,13 @@ function BookingStatusContent() {
         throw new Error(data.error || "Failed to find booking.");
       }
       setBookingData(data);
-      setVerifiedBookingsList([data]);
+      setVerifiedBookingsList((prev) => {
+        if (!preserveFeedback || prev.length === 0) return [data];
+        const exists = prev.some((item) => item.booking?.id === data.booking?.id);
+        return exists
+          ? prev.map((item) => (item.booking?.id === data.booking?.id ? data : item))
+          : [data, ...prev];
+      });
     } catch (err: any) {
       setError(err.message || "Failed to find booking.");
       setBookingData(null);
@@ -234,7 +242,7 @@ function BookingStatusContent() {
       }
       setRescheduleMsg("Booking successfully rescheduled!");
       setShowReschedule(false);
-      performDirectLookup(bookingData.booking.id, ph);
+      await performDirectLookup(bookingData.booking.id, ph, true);
     } catch (err: any) {
       setRescheduleMsg(`Error: ${err.message}`);
     } finally {
@@ -265,7 +273,7 @@ function BookingStatusContent() {
       }
       setCancelMsg("Cancellation request submitted for owner review.");
       setShowCancel(false);
-      performDirectLookup(bookingData.booking.id, ph);
+      await performDirectLookup(bookingData.booking.id, ph, true);
     } catch (err: any) {
       setCancelMsg(`Error: ${err.message}`);
     } finally {
@@ -626,15 +634,35 @@ function BookingStatusContent() {
             )}
 
             {rescheduleMsg && (
-              <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+              <div
+                className={`p-3 border text-xs rounded-xl flex items-center gap-2 font-medium ${
+                  rescheduleMsg.startsWith("Error:")
+                    ? "bg-rose-50 border-rose-200 text-rose-700"
+                    : "bg-emerald-50 border-emerald-200 text-emerald-800"
+                }`}
+              >
+                {rescheduleMsg.startsWith("Error:") ? (
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                )}
                 <span>{rescheduleMsg}</span>
               </div>
             )}
 
             {cancelMsg && (
-              <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-xl flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+              <div
+                className={`p-3 border text-xs rounded-xl flex items-center gap-2 font-medium ${
+                  cancelMsg.startsWith("Error:")
+                    ? "bg-rose-50 border-rose-200 text-rose-700"
+                    : "bg-amber-50 border-amber-200 text-amber-800"
+                }`}
+              >
+                <AlertCircle
+                  className={`w-4 h-4 shrink-0 ${
+                    cancelMsg.startsWith("Error:") ? "text-rose-600" : "text-amber-600"
+                  }`}
+                />
                 <span>{cancelMsg}</span>
               </div>
             )}
@@ -734,7 +762,14 @@ function BookingStatusContent() {
                 {bookingData.policy?.canReschedule && (
                   <button
                     type="button"
-                    onClick={() => setShowReschedule(!showReschedule)}
+                    onClick={() => {
+                      if (!showReschedule) {
+                        setNewDate(bookingData.booking.bookingDate);
+                        setNewStartTime(bookingData.booking.startTime);
+                        setNewEndTime(bookingData.booking.endTime);
+                      }
+                      setShowReschedule(!showReschedule);
+                    }}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#1D68BD] text-xs font-semibold transition active:scale-95"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
@@ -754,10 +789,31 @@ function BookingStatusContent() {
                 )}
               </div>
 
+              {bookingData.booking.status === "CONFIRMED" &&
+                bookingData.booking.checkInStatus === "PENDING" &&
+                (!bookingData.policy?.canReschedule || !bookingData.policy?.canCancel) && (
+                  <p className="text-[11px] text-slate-500">
+                    Online self-service window: reschedule up to{" "}
+                    <strong>{bookingData.policy?.rescheduleCutoffHours ?? 6}h</strong> and cancel up to{" "}
+                    <strong>{bookingData.policy?.cancellationCutoffHours ?? 12}h</strong> before slot start (
+                    {(bookingData.policy?.hoursUntilBooking ?? 0) <= 0
+                      ? "slot started"
+                      : `${bookingData.policy?.hoursUntilBooking ?? 0}h remaining`}
+                    ). Contact reception for urgent assistance.
+                  </p>
+                )}
+
               {/* Reschedule Drawer Form */}
               {showReschedule && (
                 <form onSubmit={handleRescheduleSubmit} className="p-4 bg-sky-50/60 border border-sky-100 rounded-xl space-y-3">
-                  <h4 className="font-semibold text-[#1D68BD] text-xs">Select New Date &amp; Slot</h4>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-semibold text-[#1D68BD] text-xs">Select New Date &amp; Slot</h4>
+                    <span className="text-[10px] text-slate-500">
+                      {(bookingData.policy?.rescheduleCutoffHours ?? 6) === 0
+                        ? "Free reschedule allowed anytime before slot"
+                        : `Free reschedule up to ${bookingData.policy?.rescheduleCutoffHours ?? 6}h before slot`}
+                    </span>
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-700 mb-1">New Date</label>
@@ -806,7 +862,9 @@ function BookingStatusContent() {
                 <form onSubmit={handleCancelSubmit} className="p-4 bg-rose-50/60 border border-rose-100 rounded-xl space-y-3">
                   <h4 className="font-semibold text-[#DC2626] text-xs">Submit Cancellation Request</h4>
                   <p className="text-[11px] text-rose-700">
-                    Cancellations submitted more than 12 hours before slot time are subject to owner review for refund processing.
+                    {(bookingData.policy?.cancellationCutoffHours ?? 12) === 0
+                      ? "Cancellations submitted before slot start are subject to owner review for refund processing."
+                      : `Cancellations submitted at least ${bookingData.policy?.cancellationCutoffHours ?? 12} hour${(bookingData.policy?.cancellationCutoffHours ?? 12) === 1 ? "" : "s"} before slot time are subject to owner review for refund processing.`}
                   </p>
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1">Reason for cancellation *</label>

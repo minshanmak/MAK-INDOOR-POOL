@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { checkAvailability, timeToMinutes } from "@/lib/booking-engine";
-import { calculateBookingPrice } from "@/lib/pricing";
+import { calculateBookingPrice, resolvePricingConfig } from "@/lib/pricing";
 import { notificationService } from "@/lib/notifications";
 import { getPoolDate, getPoolDateTime, getPoolHour } from "@/lib/timezone";
 import { doesPhoneMatch, isValidIsoDate, isValidTimeSlot } from "@/lib/phone";
@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
     });
     const bookingDateTime = getPoolDateTime(booking.bookingDate, booking.startTime);
     const hoursUntilBooking = (bookingDateTime.getTime() - Date.now()) / (1000 * 60 * 60);
-    const cutoff = settings?.rescheduleCutoffHours || 6;
+    const cutoff = settings?.rescheduleCutoffHours ?? 6;
 
     if (hoursUntilBooking < cutoff) {
       return NextResponse.json(
@@ -112,14 +112,17 @@ export async function POST(req: NextRequest) {
       booking.type as "PUBLIC" | "FAMILY",
       durationHours,
       booking.guestCount,
-      {
-        defaultPublicRate: settings?.defaultPublicRate || 150,
-        defaultFamilyBaseRate: settings?.defaultFamilyBaseRate || 1500,
-        familyBaseGuests: settings?.familyBaseGuests || 12,
-        familyExtraRate: settings?.familyExtraRate || 100,
-        familyAdvanceAmount: settings?.familyAdvanceAmount || 750,
-      }
+      resolvePricingConfig(settings)
     );
+
+    if (pricing.totalPrice < booking.totalPaid - 0.01) {
+      return NextResponse.json(
+        {
+          error: `Rescheduled slot total (₹${pricing.totalPrice}) is less than ₹${booking.totalPaid} already paid. Keep at least the paid value or request cancellation & partial refund.`,
+        },
+        { status: 400 }
+      );
+    }
 
     const newBalance = Math.max(
       0,

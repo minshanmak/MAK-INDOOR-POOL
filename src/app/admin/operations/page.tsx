@@ -6,7 +6,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   Users,
   Clock,
-  Sparkles,
   QrCode,
   UserCheck,
   Coins,
@@ -22,6 +21,7 @@ import {
   Calendar,
   Hourglass,
   Printer,
+  ShoppingBag,
 } from "lucide-react";
 import { formatPoolDate, formatPoolTime, formatSlotTime } from "@/lib/timezone";
 import { offlineStore } from "@/lib/offline-store";
@@ -33,6 +33,8 @@ import EndOfDayModal from "@/components/admin/EndOfDayModal";
 import StaffBookingModal from "@/components/admin/StaffBookingModal";
 import WalkInCheckoutModal, { WalkInCheckoutTarget } from "@/components/admin/WalkInCheckoutModal";
 import ThermalReceiptSlipModal, { ThermalSlipData } from "@/components/admin/ThermalReceiptSlip";
+import CounterPosModal, { PosTargetSession } from "@/components/admin/CounterPosModal";
+import HeldDepositsModal from "@/components/admin/HeldDepositsModal";
 
 function AdminCounterDashboardContent() {
   const router = useRouter();
@@ -42,6 +44,7 @@ function AdminCounterDashboardContent() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [notification, setNotification] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
@@ -61,13 +64,19 @@ function AdminCounterDashboardContent() {
     hours: number;
     method: "CASH" | "UPI";
   } | null>(null);
+  const [extendError, setExtendError] = useState<string | null>(null);
   const [collectBalanceTarget, setCollectBalanceTarget] = useState<{
     id: string;
     customerName: string;
     balanceDue: number;
     method: "CASH" | "UPI";
     fromCheckout?: boolean;
+    session?: any;
   } | null>(null);
+  const [balanceError, setBalanceError] = useState<string | null>(null);
+  const [isPosOpen, setIsPosOpen] = useState(false);
+  const [posSession, setPosSession] = useState<PosTargetSession | null>(null);
+  const [isHeldDepositsOpen, setIsHeldDepositsOpen] = useState(false);
 
   // Handle URL deep links (?action=walkin, ?tab=walkins)
   useEffect(() => {
@@ -85,13 +94,17 @@ function AdminCounterDashboardContent() {
   const [isOnline, setIsOnline] = useState<boolean>(true);
   const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
 
+  const refreshPendingSyncCount = useCallback(() => {
+    const queue = offlineStore.getPendingQueue();
+    setPendingSyncCount(queue.filter((item) => item.status === "PENDING").length);
+  }, []);
+
   // Monitor connectivity
   useEffect(() => {
     const updateOnlineStatus = () => {
       const online = typeof navigator !== "undefined" ? navigator.onLine : true;
       setIsOnline(online);
-      const queue = offlineStore.getPendingQueue();
-      setPendingSyncCount(queue.filter((item) => item.status === "PENDING").length);
+      refreshPendingSyncCount();
     };
 
     updateOnlineStatus();
@@ -102,7 +115,7 @@ function AdminCounterDashboardContent() {
       window.removeEventListener("online", updateOnlineStatus);
       window.removeEventListener("offline", updateOnlineStatus);
     };
-  }, []);
+  }, [refreshPendingSyncCount]);
 
   // Fetch Dashboard Metrics + Today's Walk-ins Ledger
   const fetchDashboardMetrics = useCallback(async (isSilent = false) => {
@@ -115,10 +128,13 @@ function AdminCounterDashboardContent() {
       if (!metricsRes.ok) throw new Error("Failed to load counter metrics.");
       const json = await metricsRes.json();
       setData(json);
+      setLoadError(null);
 
       if (walkinsRes.ok) {
         const wJson = await walkinsRes.json();
         setWalkInsList(wJson.walkIns || []);
+      } else {
+        setLoadError("Live metrics loaded, but walk-in ledger could not refresh.");
       }
 
       // Cache bookings locally for offline lookup
@@ -134,6 +150,9 @@ function AdminCounterDashboardContent() {
           ...prev,
           todayBookings: cachedBookings,
         }));
+        setLoadError(null);
+      } else {
+        setLoadError(err?.message || "Unable to load counter operations right now.");
       }
     } finally {
       setLoading(false);
@@ -153,17 +172,48 @@ function AdminCounterDashboardContent() {
   // Session Actions: Check Out
   const handleCheckoutSession = async (session: any) => {
     if (session.source === "WALKIN") {
-      setCheckoutWalkIn(session);
+      setCheckoutWalkIn({ ...session, source: "WALKIN" });
       return;
     }
 
     if (session.source === "ONLINE" && session.balanceAmount > 0) {
+      setBalanceError(null);
       setCollectBalanceTarget({
         id: session.id,
         customerName: session.customerName,
         balanceDue: session.balanceAmount,
         method: "CASH",
         fromCheckout: true,
+        session,
+      });
+      return;
+    }
+
+    const needsSettlementModal =
+      (session.heldDepositAmount || 0) > 0 ||
+      (session.overdueMinutes || 0) > 0 ||
+      (session.projectedOverstayCharge || 0) > 0;
+
+    if (needsSettlementModal) {
+      setCheckoutWalkIn({
+        id: session.id,
+        source: session.source,
+        customerName: session.customerName,
+        customerPhone: session.customerPhone,
+        visitorCount: session.guests || 1,
+        durationHours: session.durationHours,
+        collectedAmount: session.totalPaid || 0,
+        paymentMethod: session.paymentMethod || "CASH",
+        checkInTime: session.startTime,
+        plannedEndTime: null,
+        plannedEndTimeIso: session.plannedEndTimeIso || null,
+        ratePerHour: session.ratePerHour || data?.metrics?.defaultPublicRate || 150,
+        lockerNumber: session.lockerNumber,
+        overdueMinutes: session.overdueMinutes || 0,
+        projectedOverstayCharge: session.projectedOverstayCharge || 0,
+        isOverdue: Boolean(session.isOverdue),
+        isGracePeriod: Boolean(session.isGracePeriod),
+        addonOrders: session.addonOrders || [],
       });
       return;
     }
@@ -180,14 +230,16 @@ function AdminCounterDashboardContent() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "CHECK_OUT_MEMBER", checkInId: session.id }),
         });
-        if (!res.ok) throw new Error("Could not check out member session.");
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(j.error || "Could not check out member session.");
       } else {
         const res = await fetch("/api/admin/bookings", {
-          method: "PUT",
+          method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ bookingId: session.id, status: "COMPLETED" }),
+          body: JSON.stringify({ action: "CHECK_OUT_BOOKING", bookingId: session.id }),
         });
-        if (!res.ok) throw new Error("Could not update booking status.");
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(j.error || "Could not check out booking.");
       }
 
       setNotification({
@@ -209,6 +261,7 @@ function AdminCounterDashboardContent() {
   const handleExtendSession = (session: any) => {
     if (!session.canExtend) return;
     if (session.source === "WALKIN") {
+      setExtendError(null);
       setExtendTarget({ session, hours: 1, method: "CASH" });
       return;
     }
@@ -221,6 +274,7 @@ function AdminCounterDashboardContent() {
     const rate = session.ratePerHour || data?.metrics?.defaultPublicRate || 150;
     const additionalCharge = Math.round(session.guests * rate * hours * 100) / 100;
 
+    setExtendError(null);
     setActionLoadingId(session.sessionId);
     try {
       const res = await fetch("/api/admin/walkins", {
@@ -238,12 +292,14 @@ function AdminCounterDashboardContent() {
       if (!res.ok) throw new Error(json.error || "Could not extend walk-in.");
 
       setExtendTarget(null);
+      setExtendError(null);
       setNotification({
         type: "success",
         message: `${session.customerName} extended by ${hours}h (₹${additionalCharge} via ${method}).`,
       });
       fetchDashboardMetrics(true);
     } catch (err: any) {
+      setExtendError(err.message || "Failed to extend session.");
       setNotification({
         type: "error",
         message: err.message || "Failed to extend session.",
@@ -255,7 +311,8 @@ function AdminCounterDashboardContent() {
 
   const handleCollectBookingBalance = async () => {
     if (!collectBalanceTarget) return;
-    const { id, customerName, balanceDue, method, fromCheckout } = collectBalanceTarget;
+    const { id, customerName, balanceDue, method, fromCheckout, session } = collectBalanceTarget;
+    setBalanceError(null);
     setActionLoadingId(`booking-${id}`);
     try {
       const res = await fetch("/api/admin/bookings", {
@@ -271,16 +328,60 @@ function AdminCounterDashboardContent() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to collect balance.");
 
+      const needsPostBalanceSettlement =
+        fromCheckout &&
+        session &&
+        ((session.heldDepositAmount || 0) > 0 ||
+          (session.overdueMinutes || 0) > 0 ||
+          (session.projectedOverstayCharge || 0) > 0);
+
+      if (needsPostBalanceSettlement) {
+        setCollectBalanceTarget(null);
+        setBalanceError(null);
+        setNotification({
+          type: "success",
+          message: `Collected ₹${balanceDue} via ${method}. Complete overstay / deposit settlement to exit.`,
+        });
+        fetchDashboardMetrics(true);
+        setCheckoutWalkIn({
+          id: session.id,
+          source: "ONLINE",
+          customerName: session.customerName,
+          customerPhone: session.customerPhone,
+          visitorCount: session.guests || 1,
+          durationHours: session.durationHours,
+          collectedAmount: (session.totalPaid || 0) + balanceDue,
+          paymentMethod: session.paymentMethod || method,
+          checkInTime: session.startTime,
+          plannedEndTime: null,
+          plannedEndTimeIso: session.plannedEndTimeIso || null,
+          ratePerHour: session.ratePerHour || data?.metrics?.defaultPublicRate || 150,
+          lockerNumber: session.lockerNumber,
+          overdueMinutes: session.overdueMinutes || 0,
+          projectedOverstayCharge: session.projectedOverstayCharge || 0,
+          isOverdue: Boolean(session.isOverdue),
+          isGracePeriod: Boolean(session.isGracePeriod),
+          addonOrders: session.addonOrders || [],
+        });
+        return;
+      }
+
       if (fromCheckout) {
         const outRes = await fetch("/api/admin/bookings", {
-          method: "PUT",
+          method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ bookingId: id, status: "COMPLETED" }),
+          body: JSON.stringify({ action: "CHECK_OUT_BOOKING", bookingId: id }),
         });
-        if (!outRes.ok) throw new Error("Balance collected, but check-out failed.");
+        if (!outRes.ok) {
+          const outJson = await outRes.json().catch(() => ({}));
+          setCollectBalanceTarget(null);
+          fetchDashboardMetrics(true);
+          throw new Error(outJson.error || "Balance collected, but check-out failed.");
+        }
       }
 
       setCollectBalanceTarget(null);
+      setBalanceError(null);
       setNotification({
         type: "success",
         message: fromCheckout
@@ -289,6 +390,7 @@ function AdminCounterDashboardContent() {
       });
       fetchDashboardMetrics(true);
     } catch (err: any) {
+      setBalanceError(err.message || "Failed to collect balance.");
       setNotification({
         type: "error",
         message: err.message || "Failed to collect balance.",
@@ -298,17 +400,38 @@ function AdminCounterDashboardContent() {
     }
   };
 
+  const handleOpenPosModal = (session: any | null) => {
+    setPosSession(
+      session
+        ? {
+            id: session.id,
+            sessionId: session.sessionId,
+            source: session.source,
+            customerName: session.customerName,
+            customerPhone: session.customerPhone,
+            lockerNumber: session.lockerNumber,
+          }
+        : null
+    );
+    setIsPosOpen(true);
+  };
+
   const buildWalkInSlip = (
     w: any,
-    options?: { title?: string; overstayCollected?: number; depositRefunded?: number; dateOverride?: string }
+    options?: {
+      title?: string;
+      overstayCollected?: number;
+      depositRefunded?: number;
+      dateOverride?: string;
+      paymentMethodOverride?: string;
+    }
   ): ThermalSlipData => {
     const addonSum = (w.addonOrders || []).reduce(
       (s: number, o: any) => s + (o.feeTotal || 0) + (o.depositTotal || 0),
       0
     );
     const overstay = options?.overstayCollected ?? w.overstaySettledAmount ?? 0;
-    const baseSwim =
-      w.calculatedCharge ?? Math.max(0, (w.collectedAmount || 0) - (w.overstaySettledAmount || 0));
+    const baseSwim = Math.max(0, (w.collectedAmount || 0) - (w.overstaySettledAmount || 0));
     const totalPaid = (w.collectedAmount || 0) + addonSum;
     return {
       title: options?.title || (w.status === "CHECKED_OUT" ? "WALK-IN EXIT SLIP" : "WALK-IN ENTRY SLIP"),
@@ -333,16 +456,16 @@ function AdminCounterDashboardContent() {
       ],
       totalAmount: totalPaid,
       paidAmount: totalPaid,
-      refundedDeposit: options?.depositRefunded || undefined,
-      paymentMethod: w.paymentMethod || "CASH",
+      refundedDeposit: options?.depositRefunded ?? (w.refundedDepositAmount || undefined),
+      paymentMethod: options?.paymentMethodOverride || w.paymentMethod || "CASH",
     };
   };
 
   if (loading) {
     return (
-      <div className="min-h-[500px] flex flex-col items-center justify-center gap-3 bg-white rounded-3xl p-8 border border-white shadow-sm">
-        <div className="w-9 h-9 border-3 border-[#0284C7] border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs font-bold text-slate-600">Loading counter operations...</p>
+      <div className="min-h-[420px] flex flex-col items-center justify-center gap-3 bg-white rounded-xl p-8 border border-slate-200">
+        <div className="w-7 h-7 border-2 border-[#0284C7] border-t-transparent rounded-full animate-spin" />
+        <p className="text-xs font-medium text-slate-500">Loading counter operations...</p>
       </div>
     );
   }
@@ -352,6 +475,8 @@ function AdminCounterDashboardContent() {
     modeChangeInfo = "Operating normally",
     currentTimeStr = "12:00",
     todayStr = "",
+    maintenanceMode = false,
+    maintenanceMessage = null,
     turnoverWarning,
     waterLogDue,
     outOfRangeAlert,
@@ -394,583 +519,554 @@ function AdminCounterDashboardContent() {
       : `Tomorrow at ${openHourLabel}`;
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto pb-12 font-sans">
-      {/* 1. Offline Alert Strip (Persistent Amber Bar when offline or pending sync) */}
-      {(!isOnline || pendingSyncCount > 0) && (
-        <div className="p-3.5 bg-amber-500 text-white rounded-2xl flex items-center justify-between gap-3 text-xs font-bold shadow-sm">
-          <div className="flex items-center gap-2.5">
-            <WifiOff className="w-4 h-4 shrink-0" />
+    <div className="space-y-4 max-w-7xl mx-auto pb-12 font-sans text-slate-900">
+      {/* API Load Error Notice */}
+      {loadError && (
+        <div className="px-3.5 py-2.5 bg-rose-50 border border-rose-300 text-rose-900 rounded-xl flex items-center justify-between gap-3 text-xs font-medium">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => fetchDashboardMetrics()}
+            className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-semibold shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Maintenance Mode Notice */}
+      {maintenanceMode && (
+        <div className="px-3.5 py-2.5 bg-amber-50 border border-amber-300 text-amber-950 rounded-xl flex items-center justify-between gap-3 text-xs font-semibold">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
-              {!isOnline
-                ? "Offline. Admissions and walk-ins are saved on this device."
-                : `Connection restored — ${pendingSyncCount} offline record${pendingSyncCount > 1 ? "s" : ""} waiting to sync.`}
+              Maintenance Lock Active: {maintenanceMessage || "Pool admissions and walk-ins are paused."}
             </span>
           </div>
           <Link
-            href="/admin/offline"
-            className="px-3 py-1 bg-amber-700/80 hover:bg-amber-800 rounded-xl text-[11px] font-mono transition shrink-0"
+            href="/admin/settings"
+            className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[11px] font-semibold shrink-0"
           >
-            {pendingSyncCount} pending sync →
+            Manage
           </Link>
         </div>
       )}
 
-      {/* 2. Operations Status Bar */}
-      <div className="bg-white rounded-3xl p-4 sm:p-5 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.04)] flex flex-col md:flex-row md:items-center justify-between gap-4">
-        {/* Left: Mode Badge & Change Notice */}
-        <div className="flex items-center gap-3.5">
-          <div
-            className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black text-xs shrink-0 ${
-              currentMode === "PUBLIC"
-                ? "bg-sky-50 text-[#0284C7] border border-sky-100"
-                : currentMode === "PRIVATE"
-                ? "bg-indigo-50 text-indigo-700 border border-indigo-100"
-                : "bg-slate-100 text-slate-700 border border-slate-200"
-            }`}
-          >
-            {currentMode === "PUBLIC" ? (
-              <Users className="w-6 h-6 stroke-[1.75]" />
-            ) : currentMode === "PRIVATE" ? (
-              <Sparkles className="w-6 h-6 stroke-[1.75]" />
-            ) : (
-              <Clock className="w-6 h-6 stroke-[1.75]" />
-            )}
+      {/* Offline / Pending Sync Notice */}
+      {(!isOnline || pendingSyncCount > 0) && (
+        <div className="px-3.5 py-2.5 bg-amber-50 border border-amber-300 text-amber-900 rounded-xl flex items-center justify-between gap-3 text-xs font-medium">
+          <div className="flex items-center gap-2">
+            <WifiOff className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              {!isOnline
+                ? "Offline mode — walk-ins and admissions are queued locally."
+                : `Connection restored — ${pendingSyncCount} offline record${pendingSyncCount > 1 ? "s" : ""} ready to sync.`}
+            </span>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-base font-black text-slate-900 tracking-tight">
-                {currentMode === "PUBLIC"
-                  ? "Public Swimming"
-                  : currentMode === "PRIVATE"
-                  ? "Private Family Session"
-                  : "Pool Closed"}
-              </span>
+          <Link
+            href="/admin/offline"
+            className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[11px] font-semibold transition shrink-0"
+          >
+            Open Sync Queue ({pendingSyncCount})
+          </Link>
+        </div>
+      )}
+
+      {/* Top Operations Header & Counter Toolbar */}
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="px-4 py-3.5 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+          {/* Status Summary */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
               <span
-                className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
+                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
                   currentMode === "PUBLIC"
-                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                    ? "bg-emerald-500"
                     : currentMode === "PRIVATE"
-                    ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
-                    : "bg-slate-100 text-slate-600 border border-slate-200"
+                    ? "bg-indigo-600"
+                    : "bg-slate-400"
                 }`}
-              >
-                {currentMode}
-              </span>
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-base font-bold text-slate-900 tracking-tight">
+                    {currentMode === "PUBLIC"
+                      ? "Public Swimming"
+                      : currentMode === "PRIVATE"
+                      ? "Private Family Session"
+                      : "Pool Closed"}
+                  </h1>
+                  <span className="text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                    {currentTimeStr} IST
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 truncate mt-0.5">{modeChangeInfo}</p>
+              </div>
             </div>
-            <p className="text-xs text-slate-500 font-medium mt-0.5 flex items-center gap-1.5">
-              <span>{modeChangeInfo}</span>
-              <span className="text-slate-300">•</span>
-              <span className="font-mono text-slate-600">{currentTimeStr} IST</span>
-            </p>
+
+            {/* Mobile-only sync/refresh cluster */}
+            <div className="flex lg:hidden items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => fetchDashboardMetrics()}
+                disabled={refreshing}
+                className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+                title="Refresh"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-[#0284C7]" : ""}`} />
+              </button>
+            </div>
+          </div>
+
+          {/* Action Toolbar */}
+          <div className="flex items-center flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setIsWalkInOpen(true)}
+              disabled={currentMode !== "PUBLIC" || maintenanceMode}
+              className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition ${
+                currentMode !== "PUBLIC" || maintenanceMode
+                  ? "bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed"
+                  : "bg-[#0284C7] hover:bg-[#0369a1] text-white shadow-sm"
+              }`}
+            >
+              <UserCheck className="w-3.5 h-3.5" />
+              <span>Walk-in</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsStaffBookingOpen(true)}
+              className="h-9 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            >
+              <Calendar className="w-3.5 h-3.5 text-slate-500" />
+              <span>Booking</span>
+            </button>
+
+            <Link
+              href="/admin/scan"
+              className="h-9 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            >
+              <QrCode className="w-3.5 h-3.5 text-slate-500" />
+              <span>Scan QR</span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => handleOpenPosModal(null)}
+              className="h-9 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            >
+              <ShoppingBag className="w-3.5 h-3.5 text-[#0284C7]" />
+              <span>Counter POS</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsHeldDepositsOpen(true)}
+              className="h-9 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            >
+              <Hourglass className="w-3.5 h-3.5 text-amber-600" />
+              <span>Deposits</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsHoldOpen(true)}
+              className="h-9 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            >
+              <PhoneCall className="w-3.5 h-3.5 text-slate-500" />
+              <span>Hold Slot</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsClosingOpen(true)}
+              className="h-9 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            >
+              <Coins className="w-3.5 h-3.5 text-slate-500" />
+              <span>Cash Balance</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsWaterLogOpen(true)}
+              className="h-9 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            >
+              <Droplets className="w-3.5 h-3.5 text-slate-500" />
+              <span>Log Water</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => fetchDashboardMetrics()}
+              disabled={refreshing}
+              className="hidden lg:inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 transition"
+              title={isOnline ? "Synced — Refresh data" : "Offline — Retry"}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-[#0284C7]" : ""}`} />
+            </button>
           </div>
         </div>
 
-        {/* Right: Sync Status & Refresh */}
-        <div className="flex items-center gap-2 self-start md:self-auto">
-          {pendingSyncCount > 0 ? (
-            <Link
-              href="/admin/offline"
-              className="px-3 py-1.5 rounded-2xl text-xs font-bold border bg-amber-50 hover:bg-amber-100 text-amber-700 border-amber-200 flex items-center gap-2 transition"
-            >
-              <span className="w-2 h-2 rounded-full bg-amber-500" />
-              <span>{pendingSyncCount} pending sync</span>
-            </Link>
-          ) : (
-            <div
-              className={`px-3 py-1.5 rounded-2xl text-xs font-bold border flex items-center gap-2 ${
-                isOnline
-                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                  : "bg-amber-50 text-amber-700 border-amber-200"
+        {/* Workspace Navigation Tabs */}
+        <div className="px-4 sm:px-5 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between">
+          <div className="flex items-center gap-5 text-xs">
+            <button
+              type="button"
+              onClick={() => setWorkspaceTab("LIVE")}
+              className={`py-2.5 font-semibold border-b-2 transition inline-flex items-center gap-1.5 ${
+                workspaceTab === "LIVE"
+                  ? "border-[#0284C7] text-slate-900"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
               }`}
             >
-              {isOnline ? (
-                <>
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>Synced</span>
-                </>
-              ) : (
-                <>
-                  <span className="w-2 h-2 rounded-full bg-amber-500" />
-                  <span>Offline</span>
-                </>
-              )}
-            </div>
-          )}
+              <Activity className="w-3.5 h-3.5" />
+              <span>Live Pool Control</span>
+              <span className="px-1.5 py-0.5 rounded bg-slate-200/80 text-slate-700 font-mono text-[10px]">
+                {activeSessions.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setWorkspaceTab("WALKINS_LEDGER")}
+              className={`py-2.5 font-semibold border-b-2 transition inline-flex items-center gap-1.5 ${
+                workspaceTab === "WALKINS_LEDGER"
+                  ? "border-[#0284C7] text-slate-900"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <UserCheck className="w-3.5 h-3.5" />
+              <span>Walk-ins Ledger</span>
+              <span className="px-1.5 py-0.5 rounded bg-slate-200/80 text-slate-700 font-mono text-[10px]">
+                {walkInsList.length}
+              </span>
+            </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => fetchDashboardMetrics()}
-            disabled={refreshing}
-            className="p-2.5 bg-slate-50 hover:bg-slate-100 active:scale-95 text-slate-600 rounded-2xl border border-slate-200 transition"
-            title="Refresh dashboard data"
-          >
-            <RefreshCw className={`w-4 h-4 stroke-[1.75] ${refreshing ? "animate-spin text-[#0284C7]" : ""}`} />
-          </button>
+          <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+            <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? "bg-emerald-500" : "bg-amber-500"}`} />
+            {isOnline ? "Live" : "Offline"}
+          </span>
         </div>
       </div>
 
-      {/* 3. Notification Toast */}
+      {/* Inline Toast Feedback */}
       {notification && (
         <div
-          className={`p-4 rounded-2xl text-xs font-bold flex items-center justify-between gap-3 border ${
+          className={`px-3.5 py-2.5 rounded-xl text-xs font-medium flex items-center justify-between gap-3 border ${
             notification.type === "success"
-              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-              : "bg-red-50 border-red-200 text-red-800"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+              : "bg-rose-50 border-rose-200 text-rose-900"
           }`}
         >
           <div className="flex items-center gap-2">
             {notification.type === "success" ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 stroke-[1.75]" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             ) : (
-              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 stroke-[1.75]" />
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
             )}
             <span>{notification.message}</span>
           </div>
           <button
             type="button"
             onClick={() => setNotification(null)}
-            className="text-xs font-black underline ml-auto cursor-pointer"
+            className="text-xs font-semibold text-slate-500 hover:text-slate-800"
           >
             Dismiss
           </button>
         </div>
       )}
 
-      {/* 4. Alert Strip (Overstays, 3:45 PM Clearing Warning, Water Safety Alert) */}
-      <div className="space-y-2">
-        {/* Overdue Alert */}
-        {overdueSessions.length > 0 && (
-          <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center justify-between text-xs text-rose-900 font-bold">
-            <div className="flex items-center gap-2.5">
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 stroke-[1.75]" />
-              <span>
-                {overdueSessions.length} session{overdueSessions.length > 1 ? "s" : ""} overdue! Grace period exceeded.
-                Review overtime billings below.
-              </span>
-            </div>
-            <a href="#active-sessions" className="underline text-rose-700 text-xs font-black">
-              View overdue
-            </a>
-          </div>
-        )}
-
-        {/* 3:45 PM Turnover Alert */}
-        {turnoverWarning?.active && (
-          <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-center justify-between text-xs text-amber-900 font-bold">
-            <div className="flex items-center gap-2.5">
-              <Clock className="w-4 h-4 text-amber-600 shrink-0 stroke-[1.75]" />
-              <span>{turnoverWarning.message}</span>
-            </div>
-            <span className="px-2.5 py-1 bg-amber-200/80 rounded-xl text-[11px] font-black uppercase text-amber-900">
-              Clear pool
-            </span>
-          </div>
-        )}
-
-        {/* Water Log Due Alert */}
-        {waterLogDue && (
-          <div className="p-3.5 bg-sky-50 border border-sky-200 rounded-2xl flex items-center justify-between text-xs text-sky-900 font-bold">
-            <div className="flex items-center gap-2.5">
-              <Droplets className="w-4 h-4 text-[#0284C7] shrink-0 stroke-[1.75]" />
-              <span>Water safety reading is due now (chlorine &amp; pH verification).</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsWaterLogOpen(true)}
-              className="px-3 py-1.5 bg-[#0284C7] hover:bg-[#0369a1] text-white rounded-xl text-xs font-bold transition shadow-sm"
-            >
-              Log water
-            </button>
-          </div>
-        )}
-
-        {/* Water Out of Range Alert */}
-        {outOfRangeAlert && (
-          <div className="p-3.5 bg-red-50 border border-red-300 rounded-2xl flex items-center justify-between text-xs text-red-900 font-bold">
-            <div className="flex items-center gap-2.5">
-              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 stroke-[1.75]" />
-              <span>{outOfRangeAlert.message}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsWaterLogOpen(true)}
-              className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold transition shadow-sm"
-            >
-              Re-test now
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* 5. Quick Actions Row (>= 44px Touch Targets for Standing Tablet Staff) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
-        {/* Quick Action 1: Walk-in */}
-        <button
-          type="button"
-          onClick={() => setIsWalkInOpen(true)}
-          disabled={currentMode === "PRIVATE"}
-          className={`min-h-[50px] p-3.5 rounded-2xl font-black text-xs flex items-center justify-center gap-2 transition shadow-sm active:scale-98 ${
-            currentMode === "PRIVATE"
-              ? "bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed"
-              : "bg-[#0284C7] hover:bg-[#0369a1] text-white border border-[#0284C7]"
-          }`}
-        >
-          <UserCheck className="w-4 h-4 stroke-[1.75]" />
-          <span>Walk-in</span>
-        </button>
-
-        {/* Quick Action 2: Add Booking */}
-        <button
-          type="button"
-          onClick={() => setIsStaffBookingOpen(true)}
-          className="min-h-[50px] p-3.5 bg-white hover:bg-slate-50 active:scale-98 text-slate-900 border border-slate-200/90 rounded-2xl font-black text-xs flex items-center justify-center gap-2 transition shadow-sm"
-        >
-          <Calendar className="w-4 h-4 text-[#1D68BD] stroke-[1.75]" />
-          <span>Add Booking</span>
-        </button>
-
-        {/* Quick Action 3: Scan QR */}
-        <Link
-          href="/admin/scan"
-          className="min-h-[50px] p-3.5 bg-white hover:bg-slate-50 active:scale-98 text-slate-900 border border-slate-200/90 rounded-2xl font-black text-xs flex items-center justify-center gap-2 transition shadow-sm"
-        >
-          <QrCode className="w-4 h-4 text-[#0284C7] stroke-[1.75]" />
-          <span>Scan QR</span>
-        </Link>
-
-        {/* Quick Action 4: Hold Slot */}
-        <button
-          type="button"
-          onClick={() => setIsHoldOpen(true)}
-          className="min-h-[50px] p-3.5 bg-white hover:bg-slate-50 active:scale-98 text-slate-900 border border-slate-200/90 rounded-2xl font-black text-xs flex items-center justify-center gap-2 transition shadow-sm"
-        >
-          <PhoneCall className="w-4 h-4 text-purple-600 stroke-[1.75]" />
-          <span>Hold slot</span>
-        </button>
-
-        {/* Quick Action 5: Cash Balance */}
-        <button
-          type="button"
-          onClick={() => setIsClosingOpen(true)}
-          className="min-h-[50px] p-3.5 bg-white hover:bg-slate-50 active:scale-98 text-slate-900 border border-slate-200/90 rounded-2xl font-black text-xs flex items-center justify-center gap-2 transition shadow-sm"
-        >
-          <Coins className="w-4 h-4 text-emerald-600 stroke-[1.75]" />
-          <span>Cash balance</span>
-        </button>
-
-        {/* Quick Action 6: Log Water */}
-        <button
-          type="button"
-          onClick={() => setIsWaterLogOpen(true)}
-          className="min-h-[50px] p-3.5 bg-white hover:bg-slate-50 active:scale-98 text-slate-900 border border-slate-200/90 rounded-2xl font-black text-xs flex items-center justify-center gap-2 transition shadow-sm"
-        >
-          <Droplets className="w-4 h-4 text-[#0284C7] stroke-[1.75]" />
-          <span>Log water</span>
-        </button>
-      </div>
-
-      {/* Workspace Sub-Tabs: Live Pool Control vs Full Walk-ins Ledger */}
-      <div className="bg-white rounded-2xl p-1.5 border border-white shadow-sm inline-flex items-center gap-1.5 text-xs">
-        <button
-          type="button"
-          onClick={() => setWorkspaceTab("LIVE")}
-          className={`px-4 py-2 rounded-xl font-extrabold transition flex items-center gap-2 ${
-            workspaceTab === "LIVE"
-              ? "bg-slate-900 text-white shadow-sm"
-              : "text-slate-600 hover:text-slate-900"
-          }`}
-        >
-          <Activity className="w-3.5 h-3.5" />
-          <span>Live Pool Control</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setWorkspaceTab("WALKINS_LEDGER")}
-          className={`px-4 py-2 rounded-xl font-extrabold transition flex items-center gap-2 ${
-            workspaceTab === "WALKINS_LEDGER"
-              ? "bg-[#1D68BD] text-white shadow-sm"
-              : "text-slate-600 hover:text-slate-900"
-          }`}
-        >
-          <UserCheck className="w-3.5 h-3.5" />
-          <span>Walk-ins Ledger ({walkInsList.length})</span>
-        </button>
-      </div>
-
-      {/* 6. MODE-SPECIFIC OPERATIONAL PANELS (Shown on both or Live Control) */}
-
-      {/* A. PUBLIC MODE: 25-Cell Segmented Bar & Counter Summary */}
-      {currentMode !== "PRIVATE" && (
-        <div className="bg-white rounded-3xl p-5 sm:p-6 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.04)] space-y-5">
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-black uppercase tracking-wider text-slate-400">
-                  Public Occupancy Meter
-                </span>
-                <span className="text-[10px] bg-sky-50 text-[#0284C7] font-bold px-2 py-0.5 rounded-full">
-                  Cap: {publicGauge.maxCapacity} Max
+      {/* Active Operational Alerts (Only shown when triggered) */}
+      {(overdueSessions.length > 0 || turnoverWarning?.active || waterLogDue || outOfRangeAlert) && (
+        <div className="space-y-1.5">
+          {overdueSessions.length > 0 && (
+            <div className="px-3.5 py-2 bg-rose-50 border border-rose-200 rounded-xl flex items-center justify-between text-xs text-rose-900">
+              <div className="flex items-center gap-2 font-medium">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>
+                  {overdueSessions.length} session{overdueSessions.length > 1 ? "s" : ""} past 5m grace period.
                 </span>
               </div>
-              <div className="flex items-baseline gap-2 mt-1">
-                <h3 className="text-3xl font-black text-slate-900 font-mono tracking-tight">
-                  {publicGauge.currentSwimmers}
-                  <span className="text-lg font-bold text-slate-400"> / {publicGauge.maxCapacity}</span>
-                </h3>
-                <span className="text-xs font-bold text-slate-500">
-                  ({publicGauge.spotsRemaining} spot{publicGauge.spotsRemaining === 1 ? "" : "s"} remaining)
-                </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setWorkspaceTab("LIVE");
+                  setTimeout(() => {
+                    document
+                      .getElementById("active-sessions")
+                      ?.scrollIntoView({ behavior: "smooth" });
+                  }, 50);
+                }}
+                className="font-semibold text-rose-700 hover:underline"
+              >
+                Review overdue
+              </button>
+            </div>
+          )}
+
+          {turnoverWarning?.active && (
+            <div className="px-3.5 py-2 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between text-xs text-amber-900">
+              <div className="flex items-center gap-2 font-medium">
+                <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>{turnoverWarning.message}</span>
               </div>
+              <span className="font-semibold text-amber-800 shrink-0">Clear pool</span>
             </div>
+          )}
 
-            {/* Quick Chips (sum equals currentSwimmers) */}
-            <div className="flex items-center gap-2 flex-wrap text-xs">
-              <span className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-semibold flex items-center gap-1.5">
-                <Users className="w-3.5 h-3.5 text-slate-400 stroke-[1.75]" />
-                <span>{publicGauge.onlineBookingsCount} online</span>
-              </span>
-              <span className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-semibold flex items-center gap-1.5">
-                <UserCheck className="w-3.5 h-3.5 text-slate-400 stroke-[1.75]" />
-                <span>{publicGauge.walkInsCount} walk-in</span>
-              </span>
-              <span className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-semibold flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-slate-400 stroke-[1.75]" />
-                <span>{publicGauge.memberSwimmersCount ?? 0} member</span>
-              </span>
+          {waterLogDue && (
+            <div className="px-3.5 py-2 bg-sky-50 border border-sky-200 rounded-xl flex items-center justify-between text-xs text-sky-900">
+              <div className="flex items-center gap-2 font-medium">
+                <Droplets className="w-4 h-4 text-[#0284C7] shrink-0" />
+                <span>Water chlorine &amp; pH reading is due now.</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsWaterLogOpen(true)}
+                className="px-2.5 py-1 bg-[#0284C7] hover:bg-[#0369a1] text-white rounded-lg text-[11px] font-semibold"
+              >
+                Log water
+              </button>
             </div>
-          </div>
+          )}
 
-          {/* Segmented Bar */}
-          <div className="space-y-2">
-            <div
-              className="grid gap-1 sm:gap-1.5 h-10 w-full rounded-2xl p-1.5 bg-slate-100 border border-slate-200/60 overflow-hidden"
-              style={{ gridTemplateColumns: `repeat(${publicGauge.maxCapacity}, minmax(0, 1fr))` }}
-            >
-              {publicGauge.cells.map((cell: any) => {
-                let cellClass = "bg-slate-200/80"; // Empty cell default
-                if (cell.isOccupied) {
-                  if (cell.colorTier === "red") cellClass = "bg-red-500 shadow-sm shadow-red-500/40";
-                  else if (cell.colorTier === "amber") cellClass = "bg-amber-500 shadow-sm shadow-amber-500/40";
-                  else cellClass = "bg-[#0284C7] shadow-sm shadow-sky-600/40";
-                }
+          {outOfRangeAlert && (
+            <div className="px-3.5 py-2 bg-rose-50 border border-rose-300 rounded-xl flex items-center justify-between text-xs text-rose-900">
+              <div className="flex items-center gap-2 font-medium">
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>{outOfRangeAlert.message}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsWaterLogOpen(true)}
+                className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-semibold"
+              >
+                Re-test
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
+      {/* Unified Live Occupancy + Drawer Collections Strip */}
+      <div className="bg-white border border-slate-200 rounded-xl grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+        {/* Left: Pool Occupancy / Active Private Session */}
+        <div className="lg:col-span-7 p-4 sm:p-5">
+          {currentMode !== "PRIVATE" ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-xs font-semibold text-slate-500">Occupancy</span>
+                  <span className="text-2xl font-bold text-slate-900 font-mono tabular-nums">
+                    {publicGauge.currentSwimmers}
+                    <span className="text-sm font-medium text-slate-400"> / {publicGauge.maxCapacity}</span>
+                  </span>
+                  <span className="text-xs text-slate-500">
+                    ({publicGauge.spotsRemaining} free)
+                  </span>
+                </div>
+
+                <div className="text-xs text-slate-600 font-medium tabular-nums">
+                  {publicGauge.onlineBookingsCount} online · {publicGauge.walkInsCount} walk-in · {publicGauge.memberSwimmersCount ?? 0} member
+                </div>
+              </div>
+
+              {/* Clean Segmented Meter */}
+              <div
+                className="grid gap-1 h-4 w-full"
+                style={{ gridTemplateColumns: `repeat(${publicGauge.maxCapacity}, minmax(0, 1fr))` }}
+              >
+                {publicGauge.cells.map((cell: any) => {
+                  let cellClass = "bg-slate-100 border border-slate-200/70";
+                  if (cell.isOccupied) {
+                    if (cell.colorTier === "red") cellClass = "bg-rose-500";
+                    else if (cell.colorTier === "amber") cellClass = "bg-amber-500";
+                    else cellClass = "bg-[#0284C7]";
+                  }
+
+                  return (
+                    <div
+                      key={cell.index}
+                      className={`h-full rounded-sm transition-colors ${cellClass}`}
+                      title={`Spot ${cell.index} of ${publicGauge.maxCapacity}: ${cell.isOccupied ? "Occupied" : "Available"}`}
+                    />
+                  );
+                })}
+              </div>
+
+              {(() => {
+                const normalEnd = Math.max(1, Math.floor(publicGauge.maxCapacity * 0.76));
+                const busyStart = normalEnd + 1;
+                const hardCapStart = Math.max(busyStart, Math.floor(publicGauge.maxCapacity * 0.92) + 1);
+                const busyEnd = Math.max(busyStart, hardCapStart - 1);
                 return (
-                  <div
-                    key={cell.index}
-                    className={`h-full rounded-md transition-all duration-300 relative group ${cellClass}`}
-                    title={`Spot ${cell.index} of ${publicGauge.maxCapacity}: ${cell.isOccupied ? "Occupied" : "Available"}`}
-                  >
-                    <span className="sr-only">Spot {cell.index}</span>
+                  <div className="flex items-center gap-4 text-[11px] text-slate-400">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-sm bg-[#0284C7]" />
+                      1–{normalEnd} normal
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-sm bg-amber-500" />
+                      {busyStart}–{busyEnd} busy
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-sm bg-rose-500" />
+                      {hardCapStart}–{publicGauge.maxCapacity} cap
+                    </span>
                   </div>
                 );
-              })}
-            </div>
-
-            {/* Color Legend */}
-            {(() => {
-              const normalEnd = Math.max(1, Math.floor(publicGauge.maxCapacity * 0.76));
-              const busyStart = normalEnd + 1;
-              const hardCapStart = Math.max(busyStart, Math.floor(publicGauge.maxCapacity * 0.92) + 1);
-              const busyEnd = Math.max(busyStart, hardCapStart - 1);
-              return (
-                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-400 px-1 pt-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-sm bg-[#0284C7]" />
-                    <span>Normal (1–{normalEnd})</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-sm bg-amber-500" />
-                    <span>Busy ({busyStart}–{busyEnd})</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-sm bg-red-500" />
-                    <span>Hard Cap ({hardCapStart}–{publicGauge.maxCapacity})</span>
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-        </div>
-      )}
-
-      {/* B. PRIVATE MODE: Active Exclusive Booking & Headcount Billing */}
-      {currentMode === "PRIVATE" && (
-        <div className="bg-white rounded-3xl p-5 sm:p-6 border border-indigo-100 shadow-[0_4px_20px_rgba(20,60,110,0.04)] space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-            <div>
-              <span className="text-xs font-black uppercase tracking-wider text-indigo-700 block">
-                Exclusive Private Session
-              </span>
-              <h3 className="text-2xl font-black text-slate-900 tracking-tight mt-0.5">
-                {privateModeStatus ? privateModeStatus.customerName : "No Active Private Booking"}
-              </h3>
-              {privateModeStatus && (
-                <p className="text-xs text-slate-500 font-medium">
-                  {privateModeStatus.startTime} – {privateModeStatus.endTime} IST ({privateModeStatus.bookingId})
-                </p>
-              )}
-            </div>
-
-            {privateModeStatus?.balanceDue > 0 && (
-              <div className="px-4 py-2 bg-rose-50 border border-rose-200 rounded-2xl text-rose-800 text-xs font-bold flex items-center gap-3">
-                <div className="text-right">
-                  <span className="text-[10px] uppercase block text-rose-600">Balance due</span>
-                  <span className="text-lg font-black font-mono">₹{privateModeStatus.balanceDue}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setCollectBalanceTarget({
-                      id: privateModeStatus.bookingId,
-                      customerName: privateModeStatus.customerName,
-                      balanceDue: privateModeStatus.balanceDue,
-                      method: "CASH",
-                    })
-                  }
-                  className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition shadow-sm"
-                >
-                  Collect
-                </button>
-              </div>
-            )}
-          </div>
-
-          {privateModeStatus ? (
-            <div className="space-y-4">
-              {/* Buffer Overrun Conflict Banner */}
-              {privateModeStatus.bufferConflict && (
-                <div className="p-4 bg-red-500 text-white rounded-2xl text-xs font-bold flex items-start gap-3 shadow-sm">
-                  <AlertTriangle className="w-5 h-5 shrink-0 stroke-[1.75]" />
-                  <div>
-                    <h4 className="font-black text-sm">Turnover Buffer Conflict</h4>
-                    <p className="text-red-100 mt-0.5">{privateModeStatus.bufferConflictMessage}</p>
-                  </div>
-                </div>
-              )}
-
-              {/* Headcount breakdown */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70">
-                  <span className="text-[10px] text-slate-400 font-bold uppercase block">Total swimmers</span>
-                  <span className="text-xl font-black text-slate-900 font-mono mt-0.5 block">
-                    {privateModeStatus.guestCount}
-                    <span className="text-xs text-slate-400 font-normal"> / {publicGauge.maxCapacity} cap</span>
-                  </span>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70">
-                  <span className="text-[10px] text-slate-400 font-bold uppercase block">Included guests</span>
-                  <span className="text-xl font-black text-emerald-700 font-mono mt-0.5 block">
-                    {privateModeStatus.includedCount ?? 12}{" "}
-                    <span className="text-xs text-slate-400 font-normal">in base price</span>
-                  </span>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70">
-                  <span className="text-[10px] text-slate-400 font-bold uppercase block">Extra guests</span>
-                  <span className="text-xl font-black text-amber-600 font-mono mt-0.5 block">
-                    {privateModeStatus.extraGuests}{" "}
-                    <span className="text-xs text-slate-400 font-normal">
-                      @ ₹{privateModeStatus.extraGuestRate ?? 100}/hr
-                    </span>
-                  </span>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70">
-                  <span className="text-[10px] text-slate-400 font-bold uppercase block">Extra billing</span>
-                  <span className="text-xl font-black text-slate-900 font-mono mt-0.5 block">
-                    ₹{privateModeStatus.extraBillingAmount}
-                  </span>
-                </div>
-              </div>
-
-              {/* Next Booking & Turnover Task */}
-              {privateModeStatus.nextBooking && (
-                <div className="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
-                      <Sparkles className="w-5 h-5 stroke-[1.75]" />
-                    </div>
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-indigo-600 block">
-                        Next private session
-                      </span>
-                      <span className="font-extrabold text-slate-900 block mt-0.5">
-                        {privateModeStatus.nextBooking.customerName} ({privateModeStatus.nextBooking.guestCount} guests)
-                      </span>
-                      <span className="text-[11px] text-slate-500">
-                        Starts at {privateModeStatus.nextBooking.startTime} IST
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="px-3 py-1.5 bg-white rounded-xl border border-indigo-200 text-indigo-900 font-bold text-xs">
-                    15-min &ldquo;Filter and clean&rdquo; turnover scheduled
-                  </div>
-                </div>
-              )}
+              })()}
             </div>
           ) : (
-            <div className="p-8 text-center text-slate-400 bg-slate-50 rounded-2xl">
-              <p className="text-xs font-semibold">The pool is currently in private evening hours.</p>
+            <div className="space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 block">
+                    Exclusive Private Session
+                  </span>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    {privateModeStatus ? privateModeStatus.customerName : "No Active Private Booking"}
+                  </h2>
+                  {privateModeStatus && (
+                    <p className="text-xs text-slate-500 font-mono">
+                      {privateModeStatus.startTime} – {privateModeStatus.endTime} IST · {privateModeStatus.bookingId}
+                    </p>
+                  )}
+                </div>
+
+                {privateModeStatus?.balanceDue > 0 && (
+                  <div className="flex items-center gap-2 bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-lg text-xs">
+                    <span className="font-mono font-bold text-rose-700">Due ₹{privateModeStatus.balanceDue}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCollectBalanceTarget({
+                          id: privateModeStatus.bookingId,
+                          customerName: privateModeStatus.customerName,
+                          balanceDue: privateModeStatus.balanceDue,
+                          method: "CASH",
+                        })
+                      }
+                      className="px-2 py-0.5 bg-rose-600 hover:bg-rose-700 text-white rounded text-[11px] font-semibold"
+                    >
+                      Collect
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {privateModeStatus ? (
+                <>
+                  {privateModeStatus.bufferConflict && (
+                    <div className="px-3 py-2 bg-rose-600 text-white rounded-lg text-xs font-medium flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span>{privateModeStatus.bufferConflictMessage}</span>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 text-xs">
+                    <div>
+                      <span className="text-slate-400 block">Swimmers</span>
+                      <span className="font-mono font-bold text-slate-900">
+                        {privateModeStatus.guestCount} / {publicGauge.maxCapacity}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block">Included</span>
+                      <span className="font-mono font-bold text-slate-900">
+                        {privateModeStatus.includedCount ?? 12} base
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block">Extra @ ₹{privateModeStatus.extraGuestRate ?? 100}/hr</span>
+                      <span className="font-mono font-bold text-slate-900">{privateModeStatus.extraGuests}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block">Extra Billing</span>
+                      <span className="font-mono font-bold text-slate-900">₹{privateModeStatus.extraBillingAmount}</span>
+                    </div>
+                  </div>
+
+                  {privateModeStatus.nextBooking && (
+                    <div className="text-xs text-slate-600 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        Next: <strong className="text-slate-900">{privateModeStatus.nextBooking.customerName}</strong> ({privateModeStatus.nextBooking.guestCount} guests) at {privateModeStatus.nextBooking.startTime}
+                      </span>
+                      <span className="text-[11px] text-indigo-700 font-medium">15m turnover buffer</span>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p className="text-xs text-slate-500">Private evening hours active — no booking currently checked in.</p>
+              )}
             </div>
           )}
         </div>
-      )}
 
-      {/* Today's Net Collections Strip (Visible across Public, Private & Closed modes) */}
-      <div className="bg-white rounded-3xl p-4 sm:p-5 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.04)] grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-        <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/70">
-          <span className="text-[10px] text-slate-400 font-bold uppercase block">Cash drawer (Net)</span>
-          <span className="text-base font-black text-slate-900 font-mono mt-0.5 block">
-            ₹{(metrics.todayCollections?.netCash ?? publicGauge.todayCash).toLocaleString("en-IN")}
-          </span>
-          {(publicGauge.cashOutflows ?? 0) > 0 && (
-            <span className="text-[10px] text-amber-700 font-medium block mt-0.5">
-              Gross ₹{(publicGauge.grossCash ?? 0).toLocaleString("en-IN")} − ₹{publicGauge.cashOutflows} out
-            </span>
-          )}
-        </div>
-        <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/70">
-          <span className="text-[10px] text-slate-400 font-bold uppercase block">UPI net collections</span>
-          <span className="text-base font-black text-purple-700 font-mono mt-0.5 block">
-            ₹{(metrics.todayCollections?.netUpi ?? publicGauge.todayUpi).toLocaleString("en-IN")}
-          </span>
-          {(publicGauge.upiOutflows ?? 0) > 0 && (
-            <span className="text-[10px] text-amber-700 font-medium block mt-0.5">
-              Gross ₹{(publicGauge.grossUpi ?? 0).toLocaleString("en-IN")} − ₹{publicGauge.upiOutflows} out
-            </span>
-          )}
-        </div>
-        <div className="col-span-2 sm:col-span-1 p-3 rounded-2xl bg-sky-50/60 border border-sky-100">
-          <span className="text-[10px] text-sky-700 font-bold uppercase block">Today net revenue</span>
-          <span className="text-base font-black text-[#0284C7] font-mono mt-0.5 block">
-            ₹{publicGauge.todayTotal.toLocaleString("en-IN")}
-          </span>
+        {/* Right: Today's Net Drawer Collections */}
+        <div className="lg:col-span-5 p-4 sm:p-5 flex flex-col justify-center">
+          <div className="grid grid-cols-3 gap-3 text-xs">
+            <div>
+              <span className="text-slate-500 font-medium block">Cash Net</span>
+              <span className="text-lg font-bold text-slate-900 font-mono tabular-nums mt-0.5 block">
+                ₹{(metrics.todayCollections?.netCash ?? publicGauge.todayCash).toLocaleString("en-IN")}
+              </span>
+              {(publicGauge.cashOutflows ?? 0) > 0 && (
+                <span className="text-[10px] text-amber-700 block">
+                  −₹{publicGauge.cashOutflows} out
+                </span>
+              )}
+            </div>
+
+            <div>
+              <span className="text-slate-500 font-medium block">UPI Net</span>
+              <span className="text-lg font-bold text-slate-900 font-mono tabular-nums mt-0.5 block">
+                ₹{(metrics.todayCollections?.netUpi ?? publicGauge.todayUpi).toLocaleString("en-IN")}
+              </span>
+              {(publicGauge.upiOutflows ?? 0) > 0 && (
+                <span className="text-[10px] text-amber-700 block">
+                  −₹{publicGauge.upiOutflows} out
+                </span>
+              )}
+            </div>
+
+            <div>
+              <span className="text-slate-500 font-medium block">Today Net</span>
+              <span className="text-lg font-bold text-[#0284C7] font-mono tabular-nums mt-0.5 block">
+                ₹{publicGauge.todayTotal.toLocaleString("en-IN")}
+              </span>
+              {(metrics.todayCollections?.gateway ?? 0) > 0 && (
+                <span className="text-[10px] text-slate-400 block">
+                  incl. ₹{(metrics.todayCollections?.gateway ?? 0).toLocaleString("en-IN")} online
+                </span>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* WALK-INS LEDGER TAB: Full Daily Counter History, Overdue Check & 80mm Re-print */}
+      {/* WALK-INS LEDGER TAB */}
       {workspaceTab === "WALKINS_LEDGER" && (
-        <div className="bg-white rounded-3xl border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)] overflow-hidden">
-          <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div className="px-4 py-3.5 sm:px-5 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
             <div>
-              <h2 className="font-extrabold text-sm text-slate-900">Walk-in Visitors &amp; Overstay Ledger</h2>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                All counter admissions, physical exits, held locker deposits, and 80mm slip re-prints
-              </p>
+              <h2 className="font-bold text-sm text-slate-900">Walk-in Visitors &amp; Overstay Ledger</h2>
+              <p className="text-xs text-slate-500">Today&apos;s counter admissions, locker deposits &amp; 80mm slip re-prints</p>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
               {(["ALL", "ACTIVE", "CHECKED_OUT"] as const).map((f) => (
                 <button
                   key={f}
                   type="button"
                   onClick={() => setWalkInFilter(f)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition ${
                     walkInFilter === f
-                      ? "bg-[#1D68BD] text-white"
-                      : "bg-slate-100 text-slate-600 hover:text-slate-900"
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
                   {f === "ALL" ? "All" : f === "ACTIVE" ? "In Pool" : "Checked Out"}
@@ -993,98 +1089,87 @@ function AdminCounterDashboardContent() {
               }
               return (
                 <table className="w-full text-left text-xs text-slate-700">
-                  <thead className="bg-slate-50/70 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
                     <tr>
-                      <th className="px-5 py-3.5">Status</th>
-                      <th className="px-5 py-3.5">Swimmers / Locker</th>
-                      <th className="px-5 py-3.5">Entry</th>
-                      <th className="px-5 py-3.5">Duration</th>
-                      <th className="px-5 py-3.5">Timer / Overdue</th>
-                      <th className="px-5 py-3.5">Collected</th>
-                      <th className="px-5 py-3.5">Method</th>
-                      <th className="px-5 py-3.5 text-right">Actions</th>
+                      <th className="px-4 py-2.5">Status</th>
+                      <th className="px-4 py-2.5">Swimmers / Locker</th>
+                      <th className="px-4 py-2.5">Entry</th>
+                      <th className="px-4 py-2.5">Duration</th>
+                      <th className="px-4 py-2.5">Timer</th>
+                      <th className="px-4 py-2.5">Collected</th>
+                      <th className="px-4 py-2.5">Method</th>
+                      <th className="px-4 py-2.5 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filteredWalkIns.map((w) => (
                       <tr key={w.id} className="hover:bg-slate-50/70">
-                        <td className="px-5 py-3.5">
+                        <td className="px-4 py-2.5 whitespace-nowrap">
                           <span
-                            className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold ${
-                              w.status === "ACTIVE"
-                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                : "bg-slate-100 text-slate-600 border border-slate-200"
+                            className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+                              w.status === "ACTIVE" ? "text-emerald-700" : "text-slate-500"
                             }`}
                           >
-                            {w.status === "ACTIVE" ? "In Pool" : "Checked Out"}
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                w.status === "ACTIVE" ? "bg-emerald-500" : "bg-slate-400"
+                              }`}
+                            />
+                            {w.status === "ACTIVE" ? "In pool" : "Checked out"}
                           </span>
                         </td>
-                        <td className="px-5 py-3.5">
-                          <div className="font-bold text-slate-900">
+                        <td className="px-4 py-2.5">
+                          <div className="font-semibold text-slate-900">
                             {w.visitorCount} {w.visitorCount === 1 ? "Swimmer" : "Swimmers"}
+                            {w.customerName ? ` · ${w.customerName}` : ""}
                           </div>
-                          {w.customerName && (
-                            <div className="text-[11px] text-slate-500">
-                              {w.customerName} {w.customerPhone ? `(${w.customerPhone})` : ""}
-                            </div>
-                          )}
-                          {(w.lockerNumber || w.heldDepositAmount > 0) && (
-                            <div className="flex gap-1 mt-1">
-                              {w.lockerNumber && (
-                                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-mono font-bold">
-                                  #{w.lockerNumber}
-                                </span>
-                              )}
+                          {(w.customerPhone || w.lockerNumber || w.heldDepositAmount > 0) && (
+                            <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
+                              {w.customerPhone && <span className="font-mono">{w.customerPhone}</span>}
+                              {w.lockerNumber && <span className="font-mono text-slate-700">#{w.lockerNumber}</span>}
                               {w.heldDepositAmount > 0 && (
-                                <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
-                                  Dep ₹{w.heldDepositAmount}
-                                </span>
+                                <span className="text-indigo-700 font-medium">Dep ₹{w.heldDepositAmount}</span>
                               )}
                             </div>
                           )}
                         </td>
-                        <td className="px-5 py-3.5 font-mono text-slate-600">
+                        <td className="px-4 py-2.5 font-mono text-slate-600 whitespace-nowrap">
                           {formatPoolTime(new Date(w.checkInTime), true)}
                         </td>
-                        <td className="px-5 py-3.5">{w.durationHours || 1} hr</td>
-                        <td className="px-5 py-3.5">
+                        <td className="px-4 py-2.5 whitespace-nowrap">{w.durationHours || 1} hr</td>
+                        <td className="px-4 py-2.5 whitespace-nowrap">
                           {w.status === "ACTIVE" ? (
                             w.isOverdue ? (
                               <div>
-                                <span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-600 text-white animate-pulse">
+                                <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-600 text-white">
                                   Overdue +{w.overdueMinutes}m
                                 </span>
                                 {w.projectedOverstayCharge > 0 && (
-                                  <div className="text-[10px] font-bold text-rose-700 font-mono mt-0.5">
+                                  <div className="text-[11px] font-semibold text-rose-700 font-mono mt-0.5">
                                     Due +₹{w.projectedOverstayCharge}
                                   </div>
                                 )}
                               </div>
                             ) : w.isGracePeriod ? (
-                              <span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                              <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-800">
                                 Grace ({w.overdueMinutes}m/5m)
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700">
-                                <Hourglass className="w-3 h-3" />
+                              <span className="text-slate-600 font-mono font-medium">
                                 {w.remainingMinutes}m left
                               </span>
                             )
                           ) : (
-                            <span className="text-slate-400 text-[11px]">
-                              {w.overstaySettledAmount > 0 ? `+₹${w.overstaySettledAmount} overstay` : "Completed"}
+                            <span className="text-slate-400">
+                              {w.overstaySettledAmount > 0 ? `+₹${w.overstaySettledAmount} overstay` : "Done"}
                             </span>
                           )}
                         </td>
-                        <td className="px-5 py-3.5 font-extrabold text-slate-900 tabular-nums">
+                        <td className="px-4 py-2.5 font-semibold text-slate-900 font-mono tabular-nums">
                           ₹{w.collectedAmount}
                         </td>
-                        <td className="px-5 py-3.5">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
-                            {w.paymentMethod}
-                          </span>
-                        </td>
-                        <td className="px-5 py-3.5 text-right">
+                        <td className="px-4 py-2.5 text-slate-600 font-medium">{w.paymentMethod}</td>
+                        <td className="px-4 py-2.5 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
@@ -1097,11 +1182,16 @@ function AdminCounterDashboardContent() {
                             {w.status === "ACTIVE" && (
                               <button
                                 type="button"
-                                onClick={() => setCheckoutWalkIn(w)}
-                                className={`px-3 py-1 rounded-xl text-white font-bold text-[11px] ${
+                                onClick={() =>
+                                  setCheckoutWalkIn({
+                                    ...w,
+                                    ratePerHour: w.ratePerHour || metrics.defaultPublicRate || 150,
+                                  })
+                                }
+                                className={`px-2.5 py-1 rounded-lg text-white font-semibold text-[11px] ${
                                   w.isOverdue
                                     ? "bg-rose-600 hover:bg-rose-700"
-                                    : "bg-[#1D68BD] hover:bg-[#155299]"
+                                    : "bg-slate-900 hover:bg-slate-800"
                                 }`}
                               >
                                 {w.isOverdue ? "Settle & Out" : "Check Out"}
@@ -1121,272 +1211,226 @@ function AdminCounterDashboardContent() {
 
       {/* LIVE POOL CONTROL TAB */}
       {workspaceTab === "LIVE" && (
-      <>
-      {/* 7. ACTIVE SESSIONS LIST (Sorted by Urgency: OVERDUE, EXPIRING_SOON, ACTIVE) */}
-      <div id="active-sessions" className="space-y-3">
-        <div className="flex items-center justify-between px-1">
-          <div>
-            <h3 className="text-base font-extrabold text-slate-900">Active Sessions</h3>
-            <p className="text-xs text-slate-500">Swimmers currently in pool, sorted by urgency</p>
-          </div>
-          <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold font-mono">
-            {activeSessions.length} active
-          </span>
-        </div>
+        <>
+          {/* Active Sessions */}
+          <div id="active-sessions" className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-slate-900">
+                Active Sessions ({activeSessions.length})
+              </h2>
+              <span className="text-[11px] text-slate-500">Sorted by urgency</span>
+            </div>
 
-        {activeSessions.length === 0 ? (
-          <div className="p-10 text-center bg-white rounded-3xl border border-slate-100 text-slate-400 space-y-2">
-            <Users className="w-8 h-8 mx-auto text-slate-300 stroke-[1.75]" />
-            <p className="text-xs font-bold text-slate-600">No swimmers currently checked into pool.</p>
-            <p className="text-[11px] text-slate-400">Admit arrivals via Scan QR or record a Walk-in above.</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {activeSessions.map((session: any) => {
-              const isOverdue = session.urgency === "OVERDUE";
-              const isExpiring = session.urgency === "EXPIRING_SOON";
+            {activeSessions.length === 0 ? (
+              <div className="p-8 text-center bg-white rounded-xl border border-slate-200 text-slate-500 space-y-1">
+                <p className="text-xs font-semibold text-slate-700">No swimmers currently in the pool.</p>
+                <p className="text-[11px] text-slate-400">Admit arrivals via Scan QR or + Walk-in above.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {activeSessions.map((session: any) => {
+                  const isOverdue = session.urgency === "OVERDUE";
+                  const isExpiring = session.urgency === "EXPIRING_SOON";
+                  const leftAccent = isOverdue
+                    ? "border-l-rose-500"
+                    : session.isGracePeriod || isExpiring
+                    ? "border-l-amber-500"
+                    : "border-l-emerald-500";
 
-              return (
-                <div
-                  key={session.sessionId}
-                  className={`rounded-3xl p-5 border transition-all shadow-sm flex flex-col justify-between gap-4 ${
-                    isOverdue
-                      ? "bg-rose-50/70 border-rose-300 shadow-rose-200/50"
-                      : isExpiring
-                      ? "bg-amber-50/70 border-amber-300 shadow-amber-200/50"
-                      : "bg-white border-slate-200/90 hover:border-slate-300"
-                  }`}
-                >
-                  {/* Card Header */}
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-1.5">
+                  return (
+                    <div
+                      key={session.sessionId}
+                      className={`bg-white rounded-xl p-4 border border-slate-200 border-l-4 ${leftAccent} flex flex-col justify-between gap-3`}
+                    >
+                      <div className="space-y-2.5">
+                        {/* Top row: Identity & Status */}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h3 className="font-bold text-sm text-slate-900 truncate">
+                              {session.customerName}
+                            </h3>
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              {session.source === "WALKIN"
+                                ? "Walk-in"
+                                : session.source === "MEMBER"
+                                ? "Member"
+                                : session.sessionType === "FAMILY"
+                                ? "Online Private"
+                                : "Online Public"}{" "}
+                              · {session.guests} {session.guests === 1 ? "guest" : "guests"} ·{" "}
+                              <span className="font-mono">{session.startTime}–{session.plannedEndTime}</span>
+                            </p>
+                          </div>
+
                           <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider ${
-                              session.sessionType === "FAMILY"
-                                ? "bg-purple-100 text-purple-800"
-                                : "bg-sky-100 text-sky-800"
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-semibold shrink-0 ${
+                              isOverdue
+                                ? "bg-rose-100 text-rose-800"
+                                : session.isGracePeriod
+                                ? "bg-amber-100 text-amber-800"
+                                : isExpiring
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-emerald-50 text-emerald-700"
                             }`}
                           >
-                            {session.sessionType === "FAMILY" ? "Private" : "Public"}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600 uppercase">
-                            {session.source}
+                            {isOverdue
+                              ? `+${session.overdueMinutes}m over`
+                              : session.isGracePeriod
+                              ? `Grace ${session.overdueMinutes}/5m`
+                              : `${session.remainingMinutes}m left`}
                           </span>
                         </div>
-                        <h4 className="font-extrabold text-sm text-slate-900 mt-1 truncate">
-                          {session.customerName}
-                        </h4>
-                        <p className="text-[11px] text-slate-500 font-mono">{session.id}</p>
-                      </div>
 
-                      {/* Urgency Badge */}
-                      <span
-                        className={`px-2.5 py-1 rounded-xl text-[10px] font-black uppercase shrink-0 ${
-                          isOverdue
-                            ? "bg-rose-600 text-white animate-pulse"
-                            : session.isGracePeriod
-                            ? "bg-amber-500 text-white"
-                            : isExpiring
-                            ? "bg-amber-500 text-white"
-                            : "bg-emerald-100 text-emerald-800"
-                        }`}
-                      >
-                        {isOverdue
-                          ? "Overdue"
-                          : session.isGracePeriod
-                          ? "Grace"
-                          : isExpiring
-                          ? "Ending soon"
-                          : "Active"}
-                      </span>
-                    </div>
-
-                    {/* Guest Count & Timing */}
-                    <div className="mt-3.5 pt-3 border-t border-slate-200/70 grid grid-cols-2 gap-2 text-xs">
-                      <div>
-                        <span className="text-[10px] uppercase font-bold text-slate-400 block">Swimmers</span>
-                        <span className="font-black text-slate-900 mt-0.5 block">{session.guests} guests</span>
-                      </div>
-                      <div className="text-right">
-                        <span className="text-[10px] uppercase font-bold text-slate-400 block">Slot</span>
-                        <span className="font-bold text-slate-700 font-mono mt-0.5 block">
-                          {session.startTime} – {session.plannedEndTime}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Overtime & Countdown banner */}
-                    {isOverdue ? (
-                      <div className="mt-3 p-2.5 rounded-xl bg-rose-100/90 text-rose-900 text-[11px] font-bold space-y-1">
-                        <div className="flex justify-between items-center">
-                          <span>Overtime:</span>
-                          <span className="font-mono text-rose-950 font-black">{session.overdueMinutes} mins</span>
-                        </div>
-                        {session.projectedOverstayCharge > 0 && (
-                          <div className="flex justify-between items-center text-rose-700 border-t border-rose-200/80 pt-1">
-                            <span>Projected extra charge:</span>
-                            <span className="font-black font-mono">₹{session.projectedOverstayCharge}</span>
+                        {/* Optional Metadata (Overtime charge, Locker, Deposit, Balance Due) */}
+                        {(isOverdue && session.projectedOverstayCharge > 0) ||
+                        session.lockerNumber ||
+                        session.heldDepositAmount > 0 ||
+                        session.balanceAmount > 0 ? (
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            {isOverdue && session.projectedOverstayCharge > 0 && (
+                              <span className="px-2 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-700 font-mono font-semibold">
+                                Overstay +₹{session.projectedOverstayCharge}
+                              </span>
+                            )}
+                            {session.lockerNumber && (
+                              <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono">
+                                Locker #{session.lockerNumber}
+                              </span>
+                            )}
+                            {session.heldDepositAmount > 0 && (
+                              <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-medium">
+                                Dep ₹{session.heldDepositAmount}
+                              </span>
+                            )}
+                            {session.balanceAmount > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setBalanceError(null);
+                                  setCollectBalanceTarget({
+                                    id: session.id,
+                                    customerName: session.customerName,
+                                    balanceDue: session.balanceAmount,
+                                    method: "CASH",
+                                    session,
+                                  });
+                                }}
+                                className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white font-semibold"
+                              >
+                                Collect ₹{session.balanceAmount}
+                              </button>
+                            )}
                           </div>
-                        )}
+                        ) : null}
                       </div>
-                    ) : session.isGracePeriod ? (
-                      <div className="mt-3 flex items-center justify-between text-xs font-bold text-amber-800 bg-amber-100/80 px-3 py-2 rounded-xl">
-                        <span>Grace period (5m max):</span>
-                        <span className="font-mono font-black">{session.overdueMinutes}m / 5m</span>
-                      </div>
-                    ) : (
-                      <div className="mt-3 flex items-center justify-between text-xs font-semibold text-slate-500 bg-slate-50 px-3 py-2 rounded-xl">
-                        <span>Time remaining:</span>
-                        <span className={`font-mono font-black ${isExpiring ? "text-amber-700" : "text-slate-900"}`}>
-                          {session.remainingMinutes} mins
-                        </span>
-                      </div>
-                    )}
 
-                    {/* Locker & Held Deposit indicators if applicable */}
-                    {(session.lockerNumber || session.heldDepositAmount > 0) && (
-                      <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-bold">
-                        {session.lockerNumber && (
-                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono">
-                            Locker #{session.lockerNumber}
-                          </span>
-                        )}
-                        {session.heldDepositAmount > 0 && (
-                          <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
-                            Deposit ₹{session.heldDepositAmount} Held
-                          </span>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Balance due indicator + quick collect if applicable */}
-                    {session.balanceAmount > 0 && (
-                      <div className="mt-2 text-[11px] font-bold text-rose-700 bg-rose-50/80 border border-rose-200/70 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2">
-                        <span>Due: <span className="font-mono font-black">₹{session.balanceAmount}</span></span>
+                      {/* Card Actions */}
+                      <div className="pt-2.5 border-t border-slate-100 flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() =>
-                            setCollectBalanceTarget({
-                              id: session.id,
-                              customerName: session.customerName,
-                              balanceDue: session.balanceAmount,
-                              method: "CASH",
-                            })
-                          }
-                          className="px-2 py-0.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold"
+                          onClick={() => handleCheckoutSession(session)}
+                          disabled={actionLoadingId === session.sessionId}
+                          className={`flex-1 h-9 px-2.5 text-white rounded-lg text-xs font-semibold transition inline-flex items-center justify-center gap-1.5 ${
+                            isOverdue ? "bg-rose-600 hover:bg-rose-700" : "bg-slate-900 hover:bg-slate-800"
+                          }`}
                         >
-                          Collect
+                          {actionLoadingId === session.sessionId ? (
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                          )}
+                          <span>{isOverdue && session.source === "WALKIN" ? "Settle & Out" : "Check out"}</span>
                         </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleOpenPosModal(session)}
+                          disabled={actionLoadingId === session.sessionId}
+                          className="h-9 px-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition inline-flex items-center justify-center gap-1"
+                          title="Sell shampoo, tube, mundu, goggles or locker deposit"
+                        >
+                          <ShoppingBag className="w-3.5 h-3.5 text-slate-500" />
+                          <span>POS</span>
+                        </button>
+
+                        {session.canExtend && (
+                          <button
+                            type="button"
+                            onClick={() => handleExtendSession(session)}
+                            disabled={actionLoadingId === session.sessionId}
+                            className="h-9 px-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition inline-flex items-center justify-center gap-1"
+                          >
+                            <Plus className="w-3.5 h-3.5 text-[#0284C7]" />
+                            <span>{session.source === "WALKIN" ? "Extend" : "Manage"}</span>
+                          </button>
+                        )}
                       </div>
-                    )}
-                  </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
-                  {/* Card Actions (>= 44px Touch Targets) */}
-                  <div
-                    className={`pt-2 border-t border-slate-200/60 grid gap-2 ${
-                      session.canExtend ? "grid-cols-2" : "grid-cols-1"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleCheckoutSession(session)}
-                      disabled={actionLoadingId === session.sessionId}
-                      className="min-h-[44px] py-2 px-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm"
-                    >
-                      {actionLoadingId === session.sessionId ? (
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <CheckCircle2 className="w-3.5 h-3.5 stroke-[1.75]" />
-                      )}
-                      <span>Check out</span>
-                    </button>
+          {/* Dual-Lane Horizontal Timeline (single clean frame) */}
+          <CounterTimeline
+            bookings={todayBookings}
+            currentTimeStr={currentTimeStr}
+            bufferMinutes={timelineData.bufferMinutes || 15}
+            openHour={metrics.operatingHours?.openHour}
+            publicEndHour={metrics.operatingHours?.publicEndHour}
+            closeHour={metrics.operatingHours?.closeHour}
+          />
 
-                    {session.canExtend && (
+          {/* Pending Balances */}
+          {pendingBalancesList.length > 0 && (
+            <div className="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Pending Balances</h3>
+                  <p className="text-xs text-slate-500">Bookings awaiting arrival balance</p>
+                </div>
+                <span className="text-xs font-mono font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-lg">
+                  ₹{pendingBalancesList.reduce((sum: number, b: any) => sum + b.balanceDue, 0)} due
+                </span>
+              </div>
+
+              <div className="divide-y divide-slate-100 text-xs">
+                {pendingBalancesList.map((item: any) => (
+                  <div key={item.id} className="py-2.5 flex items-center justify-between gap-3">
+                    <div>
+                      <span className="font-semibold text-slate-900 block">{item.customerName}</span>
+                      <span className="text-slate-500 text-[11px]">
+                        {item.slotTime} · {item.guestCount} guests · {item.id}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="text-right">
+                        <span className="font-mono font-bold text-rose-700 block">₹{item.balanceDue}</span>
+                        <span className="text-[10px] text-slate-400">Paid ₹{item.advancePaid}</span>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => handleExtendSession(session)}
-                        disabled={actionLoadingId === session.sessionId}
-                        className="min-h-[44px] py-2 px-3 bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5"
+                        onClick={() => {
+                          setBalanceError(null);
+                          setCollectBalanceTarget({
+                            id: item.id,
+                            customerName: item.customerName,
+                            balanceDue: item.balanceDue,
+                            method: "CASH",
+                          });
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold"
                       >
-                        <Plus className="w-3.5 h-3.5 text-[#0284C7] stroke-[1.75]" />
-                        <span>{session.source === "WALKIN" ? "Extend" : "Manage"}</span>
+                        Collect
                       </button>
-                    )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* 8. DUAL-LANE HORIZONTAL TIMELINE */}
-      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.04)] space-y-4">
-        <div>
-          <h3 className="text-base font-extrabold text-slate-900">Today's Schedule &amp; Lanes</h3>
-          <p className="text-xs text-slate-500">Public lane heat strip, private lane blocks, and 15-minute cleaning buffers</p>
-        </div>
-
-        <CounterTimeline
-          bookings={todayBookings}
-          currentTimeStr={currentTimeStr}
-          bufferMinutes={timelineData.bufferMinutes || 15}
-          openHour={metrics.operatingHours?.openHour}
-          publicEndHour={metrics.operatingHours?.publicEndHour}
-          closeHour={metrics.operatingHours?.closeHour}
-        />
-      </div>
-
-      {/* 9. PENDING BALANCES LIST (Bookings with unpaid balance) */}
-      {pendingBalancesList.length > 0 && (
-        <div className="bg-white rounded-3xl p-5 sm:p-6 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.04)] space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-base font-extrabold text-slate-900">Pending Balances</h3>
-              <p className="text-xs text-slate-500">Bookings requiring counter settlement</p>
-            </div>
-            <span className="px-3 py-1 bg-rose-50 text-rose-700 text-xs font-bold rounded-xl border border-rose-200">
-              ₹{pendingBalancesList.reduce((sum: number, b: any) => sum + b.balanceDue, 0)} total
-            </span>
-          </div>
-
-          <div className="divide-y divide-slate-100 text-xs">
-            {pendingBalancesList.map((item: any) => (
-              <div key={item.id} className="py-3 flex items-center justify-between gap-3">
-                <div>
-                  <span className="font-bold text-slate-900 block">{item.customerName}</span>
-                  <span className="text-slate-500 text-[11px]">
-                    {item.slotTime} • {item.guestCount} guests • Ref: {item.id}
-                  </span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="text-right">
-                    <span className="font-mono font-black text-rose-600 text-sm block">₹{item.balanceDue}</span>
-                    <span className="text-[10px] text-slate-400">Advance ₹{item.advancePaid} paid</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCollectBalanceTarget({
-                        id: item.id,
-                        customerName: item.customerName,
-                        balanceDue: item.balanceDue,
-                        method: "CASH",
-                      })
-                    }
-                    className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition shadow-sm"
-                  >
-                    Collect
-                  </button>
-                </div>
+                ))}
               </div>
-            ))}
-          </div>
-        </div>
-      )}
-      </>
+            </div>
+          )}
+        </>
       )}
 
       {/* MODALS */}
@@ -1396,9 +1440,15 @@ function AdminCounterDashboardContent() {
         currentOccupancy={publicGauge.currentSwimmers}
         maxCapacity={publicGauge.maxCapacity}
         ratePerHour={metrics.defaultPublicRate || 150}
+        openHour={openHourNum}
+        publicEndHour={publicEndHourNum}
         isPrivateSessionActive={currentMode === "PRIVATE"}
+        isPoolClosed={currentMode === "CLOSED"}
+        maintenanceMode={maintenanceMode}
+        maintenanceMessage={maintenanceMessage}
         nextPublicSessionText={nextPublicSessionText}
         onSuccess={() => {
+          refreshPendingSyncCount();
           setNotification({ type: "success", message: "Walk-in admitted successfully." });
           fetchDashboardMetrics(true);
         }}
@@ -1408,7 +1458,6 @@ function AdminCounterDashboardContent() {
         isOpen={isStaffBookingOpen}
         onClose={() => setIsStaffBookingOpen(false)}
         onSuccess={() => {
-          setIsStaffBookingOpen(false);
           setNotification({ type: "success", message: "Booking created successfully." });
           fetchDashboardMetrics(true);
         }}
@@ -1420,9 +1469,12 @@ function AdminCounterDashboardContent() {
         holdTtlMinutes={holdTtlMinutes}
         maxCapacity={publicGauge.maxCapacity}
         onSuccess={(holdData: any) => {
-          setIsHoldOpen(false);
           const duration = holdData?.holdTtlMinutes || holdTtlMinutes;
           setNotification({ type: "success", message: `Slot soft hold reserved for ${duration} minutes.` });
+          fetchDashboardMetrics(true);
+        }}
+        onReleased={() => {
+          setNotification({ type: "success", message: "Soft hold released." });
           fetchDashboardMetrics(true);
         }}
       />
@@ -1474,112 +1526,185 @@ function AdminCounterDashboardContent() {
           fetchDashboardMetrics(true);
         }}
         onOpenThermalSlip={(w, details) => {
-          setThermalSlip(
-            buildWalkInSlip(
-              {
-                ...checkoutWalkIn,
-                ...w,
-                addonOrders: w.addonOrders ?? checkoutWalkIn?.addonOrders ?? [],
-              },
-              {
-                title: "WALK-IN EXIT SLIP",
-                overstayCollected: details.overstayCollected,
-                depositRefunded: details.depositRefunded,
-                dateOverride: todayStr,
-              }
-            )
-          );
+          const src = checkoutWalkIn?.source || "WALKIN";
+          if (src === "WALKIN") {
+            setThermalSlip(
+              buildWalkInSlip(
+                {
+                  ...checkoutWalkIn,
+                  ...w,
+                  addonOrders: w.addonOrders ?? checkoutWalkIn?.addonOrders ?? [],
+                },
+                {
+                  title: "WALK-IN EXIT SLIP",
+                  overstayCollected: details.overstayCollected,
+                  depositRefunded: details.depositRefunded,
+                  dateOverride: todayStr,
+                  paymentMethodOverride:
+                    details.overstayCollected > 0 ? details.overstayPaymentMethod : undefined,
+                }
+              )
+            );
+          } else {
+            const totalSettled = details.overstayCollected;
+            setThermalSlip({
+              title: src === "MEMBER" ? "MEMBER EXIT SLIP" : "BOOKING EXIT SLIP",
+              receiptNumber: w.receiptNumber || undefined,
+              referenceId: w.id || checkoutWalkIn?.id || "",
+              customerName: checkoutWalkIn?.customerName || w.customerName || "Guest",
+              customerPhone: checkoutWalkIn?.customerPhone || w.customerPhone || null,
+              sessionType: src === "MEMBER" ? "MEMBERSHIP" : "ONLINE BOOKING",
+              dateStr: todayStr,
+              guests: checkoutWalkIn?.visitorCount || 1,
+              lockerNumber: checkoutWalkIn?.lockerNumber || null,
+              lineItems: [
+                ...(totalSettled > 0 ? [{ label: "Overstay Settled", amount: totalSettled }] : []),
+                ...(details.depositRefunded > 0
+                  ? [{ label: "Deposit Returned", amount: details.depositRefunded }]
+                  : []),
+              ],
+              totalAmount: totalSettled,
+              paidAmount: totalSettled,
+              refundedDeposit: details.depositRefunded || undefined,
+              paymentMethod: details.overstayPaymentMethod || checkoutWalkIn?.paymentMethod || "CASH",
+            });
+          }
         }}
       />
 
       {/* Walk-in Extend Modal (supports +1h / +2h and Cash / UPI) */}
-      {extendTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
-          <div className="w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-white p-5 space-y-4">
-            <div>
-              <h3 className="text-base font-extrabold text-slate-900">Extend Walk-in Session</h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {extendTarget.session.customerName} ({extendTarget.session.guests} guests)
-              </p>
-            </div>
+      {extendTarget && (() => {
+        const baseIso = extendTarget.session.plannedEndTimeIso;
+        const parsedPlanned = String(extendTarget.session.plannedEndTime || "").match(/^(\d{1,2}):(\d{2})/);
+        const baseMs = baseIso
+          ? new Date(baseIso).getTime()
+          : parsedPlanned
+          ? new Date(`${todayStr}T${String(parsedPlanned[1]).padStart(2, "0")}:${parsedPlanned[2]}:00+05:30`).getTime()
+          : Date.now() + 60 * 60 * 1000;
+        const isHrAllowed = (hrs: number) => {
+          const target = new Date(baseMs + hrs * 60 * 60 * 1000);
+          const endDate = formatPoolDate(target);
+          const [eh, em] = formatPoolTime(target, false).split(":").map(Number);
+          return endDate === todayStr && eh * 60 + em <= publicEndHourNum * 60;
+        };
+        const currentEndLabel = formatPoolTime(new Date(baseMs), true);
+        const extendedEndLabel = formatPoolTime(
+          new Date(baseMs + extendTarget.hours * 60 * 60 * 1000),
+          true
+        );
+        const exceedsPublicCutoff = !isHrAllowed(extendTarget.hours);
 
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1.5">Extra Time</label>
-              <div className="grid grid-cols-2 gap-2">
-                {[1, 2].map((hrs) => (
-                  <button
-                    key={hrs}
-                    type="button"
-                    onClick={() => setExtendTarget((p) => (p ? { ...p, hours: hrs } : null))}
-                    className={`min-h-[40px] rounded-xl border text-xs font-bold ${
-                      extendTarget.hours === hrs
-                        ? "bg-slate-900 text-white border-slate-900"
-                        : "bg-slate-50 text-slate-700 border-slate-200"
-                    }`}
-                  >
-                    +{hrs} Hour{hrs > 1 ? "s" : ""}
-                  </button>
-                ))}
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+            <div className="w-full max-w-sm bg-white rounded-xl shadow-2xl border border-slate-200 p-5 space-y-4">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">Extend Walk-in Session</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {extendTarget.session.customerName} ({extendTarget.session.guests} guests) &bull; Exit: {currentEndLabel} &rarr; {extendedEndLabel}
+                </p>
               </div>
-            </div>
 
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1.5">Payment Method</label>
-              <div className="grid grid-cols-2 gap-2">
-                {(["CASH", "UPI"] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setExtendTarget((p) => (p ? { ...p, method: m } : null))}
-                    className={`min-h-[40px] rounded-xl border text-xs font-bold ${
-                      extendTarget.method === m
-                        ? "bg-[#0284C7] text-white border-[#0284C7]"
-                        : "bg-slate-50 text-slate-700 border-slate-200"
-                    }`}
-                  >
-                    {m}
-                  </button>
-                ))}
-              </div>
-            </div>
+              {extendError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium">
+                  {extendError}
+                </div>
+              )}
 
-            <div className="p-3 rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-600">Additional Charge</span>
-              <span className="font-mono font-black text-base text-[#0284C7]">
-                ₹
-                {Math.round(
-                  extendTarget.session.guests *
-                    (extendTarget.session.ratePerHour || metrics.defaultPublicRate || 150) *
-                    extendTarget.hours
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1.5">Extra Time</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {[1, 2].map((hrs) => {
+                    const allowed = isHrAllowed(hrs);
+                    return (
+                      <button
+                        key={hrs}
+                        type="button"
+                        disabled={!allowed}
+                        onClick={() => {
+                          setExtendError(null);
+                          setExtendTarget((p) => (p ? { ...p, hours: hrs } : null));
+                        }}
+                        className={`min-h-[40px] rounded-xl border text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed ${
+                          extendTarget.hours === hrs
+                            ? "bg-slate-900 text-white border-slate-900"
+                            : "bg-slate-50 text-slate-700 border-slate-200"
+                        }`}
+                      >
+                        +{hrs} Hour{hrs > 1 ? "s" : ""}
+                      </button>
+                    );
+                  })}
+                </div>
+                {exceedsPublicCutoff && (
+                  <p className="text-[11px] text-amber-700 font-medium mt-1.5">
+                    Extension would cross the {formatSlotTime(`${String(publicEndHourNum).padStart(2, "0")}:00`)} public session cutoff.
+                  </p>
                 )}
-              </span>
-            </div>
+              </div>
 
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setExtendTarget(null)}
-                className="min-h-[42px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmWalkInExtend}
-                disabled={actionLoadingId === extendTarget.session.sessionId}
-                className="min-h-[42px] rounded-xl bg-[#0284C7] hover:bg-[#0369a1] text-white text-xs font-bold"
-              >
-                Confirm &amp; Collect
-              </button>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1.5">Payment Method</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(["CASH", "UPI"] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setExtendTarget((p) => (p ? { ...p, method: m } : null))}
+                      className={`min-h-[40px] rounded-xl border text-xs font-bold ${
+                        extendTarget.method === m
+                          ? "bg-[#0284C7] text-white border-[#0284C7]"
+                          : "bg-slate-50 text-slate-700 border-slate-200"
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-600">Additional Charge</span>
+                <span className="font-mono font-bold text-base text-[#0284C7]">
+                  ₹
+                  {Math.round(
+                    extendTarget.session.guests *
+                      (extendTarget.session.ratePerHour || metrics.defaultPublicRate || 150) *
+                      extendTarget.hours
+                  )}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExtendTarget(null);
+                    setExtendError(null);
+                  }}
+                  className="min-h-[42px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmWalkInExtend}
+                  disabled={actionLoadingId === extendTarget.session.sessionId || exceedsPublicCutoff}
+                  className="min-h-[42px] rounded-xl bg-[#0284C7] hover:bg-[#0369a1] disabled:opacity-60 text-white text-xs font-bold"
+                >
+                  {actionLoadingId === extendTarget.session.sessionId
+                    ? "Extending..."
+                    : "Confirm & Collect"}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Counter Balance Collection Modal */}
       {collectBalanceTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
-          <div className="w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-white p-5 space-y-4">
+          <div className="w-full max-w-sm bg-white rounded-xl shadow-2xl border border-slate-200 p-5 space-y-4">
             <div>
               <h3 className="text-base font-extrabold text-slate-900">
                 {collectBalanceTarget.fromCheckout ? "Settle Balance & Check Out" : "Collect Counter Balance"}
@@ -1589,9 +1714,15 @@ function AdminCounterDashboardContent() {
               </p>
             </div>
 
+            {balanceError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium">
+                {balanceError}
+              </div>
+            )}
+
             <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between text-xs">
               <span className="font-bold text-rose-800">Balance Due</span>
-              <span className="font-mono font-black text-lg text-rose-700">
+              <span className="font-mono font-bold text-lg text-rose-700">
                 ₹{collectBalanceTarget.balanceDue}
               </span>
             </div>
@@ -1619,7 +1750,10 @@ function AdminCounterDashboardContent() {
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => setCollectBalanceTarget(null)}
+                onClick={() => {
+                  setCollectBalanceTarget(null);
+                  setBalanceError(null);
+                }}
                 className="min-h-[42px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
               >
                 Cancel
@@ -1628,14 +1762,43 @@ function AdminCounterDashboardContent() {
                 type="button"
                 onClick={handleCollectBookingBalance}
                 disabled={actionLoadingId === `booking-${collectBalanceTarget.id}`}
-                className="min-h-[42px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                className="min-h-[42px] rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold"
               >
-                {collectBalanceTarget.fromCheckout ? "Collect & Out" : "Mark Paid"}
+                {actionLoadingId === `booking-${collectBalanceTarget.id}`
+                  ? "Processing..."
+                  : collectBalanceTarget.fromCheckout
+                  ? "Collect & Out"
+                  : "Mark Paid"}
               </button>
             </div>
           </div>
         </div>
       )}
+
+      {/* Counter POS & Held Deposits Modals */}
+      <CounterPosModal
+        isOpen={isPosOpen}
+        session={posSession}
+        onClose={() => setIsPosOpen(false)}
+        onSuccess={(msg, slip) => {
+          setIsPosOpen(false);
+          setNotification({ type: "success", message: msg });
+          if (slip) setThermalSlip(slip);
+          fetchDashboardMetrics(true);
+        }}
+        onError={(msg) => setNotification({ type: "error", message: msg })}
+        onDepositUpdated={() => fetchDashboardMetrics(true)}
+      />
+
+      <HeldDepositsModal
+        isOpen={isHeldDepositsOpen}
+        onClose={() => setIsHeldDepositsOpen(false)}
+        onSettled={(msg) => {
+          setNotification({ type: "success", message: msg });
+          fetchDashboardMetrics(true);
+        }}
+        onError={(msg) => setNotification({ type: "error", message: msg })}
+      />
 
       <ThermalReceiptSlipModal slip={thermalSlip} onClose={() => setThermalSlip(null)} />
     </div>

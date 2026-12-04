@@ -51,7 +51,7 @@ function AdminLoginForm() {
           <MakLogo light={true} size="xl" />
         </div>
         <div>
-          <h2 className="text-xl font-black text-white tracking-tight">Staff &amp; Ops Portal</h2>
+          <h2 className="text-xl font-bold text-white tracking-tight">Staff &amp; Ops Portal</h2>
           <p className="text-xs text-slate-400 mt-1">
             M.A.K Indoor Pool Operational Access Control
           </p>

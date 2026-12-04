@@ -5,8 +5,12 @@ import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import {
   computeValidatedAddonLines,
   ensureDefaultAddonCatalog,
+  getAddonStockStatus,
   persistAddonOrdersAndPayments,
+  settleHeldAddonDepositsTx,
 } from "@/lib/counter-addons";
+import { nextSequentialReceiptNumber } from "@/lib/booking-engine";
+import { getPoolDate } from "@/lib/timezone";
 
 export const dynamic = "force-dynamic";
 
@@ -18,14 +22,24 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   const includeInactive = searchParams.get("all") === "true";
+  const walkInId = searchParams.get("walkInId");
+  const bookingId = searchParams.get("bookingId");
+  const memberCheckInId = searchParams.get("memberCheckInId");
 
-  // Seed starter items once if empty
   await ensureDefaultAddonCatalog();
 
-  const [items, heldDeposits] = await Promise.all([
+  const sessionWhere = walkInId
+    ? { walkInId }
+    : bookingId
+    ? { bookingId }
+    : memberCheckInId
+    ? { memberCheckInId }
+    : null;
+
+  const [items, heldDeposits, sessionOrders] = await Promise.all([
     prisma.addonCatalog.findMany({
       where: includeInactive ? {} : { isActive: true },
-      orderBy: [{ category: "asc" }, { name: "asc" }],
+      orderBy: [{ sortOrder: "asc" }, { category: "asc" }, { name: "asc" }],
     }),
     prisma.addonOrder.findMany({
       where: { depositStatus: "HELD" },
@@ -38,9 +52,20 @@ export async function GET(req: NextRequest) {
       },
       orderBy: { createdAt: "desc" },
     }),
+    sessionWhere
+      ? prisma.addonOrder.findMany({
+          where: sessionWhere,
+          orderBy: { createdAt: "desc" },
+        })
+      : Promise.resolve([]),
   ]);
 
-  return NextResponse.json({ items, heldDeposits });
+  const lowStockCount = items.filter((it) => {
+    const status = getAddonStockStatus(it);
+    return it.isActive && (status === "LOW" || status === "OUT");
+  }).length;
+
+  return NextResponse.json({ items, heldDeposits, sessionOrders, lowStockCount });
 }
 
 export async function POST(req: NextRequest) {
@@ -52,34 +77,78 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const { action } = body;
 
-  // 1. Owner-only catalog management
-  if (action === "CREATE_ITEM" || action === "UPDATE_ITEM" || action === "TOGGLE_ITEM") {
+  // 1. Owner-only catalog & stock management
+  if (
+    action === "CREATE_ITEM" ||
+    action === "UPDATE_ITEM" ||
+    action === "TOGGLE_ITEM" ||
+    action === "ADJUST_STOCK" ||
+    action === "DELETE_ITEM"
+  ) {
     if (!hasPermission(user.role, user.permissions, PERMISSIONS.SETTINGS_MANAGE)) {
       return NextResponse.json(
-        { error: "Forbidden: Only Pool Owners can edit counter add-on catalog items." },
+        { error: "Forbidden: Only authorized managers can edit counter add-on catalog items." },
         { status: 403 }
       );
     }
 
     if (action === "CREATE_ITEM") {
       const name = String(body.name || "").trim();
+      const sku = body.sku ? String(body.sku).trim().toUpperCase().slice(0, 24) : null;
       const category = ["RENTAL", "SALE", "DEPOSIT"].includes(body.category)
         ? body.category
         : "RENTAL";
       const unitPrice = Number(body.unitPrice ?? 0);
       const depositAmount = Number(body.depositAmount ?? 0);
       const trackLocker = Boolean(body.trackLocker);
+      const trackStock = Boolean(body.trackStock);
+      const stockQty = Math.max(0, Math.floor(Number(body.stockQty ?? 0) || 0));
+      const lowStockThreshold = Math.max(
+        0,
+        Math.floor(Number(body.lowStockThreshold ?? 5) || 0)
+      );
+      const sortOrder = Math.floor(Number(body.sortOrder ?? 50) || 50);
 
       if (!name || name.length > 60) {
-        return NextResponse.json({ error: "Valid item name is required." }, { status: 400 });
+        return NextResponse.json({ error: "Valid item name (1–60 chars) is required." }, { status: 400 });
       }
-      if (!Number.isFinite(unitPrice) || unitPrice < 0 || !Number.isFinite(depositAmount) || depositAmount < 0) {
-        return NextResponse.json({ error: "Prices and deposits cannot be negative." }, { status: 400 });
+      if (
+        !Number.isFinite(unitPrice) ||
+        unitPrice < 0 ||
+        !Number.isFinite(depositAmount) ||
+        depositAmount < 0
+      ) {
+        return NextResponse.json(
+          { error: "Prices and deposits cannot be negative." },
+          { status: 400 }
+        );
+      }
+
+      const duplicate = await prisma.addonCatalog.findFirst({
+        where: { name: { equals: name, mode: "insensitive" } },
+      });
+      if (duplicate) {
+        return NextResponse.json(
+          { error: `An item named '${duplicate.name}' already exists.` },
+          { status: 409 }
+        );
       }
 
       const item = await prisma.$transaction(async (tx) => {
         const created = await tx.addonCatalog.create({
-          data: { name, category, unitPrice, depositAmount, trackLocker, isActive: true },
+          data: {
+            name,
+            sku,
+            category,
+            unitPrice,
+            depositAmount,
+            trackLocker,
+            trackStock,
+            stockQty: trackStock ? stockQty : 0,
+            lowStockThreshold,
+            sortOrder,
+            isActive: true,
+          },
         });
         await tx.auditLog.create({
           data: {
@@ -88,7 +157,7 @@ export async function POST(req: NextRequest) {
             action: "CREATE",
             performedByUserId: user.userId,
             userRole: user.role,
-            details: `Added counter add-on '${name}' (${category}, Fee ₹${unitPrice}, Deposit ₹${depositAmount}).`,
+            details: `Added counter add-on '${name}' (${category}, Fee ₹${unitPrice}, Dep ₹${depositAmount}${trackStock ? `, Stock ${stockQty}` : ""}).`,
           },
         });
         return created;
@@ -101,11 +170,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "itemId is required." }, { status: 400 });
     }
 
+    const existing = await prisma.addonCatalog.findUnique({ where: { id: itemId } });
+    if (!existing) {
+      return NextResponse.json({ error: "Catalog item not found." }, { status: 404 });
+    }
+
     if (action === "TOGGLE_ITEM") {
-      const existing = await prisma.addonCatalog.findUnique({ where: { id: itemId } });
-      if (!existing) {
-        return NextResponse.json({ error: "Catalog item not found." }, { status: 404 });
-      }
       const updated = await prisma.addonCatalog.update({
         where: { id: itemId },
         data: { isActive: !existing.isActive },
@@ -113,22 +183,129 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, item: updated });
     }
 
+    if (action === "ADJUST_STOCK") {
+      const hasDelta = body.delta !== undefined && body.delta !== null;
+      const hasAbsolute = body.stockQty !== undefined && body.stockQty !== null;
+      if (!hasDelta && !hasAbsolute) {
+        return NextResponse.json({ error: "Provide delta or stockQty." }, { status: 400 });
+      }
+      const nextStock = hasAbsolute
+        ? Math.max(0, Math.floor(Number(body.stockQty) || 0))
+        : Math.max(0, existing.stockQty + Math.floor(Number(body.delta) || 0));
+
+      const updated = await prisma.$transaction(async (tx) => {
+        const saved = await tx.addonCatalog.update({
+          where: { id: itemId },
+          data: {
+            trackStock: true,
+            stockQty: nextStock,
+          },
+        });
+        await tx.auditLog.create({
+          data: {
+            entityType: "SETTING",
+            entityId: itemId,
+            action: "UPDATE",
+            performedByUserId: user.userId,
+            userRole: user.role,
+            details: `Adjusted stock for '${existing.name}': ${existing.stockQty} -> ${nextStock}${body.reason ? ` (${String(body.reason).trim()})` : ""}.`,
+          },
+        });
+        return saved;
+      });
+      return NextResponse.json({ success: true, item: updated });
+    }
+
+    if (action === "DELETE_ITEM") {
+      const usedCount = await prisma.addonOrder.count({ where: { addonId: itemId } });
+      if (usedCount > 0) {
+        return NextResponse.json(
+          {
+            error: `Cannot delete '${existing.name}' because it appears in ${usedCount} past order(s). Disable it instead.`,
+          },
+          { status: 400 }
+        );
+      }
+
+      await prisma.$transaction(async (tx) => {
+        await tx.addonCatalog.delete({ where: { id: itemId } });
+        await tx.auditLog.create({
+          data: {
+            entityType: "SETTING",
+            entityId: itemId,
+            action: "DELETE",
+            performedByUserId: user.userId,
+            userRole: user.role,
+            details: `Deleted unused counter catalog item '${existing.name}'.`,
+          },
+        });
+      });
+      return NextResponse.json({ success: true });
+    }
+
     if (action === "UPDATE_ITEM") {
-      const unitPrice = Number(body.unitPrice ?? 0);
-      const depositAmount = Number(body.depositAmount ?? 0);
-      if (!Number.isFinite(unitPrice) || unitPrice < 0 || !Number.isFinite(depositAmount) || depositAmount < 0) {
+      const unitPrice = Number(body.unitPrice ?? existing.unitPrice);
+      const depositAmount = Number(body.depositAmount ?? existing.depositAmount);
+      if (
+        !Number.isFinite(unitPrice) ||
+        unitPrice < 0 ||
+        !Number.isFinite(depositAmount) ||
+        depositAmount < 0
+      ) {
         return NextResponse.json({ error: "Invalid price or deposit amount." }, { status: 400 });
       }
+      if (body.name !== undefined && !String(body.name).trim()) {
+        return NextResponse.json({ error: "Item name cannot be empty." }, { status: 400 });
+      }
+      const nextName = body.name !== undefined ? String(body.name).trim() : existing.name;
+      if (!nextName || nextName.length > 60) {
+        return NextResponse.json({ error: "Valid item name (1–60 chars) is required." }, { status: 400 });
+      }
+      const dupName = await prisma.addonCatalog.findFirst({
+        where: { id: { not: itemId }, name: { equals: nextName, mode: "insensitive" } },
+      });
+      if (dupName) {
+        return NextResponse.json(
+          { error: `Another catalog item named '${dupName.name}' already exists.` },
+          { status: 409 }
+        );
+      }
+      const nextSku =
+        body.sku !== undefined
+          ? body.sku
+            ? String(body.sku).trim().toUpperCase().slice(0, 24)
+            : null
+          : existing.sku;
+      const trackStock =
+        body.trackStock !== undefined ? Boolean(body.trackStock) : existing.trackStock;
+      const stockQty =
+        body.stockQty !== undefined
+          ? Math.max(0, Math.floor(Number(body.stockQty) || 0))
+          : existing.stockQty;
+      const lowStockThreshold =
+        body.lowStockThreshold !== undefined
+          ? Math.max(0, Math.floor(Number(body.lowStockThreshold) || 0))
+          : existing.lowStockThreshold;
+      const sortOrder =
+        body.sortOrder !== undefined
+          ? Math.floor(Number(body.sortOrder) || 0)
+          : existing.sortOrder;
+
       const updated = await prisma.addonCatalog.update({
         where: { id: itemId },
         data: {
-          ...(body.name ? { name: String(body.name).trim() } : {}),
+          name: nextName,
+          sku: nextSku,
           ...(body.category && ["RENTAL", "SALE", "DEPOSIT"].includes(body.category)
             ? { category: body.category }
             : {}),
           unitPrice,
           depositAmount,
           ...(body.trackLocker !== undefined ? { trackLocker: Boolean(body.trackLocker) } : {}),
+          trackStock,
+          stockQty: trackStock ? stockQty : existing.stockQty,
+          lowStockThreshold,
+          sortOrder,
         },
       });
       return NextResponse.json({ success: true, item: updated });
@@ -147,48 +324,155 @@ export async function POST(req: NextRequest) {
   }
 
   if (action === "ADD_CHARGE") {
-    const { walkInId, bookingId, memberCheckInId, addons, paymentMethod = "CASH", lockerNumber } = body;
-    if (!walkInId && !bookingId && !memberCheckInId) {
+    const {
+      walkInId,
+      bookingId,
+      memberCheckInId,
+      standaloneSale = false,
+      customerName,
+      addons,
+      paymentMethod = "CASH",
+      lockerNumber,
+    } = body;
+
+    if (!walkInId && !bookingId && !memberCheckInId && !standaloneSale) {
       return NextResponse.json(
-        { error: "A target walkInId, bookingId, or memberCheckInId is required." },
+        { error: "Select a swimmer session or enable Standalone Counter Sale." },
         { status: 400 }
       );
     }
 
     const allowedMethod = paymentMethod === "UPI" ? "UPI" : "CASH";
-    try {
-      const computed = await computeValidatedAddonLines(addons);
-      if (computed.lines.length === 0) {
-        return NextResponse.json({ error: "Select at least one add-on item." }, { status: 400 });
-      }
+    const cleanCustomerName = customerName
+      ? String(customerName).trim().slice(0, 60)
+      : "Counter Walk-up Sale";
 
+    try {
       const result = await prisma.$transaction(async (tx) => {
+        let resolvedMemberPassId: string | null = null;
+        let slipCustomerName = cleanCustomerName;
+        let slipPhone = "Counter";
+        const resolvedLocker = lockerNumber ? String(lockerNumber).trim().slice(0, 20) : null;
+
+        if (walkInId) {
+          const w = await tx.walkIn.findUnique({ where: { id: String(walkInId) } });
+          if (!w || w.status !== "ACTIVE") {
+            throw new Error("Referenced walk-in session is not active.");
+          }
+          slipCustomerName = w.customerName || `Walk-in (${w.visitorCount} Guests)`;
+          slipPhone = w.customerPhone || "Counter";
+          if (resolvedLocker && !w.lockerNumber) {
+            await tx.walkIn.update({
+              where: { id: w.id },
+              data: { lockerNumber: resolvedLocker },
+            });
+          }
+        } else if (bookingId) {
+          const b = await tx.booking.findUnique({ where: { id: String(bookingId) } });
+          if (!b || b.status === "CANCELLED") {
+            throw new Error("Referenced booking is invalid or cancelled.");
+          }
+          slipCustomerName = b.customerName;
+          slipPhone = b.customerPhone;
+          if (resolvedLocker && !b.lockerNumber) {
+            await tx.booking.update({
+              where: { id: b.id },
+              data: { lockerNumber: resolvedLocker },
+            });
+          }
+        } else if (memberCheckInId) {
+          const mc = await tx.memberCheckIn.findUnique({
+            where: { id: String(memberCheckInId) },
+            include: { memberPass: true },
+          });
+          if (!mc || mc.status !== "ACTIVE") {
+            throw new Error("Referenced member visit is not active.");
+          }
+          resolvedMemberPassId = mc.memberPassId;
+          slipCustomerName = mc.memberPass?.customerName || "Member";
+          slipPhone = mc.memberPass?.customerPhone || "Member";
+          if (resolvedLocker && !mc.lockerNumber) {
+            await tx.memberCheckIn.update({
+              where: { id: mc.id },
+              data: { lockerNumber: resolvedLocker },
+            });
+          }
+        }
+
+        const computed = await computeValidatedAddonLines(addons, tx);
+        if (computed.lines.length === 0) {
+          throw new Error("Select at least one add-on item.");
+        }
+
+        const finalLocker = resolvedLocker || computed.lockerNumber || null;
+
         const totals = await persistAddonOrdersAndPayments(tx, {
           lines: computed.lines,
           walkInId: walkInId || null,
           bookingId: bookingId || null,
           memberCheckInId: memberCheckInId || null,
-          defaultLocker: lockerNumber || computed.lockerNumber || null,
+          memberPassId: resolvedMemberPassId,
+          defaultLocker: finalLocker,
           paymentMethod: allowedMethod,
           staffUserId: user.userId,
+          saleLabel:
+            !walkInId && !bookingId && !memberCheckInId
+              ? `POS: ${cleanCustomerName}`
+              : null,
         });
+
+        const totalPosAmount = Math.round((totals.addonFeeTotal + totals.depositTotal) * 100) / 100;
+        let receiptNumber: string | null = null;
+        if (totalPosAmount > 0) {
+          const cleanDate = getPoolDate(new Date()).replace(/-/g, "");
+          receiptNumber = await nextSequentialReceiptNumber(tx, cleanDate);
+          await tx.receipt.create({
+            data: {
+              receiptNumber,
+              walkInId: walkInId || null,
+              bookingId: bookingId || null,
+              memberPassId: resolvedMemberPassId,
+              customerName: slipCustomerName,
+              customerPhone: slipPhone,
+              totalAmount: totalPosAmount,
+              paidAmount: totalPosAmount,
+              balanceAmount: 0,
+              paymentMethod: allowedMethod,
+              itemsSummary: JSON.stringify(
+                computed.lines.map((l) => ({
+                  label: `${l.itemName} x${l.quantity}${l.depositTotal > 0 ? " (incl. dep.)" : ""}`,
+                  amount: l.feeTotal + l.depositTotal,
+                }))
+              ),
+            },
+          });
+        }
 
         await tx.auditLog.create({
           data: {
             entityType: "PAYMENT",
-            entityId: walkInId || bookingId || memberCheckInId,
+            entityId: walkInId || bookingId || memberCheckInId || "STANDALONE_POS",
             action: "CREATE",
             performedByUserId: user.userId,
             userRole: user.role,
-            details: `Counter add-ons charged via ${allowedMethod}: Fees ₹${totals.addonFeeTotal}, Held Deposit ₹${totals.depositTotal}.`,
+            details: `Counter POS (${walkInId || bookingId || memberCheckInId ? "Session" : cleanCustomerName}) via ${allowedMethod}: Fees ₹${totals.addonFeeTotal}, Held Deposit ₹${totals.depositTotal}.`,
           },
         });
-        return totals;
+
+        return {
+          ...totals,
+          receiptNumber,
+          lines: computed.lines,
+          lockerNumber: finalLocker,
+        };
       });
 
       return NextResponse.json({ success: true, ...result });
     } catch (err: any) {
-      return NextResponse.json({ error: err.message || "Failed to charge add-ons." }, { status: 400 });
+      return NextResponse.json(
+        { error: err.message || "Failed to charge add-ons." },
+        { status: 400 }
+      );
     }
   }
 
@@ -199,7 +483,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "orderId is required." }, { status: 400 });
     }
 
-    const order = await prisma.addonOrder.findUnique({ where: { id: orderId } });
+    const order = await prisma.addonOrder.findUnique({
+      where: { id: orderId },
+      include: { addon: { select: { id: true, trackStock: true } } },
+    });
     if (!order) {
       return NextResponse.json({ error: "Addon deposit record not found." }, { status: 404 });
     }
@@ -211,14 +498,13 @@ export async function POST(req: NextRequest) {
     }
 
     const updated = await prisma.$transaction(async (tx) => {
-      const saved = await tx.addonOrder.update({
-        where: { id: orderId },
-        data: {
-          depositStatus: action === "RETURN_DEPOSIT" ? "REFUNDED" : "FORFEITED",
-          refundMethod: action === "RETURN_DEPOSIT" ? refundMethod : null,
-          returnedAt: new Date(),
-        },
+      await settleHeldAddonDepositsTx(tx, {
+        orders: [order],
+        targetStatus: action === "RETURN_DEPOSIT" ? "REFUNDED" : "FORFEITED",
+        refundMethod,
+        now: new Date(),
       });
+      const saved = await tx.addonOrder.findUnique({ where: { id: orderId } });
 
       await tx.auditLog.create({
         data: {

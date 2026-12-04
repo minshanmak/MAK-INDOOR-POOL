@@ -38,6 +38,7 @@ export default function AdminNotificationsPage() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [activeFilter, setActiveFilter] = useState<"ALL" | "URGENT" | "SAFETY" | "OPERATIONS" | "FINANCE" | "COMPLAINT">("ALL");
   const [readIds, setReadIds] = useState<string[]>([]);
 
@@ -53,13 +54,15 @@ export default function AdminNotificationsPage() {
 
   const fetchNotifications = useCallback(async (isSilent = false) => {
     if (!isSilent) setRefreshing(true);
+    setFetchError(null);
     try {
       const res = await fetch("/api/admin/notifications");
-      if (!res.ok) throw new Error("Could not load notifications.");
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not load notifications.");
       setNotifications(data.notifications || []);
-    } catch (err) {
+    } catch (err: any) {
       console.error("Notifications fetch error", err);
+      setFetchError(err?.message || "Could not load notifications.");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -116,8 +119,8 @@ export default function AdminNotificationsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-[460px] flex flex-col items-center justify-center gap-3 bg-white rounded-3xl p-8 border border-white shadow-sm">
-        <div className="w-8 h-8 border-3 border-[#1D68BD] border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-[460px] flex flex-col items-center justify-center gap-3 bg-white rounded-xl p-8 border border-slate-200 shadow-sm">
+        <div className="w-7 h-7 border-2 border-[#1D68BD] border-t-transparent rounded-full animate-spin" />
         <p className="text-xs font-bold text-slate-600">Loading operations notifications...</p>
       </div>
     );
@@ -125,47 +128,59 @@ export default function AdminNotificationsPage() {
 
   return (
     <div className="space-y-4 max-w-5xl mx-auto pb-12 font-sans">
+      {fetchError && (
+        <div className="px-4 py-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-2">
+          <span>{fetchError}</span>
+          <button
+            type="button"
+            onClick={() => fetchNotifications()}
+            className="px-3 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {/* 1. Top Operations Summary Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-white rounded-3xl p-4 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.04)]">
+        <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
           <div className="flex items-center gap-2 text-slate-400 text-xs font-bold uppercase">
             <Bell className="w-4 h-4 text-[#1D68BD] stroke-[1.75]" />
             <span>Active Alerts</span>
           </div>
-          <span className="text-2xl font-black text-slate-900 font-mono mt-1 block">
+          <span className="text-2xl font-bold text-slate-900 font-mono mt-1 block">
             {unreadNotifications.length}
           </span>
           <span className="text-[11px] text-slate-400 mt-0.5 block">Requires attention</span>
         </div>
 
-        <div className="bg-white rounded-3xl p-4 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.04)]">
+        <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
           <div className="flex items-center gap-2 text-slate-400 text-xs font-bold uppercase">
             <AlertCircle className="w-4 h-4 text-rose-600 stroke-[1.75]" />
             <span>Urgent</span>
           </div>
-          <span className="text-2xl font-black text-rose-600 font-mono mt-1 block">
+          <span className="text-2xl font-bold text-rose-600 font-mono mt-1 block">
             {urgentCount}
           </span>
           <span className="text-[11px] text-slate-400 mt-0.5 block">Immediate action</span>
         </div>
 
-        <div className="bg-white rounded-3xl p-4 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.04)]">
+        <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
           <div className="flex items-center gap-2 text-slate-400 text-xs font-bold uppercase">
             <Droplets className="w-4 h-4 text-sky-600 stroke-[1.75]" />
             <span>Operations &amp; Safety</span>
           </div>
-          <span className="text-2xl font-black text-sky-700 font-mono mt-1 block">
+          <span className="text-2xl font-bold text-sky-700 font-mono mt-1 block">
             {operationsCount}
           </span>
           <span className="text-[11px] text-slate-400 mt-0.5 block">Pool &amp; session status</span>
         </div>
 
-        <div className="bg-white rounded-3xl p-4 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.04)]">
+        <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
           <div className="flex items-center gap-2 text-slate-400 text-xs font-bold uppercase">
             <Coins className="w-4 h-4 text-emerald-600 stroke-[1.75]" />
             <span>Financial &amp; Balances</span>
           </div>
-          <span className="text-2xl font-black text-emerald-700 font-mono mt-1 block">
+          <span className="text-2xl font-bold text-emerald-700 font-mono mt-1 block">
             {financeCount}
           </span>
           <span className="text-[11px] text-slate-400 mt-0.5 block">Pending collections</span>
@@ -173,7 +188,7 @@ export default function AdminNotificationsPage() {
       </div>
 
       {/* 2. Controls & Filter Bar */}
-      <div className="bg-white rounded-3xl p-4 sm:p-5 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.04)] flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
         {/* Filter Pills */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 text-xs">
           {[
@@ -199,7 +214,7 @@ export default function AdminNotificationsPage() {
                 <span>{tab.label}</span>
                 {tab.count !== undefined && tab.count > 0 && (
                   <span
-                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
                       isActive ? "bg-white/25 text-white" : "bg-slate-200 text-slate-800"
                     }`}
                   >
@@ -249,7 +264,7 @@ export default function AdminNotificationsPage() {
       {/* 3. Notifications List */}
       <div className="space-y-2.5">
         {filteredList.length === 0 ? (
-          <div className="bg-white rounded-3xl p-12 text-center border border-white shadow-sm space-y-3">
+          <div className="bg-white rounded-xl p-12 text-center border border-slate-200 shadow-sm space-y-3">
             <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-6 h-6 stroke-[1.75]" />
             </div>
@@ -286,14 +301,14 @@ export default function AdminNotificationsPage() {
             return (
               <div
                 key={item.id}
-                className={`p-4 sm:p-5 rounded-3xl border transition-all duration-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                className={`p-4 sm:p-5 rounded-xl border transition-all duration-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                   isRead
                     ? "bg-white/60 border-slate-200/60 opacity-60"
                     : isUrgent
                     ? "bg-rose-50/70 border-rose-200 shadow-sm shadow-rose-200/30"
                     : isImportant
                     ? "bg-amber-50/50 border-amber-200"
-                    : "bg-white border-white shadow-sm"
+                    : "bg-white border-slate-200 shadow-sm"
                 }`}
               >
                 {/* Left Content */}
@@ -305,7 +320,7 @@ export default function AdminNotificationsPage() {
                   <div className="space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider ${
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider ${
                           isUrgent
                             ? "bg-rose-600 text-white"
                             : isImportant
@@ -353,7 +368,7 @@ export default function AdminNotificationsPage() {
 
                   <Link
                     href={item.actionUrl}
-                    className={`min-h-[44px] px-4 py-2 rounded-2xl text-xs font-black transition flex items-center gap-1.5 shadow-sm ${
+                    className={`min-h-[44px] px-4 py-2 rounded-2xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm ${
                       isUrgent
                         ? "bg-rose-600 hover:bg-rose-700 text-white"
                         : "bg-[#1D68BD] hover:bg-[#155299] text-white"

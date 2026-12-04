@@ -23,6 +23,7 @@ interface CancelBookingModalProps {
   booking: any | null;
   isOpen: boolean;
   userRole?: string;
+  canApproveCancel?: boolean;
   onClose: () => void;
   onSuccess: (result: any) => void;
 }
@@ -40,10 +41,12 @@ export default function CancelBookingModal({
   booking,
   isOpen,
   userRole = "STAFF",
+  canApproveCancel,
   onClose,
   onSuccess,
 }: CancelBookingModalProps) {
   const isOwnerOrAdmin = userRole === "POOL_OWNER" || userRole === "SUPER_ADMIN";
+  const canDirectCancel = canApproveCancel ?? isOwnerOrAdmin;
 
   const [reason, setReason] = useState("");
   const [refundDecision, setRefundDecision] = useState<"FULL_REFUND" | "PARTIAL_REFUND" | "NO_REFUND">("FULL_REFUND");
@@ -102,8 +105,8 @@ export default function CancelBookingModal({
     setErrorMsg(null);
 
     try {
-      if (isOwnerOrAdmin) {
-        // Direct Owner Cancellation & Slot Release
+      if (canDirectCancel) {
+        // Direct Cancellation & Slot Release (Requires BOOKINGS_CANCEL_APPROVE)
         const res = await fetch("/api/admin/cancellations", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -111,10 +114,10 @@ export default function CancelBookingModal({
             action: "APPROVE_CANCELLATION",
             bookingId: booking.id,
             reason: reason.trim(),
-            refundDecision,
-            refundAmount: calculatedRefund,
-            markProcessed,
-            refundRef: markProcessed ? refundRef.trim() : undefined,
+            refundDecision: isOwnerOrAdmin ? refundDecision : undefined,
+            refundAmount: isOwnerOrAdmin ? calculatedRefund : undefined,
+            markProcessed: isOwnerOrAdmin ? markProcessed : false,
+            refundRef: isOwnerOrAdmin && markProcessed ? refundRef.trim() : undefined,
             notifyCustomer,
           }),
         });
@@ -151,7 +154,7 @@ export default function CancelBookingModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="bg-white rounded-3xl shadow-2xl border border-slate-200/90 w-full max-w-lg overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200">
+      <div className="bg-white rounded-xl shadow-2xl border border-slate-200/90 w-full max-w-lg overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200">
         {/* Header */}
         <div className="bg-slate-900 px-5 py-4 text-white shrink-0">
           <div className="flex items-center justify-between">
@@ -161,7 +164,7 @@ export default function CancelBookingModal({
               </div>
               <div>
                 <h3 className="text-base font-bold text-white tracking-tight">
-                  {isOwnerOrAdmin ? "Cancel Booking" : "Request Cancellation"}
+                  {canDirectCancel ? "Cancel Booking" : "Request Cancellation"}
                 </h3>
                 <p className="text-[11px] text-slate-400">
                   Pass ID: <span className="font-mono text-slate-200 font-semibold">{booking.id}</span>
@@ -316,7 +319,7 @@ export default function CancelBookingModal({
                   }`}
                 >
                   <span className="text-[10px] font-bold text-slate-600">Full Refund</span>
-                  <span className="text-xs font-black text-emerald-600 tabular-nums mt-1">₹{totalPaid}</span>
+                  <span className="text-xs font-bold text-emerald-600 tabular-nums mt-1">₹{totalPaid}</span>
                 </button>
 
                 <button
@@ -332,7 +335,7 @@ export default function CancelBookingModal({
                   }`}
                 >
                   <span className="text-[10px] font-bold text-slate-600">Partial</span>
-                  <span className="text-xs font-black text-purple-800 tabular-nums mt-1">
+                  <span className="text-xs font-bold text-purple-800 tabular-nums mt-1">
                     ₹{calculatedRefund}
                   </span>
                 </button>
@@ -347,7 +350,7 @@ export default function CancelBookingModal({
                   }`}
                 >
                   <span className="text-[10px] font-bold text-slate-600">No Refund</span>
-                  <span className="text-xs font-black text-rose-600 tabular-nums mt-1">₹0 Forfeit</span>
+                  <span className="text-xs font-bold text-rose-600 tabular-nums mt-1">₹0 Forfeit</span>
                 </button>
               </div>
 
@@ -403,7 +406,7 @@ export default function CancelBookingModal({
           )}
 
           {/* Customer Notification Toggle */}
-          {isOwnerOrAdmin && (
+          {canDirectCancel && (
             <label className="flex items-center gap-2 cursor-pointer select-none p-2 bg-slate-50 border border-slate-200/80 rounded-xl text-xs">
               <input
                 type="checkbox"
@@ -417,8 +420,15 @@ export default function CancelBookingModal({
             </label>
           )}
 
+          {/* Staff with direct cancel permission but without owner refund authority */}
+          {canDirectCancel && !isOwnerOrAdmin && totalPaid > 0 && (
+            <div className="p-3 bg-blue-50 border border-blue-200 text-blue-900 rounded-2xl text-[11px] leading-relaxed">
+              Cancelling will release the slot immediately. Any refund for the ₹{totalPaid} payment will be queued as <strong>Pending Approval</strong> for the Pool Owner.
+            </div>
+          )}
+
           {/* Staff Info Banner */}
-          {!isOwnerOrAdmin && (
+          {!canDirectCancel && (
             <div className="p-3.5 bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl text-[11px] space-y-1">
               <p className="font-bold flex items-center gap-1.5 text-xs text-amber-950">
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
@@ -447,14 +457,14 @@ export default function CancelBookingModal({
             onClick={handleSubmit}
             disabled={submitting || isCheckedIn || isCancelled}
             className={`px-5 py-2.5 rounded-xl text-xs font-bold text-white shadow-sm transition flex items-center gap-1.5 active:scale-95 disabled:opacity-50 disabled:pointer-events-none ${
-              isOwnerOrAdmin
+              canDirectCancel
                 ? "bg-rose-600 hover:bg-rose-700"
                 : "bg-amber-600 hover:bg-amber-700"
             }`}
           >
             {submitting ? (
               <span>Processing...</span>
-            ) : isOwnerOrAdmin ? (
+            ) : canDirectCancel ? (
               <>
                 <XCircle className="w-4 h-4" />
                 <span>Cancel Booking &amp; Release Slot</span>

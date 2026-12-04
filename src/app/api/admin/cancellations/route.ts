@@ -41,7 +41,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const body = await req.json();
+  let body: any;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
+  }
   const {
     action,
     bookingId,
@@ -95,7 +100,9 @@ export async function POST(req: NextRequest) {
         if (b.status === "CANCELLED") {
           throw new Error("This booking has already been cancelled.");
         }
-
+        if (b.status === "COMPLETED" || b.checkInStatus === "CHECKED_OUT") {
+          throw new Error("Completed bookings cannot be cancelled.");
+        }
         if (b.checkInStatus === "CHECKED_IN") {
           throw new Error("Cannot cancel booking: guests are already checked in.");
         }
@@ -141,17 +148,20 @@ export async function POST(req: NextRequest) {
         });
 
         if (b.totalPaid > 0) {
-          const refundStatus = shouldMarkProcessed
+          const isExplicitNoRefund = isOwnerOrAdmin && refundDecision === "NO_REFUND";
+          const refundStatus = isExplicitNoRefund
+            ? "REJECTED"
+            : shouldMarkProcessed
             ? "PROCESSED"
             : isOwnerOrAdmin
             ? "APPROVED"
             : "PENDING";
 
           const channelPrefix =
-            refundChannel === "UPI" || refundChannel === "CASH"
+            refundChannel === "UPI" || refundChannel === "CASH" || refundChannel === "GATEWAY"
               ? `${refundChannel}: `
               : "";
-          const formattedRef = shouldMarkProcessed
+          const formattedRef = shouldMarkProcessed && !isExplicitNoRefund
             ? `${channelPrefix}${refundRef || "Counter Settlement"}`
             : null;
 
@@ -165,7 +175,7 @@ export async function POST(req: NextRequest) {
               reason: finalReason,
               approvedByUserId: isOwnerOrAdmin ? user.userId : null,
               transactionRef: formattedRef,
-              processedAt: shouldMarkProcessed ? new Date() : null,
+              processedAt: shouldMarkProcessed && !isExplicitNoRefund ? new Date() : null,
             },
           });
 
@@ -255,7 +265,9 @@ export async function POST(req: NextRequest) {
         if (b.status === "CANCELLED") {
           throw new Error("This booking is already cancelled.");
         }
-
+        if (b.status === "COMPLETED" || b.checkInStatus === "CHECKED_OUT") {
+          throw new Error("Completed bookings cannot request cancellation.");
+        }
         if (b.checkInStatus === "CHECKED_IN") {
           throw new Error(
             "Cannot request cancellation: guests are already checked in."
@@ -441,7 +453,7 @@ export async function POST(req: NextRequest) {
         }
 
         const channelPrefix =
-          refundChannel === "UPI" || refundChannel === "CASH"
+          refundChannel === "UPI" || refundChannel === "CASH" || refundChannel === "GATEWAY"
             ? `${refundChannel}: `
             : "";
         const nextRef = transactionRef
@@ -458,6 +470,13 @@ export async function POST(req: NextRequest) {
             processedAt,
           },
         });
+
+        if (status === "PROCESSED" && finalApproved > 0 && r.bookingId) {
+          await tx.booking.update({
+            where: { id: r.bookingId },
+            data: { paymentStatus: "REFUNDED" },
+          });
+        }
 
         await tx.auditLog.create({
           data: {

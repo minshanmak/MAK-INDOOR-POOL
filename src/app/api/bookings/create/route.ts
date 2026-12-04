@@ -3,7 +3,8 @@ import { confirmBooking } from "@/lib/booking-engine";
 import { getCurrentUser } from "@/lib/session";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { isValidIsoDate, isValidTimeSlot, normalizeIndianPhone10 } from "@/lib/phone";
-import { getPoolDate } from "@/lib/timezone";
+import { isValidContactEmail } from "@/lib/settings-validation";
+import { getPoolDate, getPoolHour } from "@/lib/timezone";
 
 export async function POST(req: NextRequest) {
   try {
@@ -53,10 +54,11 @@ export async function POST(req: NextRequest) {
       !endTime ||
       !guestCount ||
       !customerName ||
-      !customerPhone
+      !customerPhone ||
+      !customerPlace
     ) {
       return NextResponse.json(
-        { error: "Please fill in all required customer and booking details." },
+        { error: "Please fill in all required customer, place, and booking details." },
         { status: 400 }
       );
     }
@@ -76,10 +78,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const todayStr = getPoolDate(new Date());
+    const now = new Date();
+    const todayStr = getPoolDate(now);
+    const currentISTHour = getPoolHour(now);
+    const startHour = parseInt(startTime.split(":")[0], 10);
     if (date < todayStr) {
       return NextResponse.json(
         { error: "Cannot create counter booking for a past calendar date." },
+        { status: 400 }
+      );
+    }
+    if (!holdToken && date === todayStr && startHour <= currentISTHour) {
+      return NextResponse.json(
+        { error: "Cannot book a time slot that has already started or passed." },
         { status: 400 }
       );
     }
@@ -127,6 +138,28 @@ export async function POST(req: NextRequest) {
       };
     }
 
+    const cleanName = String(customerName).trim();
+    if (cleanName.length < 2 || cleanName.length > 80) {
+      return NextResponse.json(
+        { error: "Customer name must be between 2 and 80 characters." },
+        { status: 400 }
+      );
+    }
+    const cleanPlace = String(customerPlace).trim();
+    if (cleanPlace.length < 2 || cleanPlace.length > 80) {
+      return NextResponse.json(
+        { error: "Customer place / town must be between 2 and 80 characters." },
+        { status: 400 }
+      );
+    }
+    const cleanEmail = customerEmail ? String(customerEmail).trim() : "";
+    if (cleanEmail && !isValidContactEmail(cleanEmail)) {
+      return NextResponse.json(
+        { error: "Please enter a valid customer email address." },
+        { status: 400 }
+      );
+    }
+
     const booking = await confirmBooking({
       holdToken,
       bookingType,
@@ -134,11 +167,11 @@ export async function POST(req: NextRequest) {
       startTime,
       endTime,
       guestCount: parsedGuests,
-      customerName: String(customerName).trim(),
+      customerName: cleanName,
       customerPhone: normPhone,
-      customerEmail: customerEmail ? String(customerEmail).trim() : undefined,
-      customerPlace: customerPlace ? String(customerPlace).trim() : undefined,
-      notes: notes ? String(notes).trim() : undefined,
+      customerEmail: cleanEmail || undefined,
+      customerPlace: cleanPlace,
+      notes: notes ? String(notes).trim().slice(0, 300) : undefined,
       isStaffCreated: true,
       createdByUserId: session.userId,
       initialPayment,

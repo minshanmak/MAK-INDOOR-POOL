@@ -46,15 +46,18 @@ export default function AdminMaintenancePage() {
   const [issueDesc, setIssueDesc] = useState("");
   const [issueSeverity, setIssueSeverity] = useState("MEDIUM");
   const [issueSubmitting, setIssueSubmitting] = useState(false);
+  const [banner, setBanner] = useState<{ type: "error" | "success"; msg: string } | null>(null);
 
   const fetchData = async () => {
     setLoading(true);
     try {
       const res = await fetch("/api/admin/maintenance");
       const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to load maintenance data.");
       setData(json);
-    } catch (err) {
+    } catch (err: any) {
       console.error("Error fetching maintenance data", err);
+      setBanner({ type: "error", msg: err?.message || "Failed to load maintenance data." });
     } finally {
       setLoading(false);
     }
@@ -67,6 +70,7 @@ export default function AdminMaintenancePage() {
   const handleWaterReadingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setReadingSubmitting(true);
+    setBanner(null);
     try {
       const res = await fetch("/api/admin/maintenance", {
         method: "POST",
@@ -79,13 +83,14 @@ export default function AdminMaintenancePage() {
           remarks: readingRemarks,
         }),
       });
-      if (res.ok) {
-        setReadingRemarks("");
-        setShowWaterModal(false);
-        fetchData();
-      }
-    } catch (err) {
-      console.error(err);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Failed to save water reading.");
+      setReadingRemarks("");
+      setShowWaterModal(false);
+      setBanner({ type: "success", msg: "Water chemistry reading recorded." });
+      fetchData();
+    } catch (err: any) {
+      setBanner({ type: "error", msg: err?.message || "Failed to record reading." });
     } finally {
       setReadingSubmitting(false);
     }
@@ -94,6 +99,7 @@ export default function AdminMaintenancePage() {
   const handleChecklistSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setChecklistSubmitting(true);
+    setBanner(null);
     try {
       const res = await fetch("/api/admin/maintenance", {
         method: "POST",
@@ -110,12 +116,13 @@ export default function AdminMaintenancePage() {
           notes: checklistNotes,
         }),
       });
-      if (res.ok) {
-        setChecklistNotes("");
-        fetchData();
-      }
-    } catch (err) {
-      console.error(err);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Failed to submit checklist.");
+      setChecklistNotes("");
+      setBanner({ type: "success", msg: `${shift} safety checklist saved.` });
+      fetchData();
+    } catch (err: any) {
+      setBanner({ type: "error", msg: err?.message || "Failed to submit checklist." });
     } finally {
       setChecklistSubmitting(false);
     }
@@ -124,6 +131,7 @@ export default function AdminMaintenancePage() {
   const handleIssueSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIssueSubmitting(true);
+    setBanner(null);
     try {
       const res = await fetch("/api/admin/maintenance", {
         method: "POST",
@@ -135,19 +143,21 @@ export default function AdminMaintenancePage() {
           severity: issueSeverity,
         }),
       });
-      if (res.ok) {
-        setIssueTitle("");
-        setIssueDesc("");
-        fetchData();
-      }
-    } catch (err) {
-      console.error(err);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Failed to report issue.");
+      setIssueTitle("");
+      setIssueDesc("");
+      setBanner({ type: "success", msg: "Maintenance issue reported." });
+      fetchData();
+    } catch (err: any) {
+      setBanner({ type: "error", msg: err?.message || "Failed to report issue." });
     } finally {
       setIssueSubmitting(false);
     }
   };
 
   const handleResolveIssue = async (issueId: string) => {
+    setBanner(null);
     try {
       const res = await fetch("/api/admin/maintenance", {
         method: "POST",
@@ -158,9 +168,12 @@ export default function AdminMaintenancePage() {
           resolutionNotes: "Resolved and tested by duty staff.",
         }),
       });
-      if (res.ok) fetchData();
-    } catch (err) {
-      console.error(err);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Failed to resolve issue.");
+      setBanner({ type: "success", msg: "Issue marked resolved." });
+      fetchData();
+    } catch (err: any) {
+      setBanner({ type: "error", msg: err?.message || "Failed to resolve issue." });
     }
   };
 
@@ -182,6 +195,20 @@ export default function AdminMaintenancePage() {
 
   return (
     <div className="space-y-4 max-w-7xl mx-auto pb-12">
+      {banner && (
+        <div
+          className={`px-4 py-3 rounded-2xl text-xs font-semibold flex items-center justify-between gap-2 border ${
+            banner.type === "error"
+              ? "bg-rose-50 border-rose-200 text-rose-800"
+              : "bg-emerald-50 border-emerald-200 text-emerald-800"
+          }`}
+        >
+          <span>{banner.msg}</span>
+          <button type="button" onClick={() => setBanner(null)} className="underline text-[11px]">
+            Dismiss
+          </button>
+        </div>
+      )}
       {/* Segmented Filter Tabs (Exact Mockup Match) */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         <button
@@ -190,7 +217,7 @@ export default function AdminMaintenancePage() {
           className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
             activeTab === "CHECKLIST"
               ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)]"
+              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
           }`}
         >
           Daily Checklist
@@ -201,7 +228,7 @@ export default function AdminMaintenancePage() {
           className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
             activeTab === "WATER_TEST"
               ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)]"
+              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
           }`}
         >
           Water Test
@@ -212,7 +239,7 @@ export default function AdminMaintenancePage() {
           className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
             activeTab === "ISSUES"
               ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)]"
+              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
           }`}
         >
           Issues & Repairs ({issues.filter((i: any) => i.status === "OPEN").length})
@@ -223,7 +250,7 @@ export default function AdminMaintenancePage() {
           className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
             activeTab === "HISTORY"
               ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)]"
+              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
           }`}
         >
           History
@@ -234,7 +261,7 @@ export default function AdminMaintenancePage() {
       {(activeTab === "CHECKLIST" || activeTab === "WATER_TEST") && (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* Left Card: Daily Checklist */}
-        <div className="bg-white rounded-3xl p-6 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)] space-y-4">
+        <div className="bg-white rounded-xl p-6 border border-slate-200 shadow-sm space-y-4">
           <div className="flex justify-between items-center border-b border-slate-100 pb-3">
             <h2 className="font-extrabold text-slate-900 text-sm">Daily Checklist</h2>
             <div className="flex items-center gap-1.5">
@@ -358,7 +385,7 @@ export default function AdminMaintenancePage() {
         </div>
 
         {/* Right Card: Water Readings */}
-        <div className="bg-white rounded-3xl p-6 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)] space-y-5 flex flex-col justify-between">
+        <div className="bg-white rounded-xl p-6 border border-slate-200 shadow-sm space-y-5 flex flex-col justify-between">
           <div className="space-y-4">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h2 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
@@ -374,7 +401,7 @@ export default function AdminMaintenancePage() {
             <div className="flex items-center justify-between p-3 bg-slate-50 rounded-2xl border border-slate-100">
               <div>
                 <span className="text-xs font-bold text-slate-700 block">Chlorine</span>
-                <span className="text-lg font-black text-slate-900">
+                <span className="text-lg font-bold text-slate-900">
                   {latestReading ? `${latestReading.chlorinePpm} ppm` : "Not Logged"}
                 </span>
               </div>
@@ -395,7 +422,7 @@ export default function AdminMaintenancePage() {
             <div className="flex items-center justify-between p-3 bg-slate-50 rounded-2xl border border-slate-100">
               <div>
                 <span className="text-xs font-bold text-slate-700 block">pH Level</span>
-                <span className="text-lg font-black text-slate-900">
+                <span className="text-lg font-bold text-slate-900">
                   {latestReading ? latestReading.phLevel : "Not Logged"}
                 </span>
               </div>
@@ -416,7 +443,7 @@ export default function AdminMaintenancePage() {
             <div className="flex items-center justify-between p-3 bg-slate-50 rounded-2xl border border-slate-100">
               <div>
                 <span className="text-xs font-bold text-slate-700 block">Water Clarity</span>
-                <span className="text-lg font-black text-slate-900 capitalize">
+                <span className="text-lg font-bold text-slate-900 capitalize">
                   {latestReading?.waterClarity ? latestReading.waterClarity.toLowerCase().replace("_", " ") : "Not Logged"}
                 </span>
               </div>
@@ -448,7 +475,7 @@ export default function AdminMaintenancePage() {
 
       {/* History Tab View */}
       {activeTab === "HISTORY" && (
-        <div className="bg-white rounded-3xl p-6 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)] space-y-5">
+        <div className="bg-white rounded-xl p-6 border border-slate-200 shadow-sm space-y-5">
           <div className="flex justify-between items-center border-b border-slate-100 pb-3">
             <h2 className="font-extrabold text-slate-900 text-sm">Water Quality &amp; Checklist History</h2>
             <span className="text-[11px] text-slate-400">
@@ -497,7 +524,7 @@ export default function AdminMaintenancePage() {
 
       {/* Issues & Repairs Section (if ISSUES tab selected or below) */}
       {activeTab === "ISSUES" && (
-        <div className="bg-white rounded-3xl p-6 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)] space-y-4">
+        <div className="bg-white rounded-xl p-6 border border-slate-200 shadow-sm space-y-4">
           <div className="flex justify-between items-center border-b border-slate-100 pb-3">
             <h2 className="font-extrabold text-slate-900 text-sm">Reported Pool Issues</h2>
             <span className="text-[11px] text-slate-400">Track and resolve maintenance repairs</span>
@@ -554,7 +581,7 @@ export default function AdminMaintenancePage() {
       {/* Update Readings Modal */}
       {showWaterModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-white space-y-4">
+          <div className="bg-white rounded-xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h3 className="font-bold text-slate-900 text-sm">Log Water Quality Test</h3>
               <button

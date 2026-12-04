@@ -5,7 +5,8 @@ datasource db {
 }
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
 }
 
 model User {
@@ -36,6 +37,7 @@ model User {
   auditLogs           AuditLog[]
   issuedMemberPasses  MemberPass[]         @relation("IssuedMemberPasses")
   admittedMemberCheckIns MemberCheckIn[]   @relation("AdmittedMemberCheckIns")
+  recordedExpenses    Expense[]
 }
 
 model Customer {
@@ -73,7 +75,8 @@ model PoolSetting {
   maintenanceMessage     String?
   cancellationCutoffHours Int     @default(12)
   rescheduleCutoffHours   Int     @default(6)
-  galleryData            String?
+  receiptFooter           String?
+  galleryData             String?
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
 }
@@ -236,17 +239,22 @@ model Receipt {
 }
 
 model AddonCatalog {
-  id            String       @id @default(uuid())
-  name          String       @unique
-  category      String       @default("RENTAL") // RENTAL, SALE, DEPOSIT
-  unitPrice     Float        @default(0.0)
-  depositAmount Float        @default(0.0)
-  trackLocker   Boolean      @default(false)
-  isActive      Boolean      @default(true)
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
+  id                String       @id @default(uuid())
+  name              String       @unique
+  sku               String?
+  category          String       @default("RENTAL") // RENTAL, SALE, DEPOSIT
+  unitPrice         Float        @default(0.0)
+  depositAmount     Float        @default(0.0)
+  trackLocker       Boolean      @default(false)
+  trackStock        Boolean      @default(false)
+  stockQty          Int          @default(0)
+  lowStockThreshold Int          @default(5)
+  sortOrder         Int          @default(0)
+  isActive          Boolean      @default(true)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
 
-  orders        AddonOrder[]
+  orders            AddonOrder[]
 }
 
 model AddonOrder {
@@ -487,6 +495,26 @@ model OtpVerification {
   expiresAt DateTime
   attempts  Int      @default(0)
   createdAt DateTime @default(now())
+}
+
+model Expense {
+  id               String   @id @default(uuid())
+  expenseDate      String   // YYYY-MM-DD in IST
+  category         String   // ELECTRICITY, CHLORINE_CHEMICALS, MAINTENANCE_REPAIRS, WATER_BILL, CLEANING_SUPPLIES, STAFF_SALARY, OTHER
+  title            String
+  vendor           String?
+  amount           Float
+  paymentMethod    String   @default("CASH") // CASH, UPI, BANK_TRANSFER
+  paidFromDrawer   Boolean  @default(false)
+  receiptRef       String?
+  notes            String?
+  recordedByUserId String?
+  recordedByUser   User?    @relation(fields: [recordedByUserId], references: [id])
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([expenseDate])
+  @@index([category])
 }
 
 

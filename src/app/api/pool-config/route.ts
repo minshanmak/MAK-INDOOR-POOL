@@ -28,6 +28,7 @@ export async function GET() {
       maintenanceMessage: settings?.maintenanceMessage || null,
       cancellationCutoffHours: settings?.cancellationCutoffHours ?? 12,
       rescheduleCutoffHours: settings?.rescheduleCutoffHours ?? 6,
+      receiptFooter: settings?.receiptFooter || null,
     });
   } catch (err: any) {
     console.error("Error fetching pool config:", err);
@@ -50,6 +51,7 @@ export async function GET() {
       maintenanceMessage: null,
       cancellationCutoffHours: 12,
       rescheduleCutoffHours: 6,
+      receiptFooter: null,
     });
   }
 }

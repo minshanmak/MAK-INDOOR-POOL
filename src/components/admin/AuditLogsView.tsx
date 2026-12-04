@@ -92,7 +92,7 @@ export default function AuditLogsView({
   }, [fetchLogs]);
 
   const handleCopy = (text: string, id: string) => {
-    navigator.clipboard.writeText(text);
+    navigator.clipboard?.writeText?.(text);
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
   };
@@ -209,7 +209,7 @@ export default function AuditLogsView({
   return (
     <div className="space-y-4 font-sans text-slate-800">
       {showHeader && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-100 shadow-[0_2px_10px_rgba(20,60,110,0.03)]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-100 shadow-sm">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-[#1D68BD] shrink-0">
               <ShieldCheck className="w-5 h-5" />
@@ -272,7 +272,7 @@ export default function AuditLogsView({
               <span>{tab.label}</span>
               {tab.count !== undefined && (
                 <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold tabular-nums ${
+                  className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold tabular-nums ${
                     isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
                   }`}
                 >
@@ -285,7 +285,7 @@ export default function AuditLogsView({
       </div>
 
       {/* Search & Detail Filters Bar */}
-      <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-100 shadow-[0_2px_10px_rgba(20,60,110,0.03)] space-y-3">
+      <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-100 shadow-sm space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
           {/* Search Box */}
           <div className="sm:col-span-6 relative">
@@ -385,7 +385,7 @@ export default function AuditLogsView({
       )}
 
       {/* Audit Logs Table / Feed */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-[0_2px_10px_rgba(20,60,110,0.03)] overflow-hidden">
+      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
         {loading && logs.length === 0 ? (
           <div className="p-12 text-center text-slate-400 text-xs flex flex-col items-center justify-center gap-2">
             <div className="w-6 h-6 border-2 border-[#1D68BD] border-t-transparent rounded-full animate-spin" />
@@ -465,7 +465,7 @@ export default function AuditLogsView({
                           {log.performedByUser?.name || "Customer / Public"}
                         </div>
                         <div className="mt-0.5">
-                          <span className="inline-block px-1.5 py-0.2 rounded text-[10px] font-semibold bg-slate-100 text-slate-600">
+                          <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600">
                             {log.userRole || log.performedByUser?.role || "GUEST"}
                           </span>
                         </div>

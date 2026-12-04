@@ -82,12 +82,18 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    const settings = await prisma.poolSetting.findUnique({
+      where: { id: "singleton_settings" },
+      select: { poolName: true },
+    });
+    const poolName = settings?.poolName || "M.A.K Indoor Pool";
+
     const customerName =
       (typeof name === "string" && name.trim()) ||
       existingBookings[0]?.customerName ||
       "Customer";
     const otpMsg =
-      `M.A.K INDOOR POOL VERIFICATION CODE\n\n` +
+      `${poolName.toUpperCase()} VERIFICATION CODE\n\n` +
       `Hello ${customerName},\n` +
       `Your one-time mobile verification code is: ${code}\n\n` +
       `This code is valid for 5 minutes. Enter this code to confirm your pool reservation.`;
@@ -115,7 +121,7 @@ export async function POST(req: NextRequest) {
         payload: {
           code,
           customerName,
-          message: `Your M.A.K Indoor Pool verification code is ${code}. Valid for 5 mins.`,
+          message: `Your ${poolName} verification code is ${code}. Valid for 5 mins.`,
         },
       });
     } catch (e) {

@@ -13,13 +13,21 @@ import {
   LogIn,
   LogOut,
   X,
-  Calendar,
-  Sparkles,
+  Edit3,
+  Clock,
   Ban,
 } from "lucide-react";
 import MemberPassCardModal from "@/components/admin/MemberPassCardModal";
 import ThermalReceiptSlipModal, { ThermalSlipData } from "@/components/admin/ThermalReceiptSlip";
 import { formatPoolTime, getPoolDate } from "@/lib/timezone";
+import { normalizeIndianPhone10 } from "@/lib/phone";
+import {
+  MEMBERSHIP_PLAN_PRESETS,
+  MembershipPlanFormInput,
+  MembershipPlanType,
+  validateMemberPassIssuePayload,
+  validateMembershipPlanPayload,
+} from "@/lib/membership-plans";
 
 export default function AdminMembershipsPage() {
   const [plans, setPlans] = useState<any[]>([]);
@@ -53,17 +61,35 @@ export default function AdminMembershipsPage() {
   const [renewPlanId, setRenewPlanId] = useState("");
   const [renewMethod, setRenewMethod] = useState<"CASH" | "UPI">("CASH");
 
-  // Create Plan Form (Owner only)
-  const [newPlan, setNewPlan] = useState({
+  // Create / Edit Plan Form (Owner only)
+  const EMPTY_PLAN_FORM: MembershipPlanFormInput = {
     name: "",
     planType: "SESSION_PACK",
     validityDays: 30,
     totalSessions: 10,
     sessionDurationHours: 1,
     price: 1200,
-  });
+  };
+  const [showPlanModal, setShowPlanModal] = useState(false);
+  const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
+  const [planForm, setPlanForm] = useState<MembershipPlanFormInput>(EMPTY_PLAN_FORM);
 
   const isOwner = userRole === "POOL_OWNER" || userRole === "SUPER_ADMIN";
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const qTab = new URLSearchParams(window.location.search).get("tab")?.toUpperCase();
+      if (
+        qTab === "ALL" ||
+        qTab === "ACTIVE" ||
+        qTab === "EXPIRING" ||
+        qTab === "IN_POOL" ||
+        qTab === "PLANS"
+      ) {
+        setTab(qTab);
+      }
+    }
+  }, []);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -122,14 +148,25 @@ export default function AdminMembershipsPage() {
     });
   };
 
+  const issueValidation = validateMemberPassIssuePayload(issueForm);
+  const selectedIssuePlan = plans.find((p) => p.id === issueForm.planId && p.isActive) || null;
+  const issuePhone10 = normalizeIndianPhone10(issueForm.customerPhone);
+  const existingActiveForPhone = issuePhone10
+    ? passes.find((p) => p.status === "ACTIVE" && normalizeIndianPhone10(p.customerPhone) === issuePhone10)
+    : null;
+
   const handleIssuePass = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (issueValidation.error || !issueValidation.data) {
+      setToast({ type: "error", msg: issueValidation.error || "Please check member pass fields." });
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch("/api/admin/memberships", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "ISSUE_PASS", ...issueForm }),
+        body: JSON.stringify({ action: "ISSUE_PASS", ...issueValidation.data }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to issue pass");
@@ -196,7 +233,8 @@ export default function AdminMembershipsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "CHECK_OUT_MEMBER", checkInId }),
       });
-      if (!res.ok) throw new Error("Check-out failed");
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Check-out failed");
       setToast({ type: "success", msg: "Member checked out of pool." });
       fetchData();
     } catch (err: any) {
@@ -204,26 +242,83 @@ export default function AdminMembershipsPage() {
     }
   };
 
-  const handleCreatePlan = async (e: React.FormEvent) => {
+  const planValidation = validateMembershipPlanPayload(planForm);
+
+  const openCreatePlanModal = (preset?: Partial<MembershipPlanFormInput>) => {
+    setEditingPlanId(null);
+    setPlanForm({
+      ...EMPTY_PLAN_FORM,
+      ...preset,
+    });
+    setShowPlanModal(true);
+  };
+
+  const openEditPlanModal = (pl: any) => {
+    setEditingPlanId(pl.id);
+    setPlanForm({
+      name: pl.name || "",
+      planType: pl.planType === "SESSION_PACK" ? "SESSION_PACK" : "UNLIMITED_MONTHLY",
+      validityDays: Number(pl.validityDays ?? 30),
+      totalSessions: pl.planType === "SESSION_PACK" ? Number(pl.totalSessions ?? 10) : null,
+      sessionDurationHours: Number(pl.sessionDurationHours ?? 1),
+      price: Number(pl.price ?? 1200),
+    });
+    setShowPlanModal(true);
+  };
+
+  const handleSavePlan = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (planValidation.error || !planValidation.data) {
+      setToast({ type: "error", msg: planValidation.error || "Please check plan fields." });
+      return;
+    }
+    setSubmitting(true);
     try {
       const res = await fetch("/api/admin/memberships", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "CREATE_PLAN", ...newPlan }),
+        body: JSON.stringify({
+          action: editingPlanId ? "UPDATE_PLAN" : "CREATE_PLAN",
+          ...(editingPlanId ? { planId: editingPlanId } : {}),
+          ...planValidation.data,
+        }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Failed to create plan");
-      setNewPlan({
-        name: "",
-        planType: "SESSION_PACK",
-        validityDays: 30,
-        totalSessions: 10,
-        sessionDurationHours: 1,
-        price: 1200,
+      if (!res.ok) throw new Error(json.error || "Failed to save plan");
+      setShowPlanModal(false);
+      setEditingPlanId(null);
+      setPlanForm(EMPTY_PLAN_FORM);
+      if (json.plan?.id && json.plan?.isActive) {
+        setIssueForm((f) => ({ ...f, planId: json.plan.id }));
+      }
+      setToast({
+        type: "success",
+        msg: editingPlanId
+          ? `Updated plan '${json.plan.name}'.`
+          : `Created plan '${json.plan.name}'.`,
       });
-      setToast({ type: "success", msg: `Created plan '${json.plan.name}'.` });
-      fetchData();
+      await fetchData();
+    } catch (err: any) {
+      setToast({ type: "error", msg: err.message });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleTogglePlan = async (pl: any) => {
+    try {
+      const res = await fetch("/api/admin/memberships", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "TOGGLE_PLAN", planId: pl.id }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to update plan status");
+      setToast({
+        type: "success",
+        msg: `${json.plan.name} is now ${json.plan.isActive ? "Active" : "Disabled"}.`,
+      });
+      await fetchData();
     } catch (err: any) {
       setToast({ type: "error", msg: err.message });
     }
@@ -236,8 +331,16 @@ export default function AdminMembershipsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "TOGGLE_SUSPEND", memberPassId }),
       });
-      if (res.ok) fetchData();
-    } catch {}
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Could not update pass status");
+      setToast({
+        type: "success",
+        msg: `Pass ${json.pass.id} is now ${json.pass.status}.`,
+      });
+      fetchData();
+    } catch (err: any) {
+      setToast({ type: "error", msg: err.message });
+    }
   };
 
   const todayStr = getPoolDate();
@@ -291,43 +394,55 @@ export default function AdminMembershipsPage() {
 
       {/* Top KPI Ribbon */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white rounded-3xl p-4 border border-white shadow-sm">
+        <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
           <span className="text-[10px] font-bold uppercase text-slate-400 block">Active Passes</span>
-          <span className="text-2xl font-black text-slate-900 font-mono">{stats.activeCount}</span>
+          <span className="text-2xl font-bold text-slate-900 font-mono">{stats.activeCount}</span>
         </div>
-        <div className="bg-white rounded-3xl p-4 border border-white shadow-sm">
+        <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
           <span className="text-[10px] font-bold uppercase text-amber-600 block">Expiring Soon / Low</span>
-          <span className="text-2xl font-black text-amber-700 font-mono">{stats.expiringSoonCount}</span>
+          <span className="text-2xl font-bold text-amber-700 font-mono">{stats.expiringSoonCount}</span>
         </div>
-        <div className="bg-white rounded-3xl p-4 border border-white shadow-sm">
+        <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
           <span className="text-[10px] font-bold uppercase text-emerald-600 block">Members In Pool Now</span>
-          <span className="text-2xl font-black text-emerald-700 font-mono">{stats.inPoolNow}</span>
+          <span className="text-2xl font-bold text-emerald-700 font-mono">{stats.inPoolNow}</span>
         </div>
-        <div className="bg-white rounded-3xl p-4 border border-white shadow-sm flex items-center justify-between gap-2">
+        <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-2">
           <div>
-            <span className="text-[10px] font-bold uppercase text-slate-400 block">New Member</span>
-            <span className="text-xs font-bold text-slate-700">Issue QR Pass</span>
+            <span className="text-[10px] font-bold uppercase text-slate-400 block">Quick Actions</span>
+            <span className="text-xs font-bold text-slate-700">Passes &amp; Plans</span>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowIssueModal(true)}
-            className="px-3.5 py-2.5 bg-[#1D68BD] hover:bg-[#155299] text-white rounded-2xl text-xs font-bold flex items-center gap-1.5 shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Issue Pass</span>
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => openCreatePlanModal()}
+                className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-semibold flex items-center gap-1.5 border border-slate-200 transition"
+              >
+                <Plus className="w-3.5 h-3.5 text-[#1D68BD]" />
+                <span>Add Plan</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowIssueModal(true)}
+              className="px-3.5 py-2.5 bg-[#1D68BD] hover:bg-[#155299] text-white rounded-2xl text-xs font-bold flex items-center gap-1.5 shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Issue Pass</span>
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Sub-navigation + Search */}
-      <div className="bg-white rounded-3xl p-4 border border-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1.5 text-xs">
           {[
             { id: "ALL", label: `All Passes (${passes.length})` },
             { id: "ACTIVE", label: `Active (${stats.activeCount})` },
             { id: "EXPIRING", label: `Expiring (${stats.expiringSoonCount})` },
             { id: "IN_POOL", label: `In Pool (${activeCheckIns.length})` },
-            ...(isOwner ? [{ id: "PLANS", label: `Plans Setup (${plans.length})` }] : []),
+            { id: "PLANS", label: `Plans (${plans.length})` },
           ].map((t) => (
             <button
               key={t.id}
@@ -368,7 +483,7 @@ export default function AdminMembershipsPage() {
 
       {/* Tab Content */}
       {tab === "IN_POOL" ? (
-        <div className="bg-white rounded-3xl border border-white shadow-sm overflow-hidden">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="p-4 border-b border-slate-100 font-extrabold text-sm text-slate-900">
             Active Members Currently In Pool ({activeCheckIns.length})
           </div>
@@ -402,112 +517,172 @@ export default function AdminMembershipsPage() {
             </div>
           )}
         </div>
-      ) : tab === "PLANS" && isOwner ? (
+      ) : tab === "PLANS" ? (
         <div className="space-y-4">
-          <form
-            onSubmit={handleCreatePlan}
-            className="bg-white rounded-3xl p-5 border border-white shadow-sm grid grid-cols-1 sm:grid-cols-6 gap-3 text-xs items-end"
-          >
-            <div className="sm:col-span-2">
-              <label className="block font-bold text-slate-700 mb-1">Plan Name</label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. Kids Summer 15-Pack"
-                value={newPlan.name}
-                onChange={(e) => setNewPlan({ ...newPlan, name: e.target.value })}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Type</label>
-              <select
-                value={newPlan.planType}
-                onChange={(e) => setNewPlan({ ...newPlan, planType: e.target.value })}
-                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-              >
-                <option value="UNLIMITED_MONTHLY">Unlimited Days</option>
-                <option value="SESSION_PACK">Session Punch Pack</option>
-              </select>
-            </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Days / Sessions</label>
-              <div className="flex gap-1.5">
-                <input
-                  type="number"
-                  min={1}
-                  value={newPlan.validityDays}
-                  onChange={(e) => setNewPlan({ ...newPlan, validityDays: Number(e.target.value) })}
-                  className="w-1/2 px-2 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold"
-                  title="Validity Days"
-                />
-                {newPlan.planType === "SESSION_PACK" && (
-                  <input
-                    type="number"
-                    min={1}
-                    value={newPlan.totalSessions}
-                    onChange={(e) =>
-                      setNewPlan({ ...newPlan, totalSessions: Number(e.target.value) })
-                    }
-                    className="w-1/2 px-2 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold"
-                    title="Total Sessions"
-                  />
-                )}
+          <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900">Membership Plans</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Configure unlimited day passes or multi-session punch packs valid during public hours.{" "}
+                  <span className="font-semibold text-slate-700">
+                    {plans.filter((p) => p.isActive).length} active
+                  </span>{" "}
+                  of {plans.length} total plans.
+                </p>
               </div>
-            </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Price (₹)</label>
-              <input
-                type="number"
-                min={1}
-                value={newPlan.price}
-                onChange={(e) => setNewPlan({ ...newPlan, price: Number(e.target.value) })}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold"
-              />
-            </div>
-            <button
-              type="submit"
-              className="py-2.5 bg-[#1D68BD] hover:bg-[#155299] text-white font-bold rounded-xl"
-            >
-              Add Plan
-            </button>
-          </form>
-
-          <div className="bg-white rounded-3xl border border-white shadow-sm divide-y divide-slate-100">
-            {plans.map((pl) => (
-              <div key={pl.id} className="p-4 flex items-center justify-between text-xs">
-                <div>
-                  <span className="font-extrabold text-slate-900">{pl.name}</span>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
-                    ₹{pl.price} • {pl.validityDays} Days •{" "}
-                    {pl.totalSessions ? `${pl.totalSessions} Sessions` : "Unlimited Daily Visits"} •{" "}
-                    {pl.sessionDurationHours}h/visit
-                  </div>
-                </div>
+              {isOwner ? (
                 <button
                   type="button"
-                  onClick={async () => {
-                    await fetch("/api/admin/memberships", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ action: "TOGGLE_PLAN", planId: pl.id }),
-                    });
-                    fetchData();
-                  }}
-                  className={`px-3 py-1.5 rounded-xl font-bold border ${
-                    pl.isActive
-                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      : "bg-slate-100 text-slate-500 border-slate-200"
-                  }`}
+                  onClick={() => openCreatePlanModal()}
+                  className="px-4 py-2.5 bg-[#1D68BD] hover:bg-[#155299] text-white text-xs font-bold rounded-2xl flex items-center gap-1.5 shadow-sm self-start sm:self-auto"
                 >
-                  {pl.isActive ? "Active" : "Disabled"}
+                  <Plus className="w-4 h-4" />
+                  <span>Add New Plan</span>
                 </button>
+              ) : (
+                <span className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
+                  View-only: Pool Owner role required to add or edit plans
+                </span>
+              )}
+            </div>
+
+            {isOwner && (
+              <div className="pt-3 border-t border-slate-100">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-2">
+                  Quick Templates
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {MEMBERSHIP_PLAN_PRESETS.map((preset) => {
+                    const exists = plans.some(
+                      (p) => p.name.trim().toLowerCase() === preset.name.toLowerCase()
+                    );
+                    return (
+                      <button
+                        key={preset.name}
+                        type="button"
+                        disabled={exists}
+                        onClick={() => openCreatePlanModal(preset)}
+                        className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition flex items-center gap-1.5 ${
+                          exists
+                            ? "bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed"
+                            : "bg-sky-50/70 hover:bg-sky-100 text-[#1D68BD] border-sky-200"
+                        }`}
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>{preset.name}</span>
+                        <span className="text-[10px] opacity-75">
+                          ({exists ? "Added" : `₹${preset.price}`})
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            ))}
+            )}
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm divide-y divide-slate-100">
+            {plans.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-400">
+                No membership plans found. Click &ldquo;Add New Plan&rdquo; to create your first plan.
+              </div>
+            ) : (
+              plans.map((pl) => {
+                const issuedCount = pl._count?.passes ?? 0;
+                return (
+                  <div
+                    key={pl.id}
+                    className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-extrabold text-slate-900 text-sm">{pl.name}</span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            pl.planType === "SESSION_PACK"
+                              ? "bg-violet-50 text-violet-700 border border-violet-200"
+                              : "bg-sky-50 text-sky-700 border border-sky-200"
+                          }`}
+                        >
+                          {pl.planType === "SESSION_PACK" ? "SESSION PACK" : "UNLIMITED"}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            pl.isActive
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              : "bg-slate-100 text-slate-500 border border-slate-200"
+                          }`}
+                        >
+                          {pl.isActive ? "Active" : "Disabled"}
+                        </span>
+                        <span className="text-[10px] font-semibold text-slate-400">
+                          {issuedCount} {issuedCount === 1 ? "pass" : "passes"} issued
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-bold text-slate-800">₹{pl.price}</span>
+                        <span>•</span>
+                        <span>{pl.validityDays} Days validity</span>
+                        <span>•</span>
+                        <span>
+                          {pl.totalSessions
+                            ? `${pl.totalSessions} Visits (₹${Math.round(pl.price / pl.totalSessions)}/visit)`
+                            : "Unlimited Daily Visits"}
+                        </span>
+                        <span>•</span>
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-slate-400" />
+                          {pl.sessionDurationHours}h / visit
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 self-end sm:self-auto">
+                      {pl.isActive && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIssueForm((f) => ({ ...f, planId: pl.id }));
+                            setShowIssueModal(true);
+                          }}
+                          className="px-3 py-1.5 rounded-xl font-bold bg-sky-50 hover:bg-sky-100 text-[#1D68BD] border border-sky-200"
+                        >
+                          Issue Pass
+                        </button>
+                      )}
+                      {isOwner && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEditPlanModal(pl)}
+                            className="px-3 py-1.5 rounded-xl font-bold border border-slate-200 text-slate-700 hover:bg-slate-100 inline-flex items-center gap-1"
+                          >
+                            <Edit3 className="w-3 h-3" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePlan(pl)}
+                            className={`px-3 py-1.5 rounded-xl font-bold border ${
+                              pl.isActive
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                                : "bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200"
+                            }`}
+                          >
+                            {pl.isActive ? "Active" : "Enable"}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
       ) : (
-        <div className="bg-white rounded-3xl border border-white shadow-sm overflow-hidden">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-700">
               <thead className="bg-slate-50/70 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
@@ -539,8 +714,8 @@ export default function AdminMembershipsPage() {
                           <div className="text-[11px] text-slate-500 font-mono">{p.customerPhone}</div>
                         </td>
                         <td className="px-5 py-3.5 font-semibold">{p.plan?.name}</td>
-                        <td className="px-5 py-3.5 font-mono text-[11px]">
-                          {p.startDate} → {p.expiryDate}
+                        <td className="px-5 py-3.5 font-mono text-xs text-slate-600">
+                          {p.startDate} to {p.expiryDate}
                         </td>
                         <td className="px-5 py-3.5 font-mono font-bold">
                           {p.totalSessions !== null && p.totalSessions !== undefined
@@ -592,16 +767,26 @@ export default function AdminMembershipsPage() {
                             )}
                             <button
                               type="button"
+                              disabled={p.status === "SUSPENDED"}
                               onClick={() => {
+                                const firstActive = plans.find((pl) => pl.isActive);
+                                const origIsActive = plans.some(
+                                  (pl) => pl.id === p.planId && pl.isActive
+                                );
                                 setRenewTarget(p);
-                                setRenewPlanId(p.planId);
+                                setRenewPlanId(origIsActive ? p.planId : firstActive?.id || "");
                                 setRenewMethod("CASH");
                               }}
-                              className="px-2.5 py-1 bg-[#1D68BD] hover:bg-[#155299] text-white rounded-lg font-bold text-[11px]"
+                              title={
+                                p.status === "SUSPENDED"
+                                  ? "Reactivate suspended pass before renewing"
+                                  : "Renew pass"
+                              }
+                              className="px-2.5 py-1 bg-[#1D68BD] hover:bg-[#155299] disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg font-bold text-[11px]"
                             >
                               Renew
                             </button>
-                            {isOwner && (
+                            {isOwner && (p.status === "ACTIVE" || p.status === "SUSPENDED") && (
                               <button
                                 type="button"
                                 onClick={() => handleToggleSuspend(p.id)}
@@ -626,7 +811,7 @@ export default function AdminMembershipsPage() {
       {/* Issue Pass Modal */}
       {showIssueModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
-          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-sky-50/50">
               <div className="flex items-center gap-2 font-extrabold text-sm text-slate-900">
                 <Ticket className="w-4 h-4 text-[#1D68BD]" />
@@ -638,22 +823,49 @@ export default function AdminMembershipsPage() {
             </div>
             <form onSubmit={handleIssuePass} className="p-6 space-y-3 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Select Plan</label>
-                <select
-                  required
-                  value={issueForm.planId}
-                  onChange={(e) => setIssueForm({ ...issueForm, planId: e.target.value })}
-                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                >
-                  {plans
-                    .filter((p) => p.isActive)
-                    .map((pl) => (
-                      <option key={pl.id} value={pl.id}>
-                        {pl.name} — ₹{pl.price} ({pl.validityDays}d
-                        {pl.totalSessions ? `, ${pl.totalSessions} visits` : ", Unlimited"})
-                      </option>
-                    ))}
-                </select>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block font-bold text-slate-700">Select Plan</label>
+                  {isOwner && (
+                    <button
+                      type="button"
+                      onClick={() => openCreatePlanModal()}
+                      className="text-[11px] font-bold text-[#1D68BD] hover:underline inline-flex items-center gap-1"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Add New Plan</span>
+                    </button>
+                  )}
+                </div>
+                {plans.filter((p) => p.isActive).length === 0 ? (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold flex items-center justify-between gap-2">
+                    <span>No active membership plans available.</span>
+                    {isOwner && (
+                      <button
+                        type="button"
+                        onClick={() => openCreatePlanModal()}
+                        className="px-2.5 py-1 rounded-lg bg-[#1D68BD] text-white font-bold shrink-0"
+                      >
+                        + Add Plan
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <select
+                    required
+                    value={issueForm.planId}
+                    onChange={(e) => setIssueForm({ ...issueForm, planId: e.target.value })}
+                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                  >
+                    {plans
+                      .filter((p) => p.isActive)
+                      .map((pl) => (
+                        <option key={pl.id} value={pl.id}>
+                          {pl.name} — ₹{pl.price} ({pl.validityDays}d
+                          {pl.totalSessions ? `, ${pl.totalSessions} visits` : ", Unlimited"})
+                        </option>
+                      ))}
+                  </select>
+                )}
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Full Name</label>
@@ -701,12 +913,41 @@ export default function AdminMembershipsPage() {
                   <option value="UPI">UPI</option>
                 </select>
               </div>
+              {existingActiveForPhone && (
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold">
+                  Active pass <span className="font-mono">{existingActiveForPhone.id}</span> already
+                  exists for {issuePhone10} ({existingActiveForPhone.plan?.name}). Use{" "}
+                  <strong>Renew</strong> to extend it, or continue to issue an additional pass.
+                </div>
+              )}
+              {selectedIssuePlan && (
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-[11px] flex items-center justify-between">
+                  <span>
+                    {selectedIssuePlan.validityDays}d validity •{" "}
+                    {selectedIssuePlan.totalSessions
+                      ? `${selectedIssuePlan.totalSessions} visits`
+                      : "Unlimited"}
+                  </span>
+                  <span className="font-mono font-extrabold text-slate-900">
+                    Due ₹{selectedIssuePlan.price}
+                  </span>
+                </div>
+              )}
+              {(issueForm.customerName || issueForm.customerPhone) && issueValidation.error && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold">
+                  {issueValidation.error}
+                </div>
+              )}
               <button
                 type="submit"
-                disabled={submitting}
-                className="w-full py-3 bg-[#1D68BD] hover:bg-[#155299] text-white font-bold rounded-2xl mt-2"
+                disabled={submitting || !selectedIssuePlan || Boolean(issueValidation.error)}
+                className="w-full py-3 bg-[#1D68BD] hover:bg-[#155299] disabled:opacity-50 text-white font-bold rounded-2xl mt-2"
               >
-                {submitting ? "Issuing Pass..." : "Collect Payment & Issue QR Pass"}
+                {submitting
+                  ? "Issuing Pass..."
+                  : selectedIssuePlan
+                  ? `Collect ₹${selectedIssuePlan.price} & Issue QR Pass`
+                  : "Collect Payment & Issue QR Pass"}
               </button>
             </form>
           </div>
@@ -716,7 +957,7 @@ export default function AdminMembershipsPage() {
       {/* Renew Modal */}
       {renewTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
-          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
               <div className="font-extrabold text-sm text-slate-900">
                 Renew {renewTarget.id} ({renewTarget.customerName})
@@ -726,9 +967,15 @@ export default function AdminMembershipsPage() {
               </button>
             </div>
             <form onSubmit={handleRenewPass} className="p-6 space-y-3 text-xs">
+              {renewTarget.status === "SUSPENDED" && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold">
+                  This pass is suspended. An owner must reactivate it before renewal.
+                </div>
+              )}
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Renewal Plan</label>
                 <select
+                  required
                   value={renewPlanId}
                   onChange={(e) => setRenewPlanId(e.target.value)}
                   className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
@@ -737,7 +984,8 @@ export default function AdminMembershipsPage() {
                     .filter((p) => p.isActive)
                     .map((pl) => (
                       <option key={pl.id} value={pl.id}>
-                        {pl.name} — ₹{pl.price}
+                        {pl.name} — ₹{pl.price} ({pl.validityDays}d
+                        {pl.totalSessions ? `, +${pl.totalSessions} visits` : ", Unlimited"})
                       </option>
                     ))}
                 </select>
@@ -755,10 +1003,192 @@ export default function AdminMembershipsPage() {
               </div>
               <button
                 type="submit"
-                disabled={submitting}
-                className="w-full py-3 bg-[#1D68BD] hover:bg-[#155299] text-white font-bold rounded-2xl"
+                disabled={submitting || !renewPlanId || renewTarget.status === "SUSPENDED"}
+                className="w-full py-3 bg-[#1D68BD] hover:bg-[#155299] disabled:opacity-50 text-white font-bold rounded-2xl"
               >
                 {submitting ? "Renewing..." : "Confirm Renewal & Print Slip"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Create / Edit Plan Modal */}
+      {showPlanModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-sky-50/50">
+              <div className="flex items-center gap-2 font-bold text-sm text-slate-900">
+                <Ticket className="w-4 h-4 text-[#1D68BD]" />
+                <span>{editingPlanId ? "Edit Membership Plan" : "Add New Membership Plan"}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPlanModal(false);
+                  setEditingPlanId(null);
+                }}
+              >
+                <X className="w-4 h-4 text-slate-500" />
+              </button>
+            </div>
+            <form onSubmit={handleSavePlan} className="p-6 space-y-4 text-xs">
+              {!editingPlanId && (
+                <div>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Quick Fill Template
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {MEMBERSHIP_PLAN_PRESETS.map((preset) => (
+                      <button
+                        key={preset.name}
+                        type="button"
+                        onClick={() => setPlanForm({ ...preset })}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-sky-50 text-slate-700 hover:text-[#1D68BD] border border-slate-200 font-semibold text-[11px]"
+                      >
+                        {preset.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Plan Name</label>
+                <input
+                  type="text"
+                  required
+                  maxLength={80}
+                  placeholder="e.g. Kids Summer 15-Pack"
+                  value={planForm.name}
+                  onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })}
+                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Plan Type</label>
+                  <select
+                    value={planForm.planType}
+                    onChange={(e) => {
+                      const nextType: MembershipPlanType =
+                        e.target.value === "SESSION_PACK" ? "SESSION_PACK" : "UNLIMITED_MONTHLY";
+                      setPlanForm({
+                        ...planForm,
+                        planType: nextType,
+                        totalSessions:
+                          nextType === "SESSION_PACK" ? planForm.totalSessions || 10 : null,
+                      });
+                    }}
+                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                  >
+                    <option value="UNLIMITED_MONTHLY">Unlimited Days</option>
+                    <option value="SESSION_PACK">Session Punch Pack</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Plan Price (₹)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={500000}
+                    required
+                    value={planForm.price || ""}
+                    onChange={(e) => setPlanForm({ ...planForm, price: Number(e.target.value) })}
+                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Validity (Days)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={365}
+                    required
+                    value={planForm.validityDays || ""}
+                    onChange={(e) =>
+                      setPlanForm({ ...planForm, validityDays: Number(e.target.value) })
+                    }
+                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    {planForm.planType === "SESSION_PACK" ? "Total Visits" : "Visit Allowance"}
+                  </label>
+                  {planForm.planType === "SESSION_PACK" ? (
+                    <input
+                      type="number"
+                      min={1}
+                      max={500}
+                      required
+                      value={planForm.totalSessions || ""}
+                      onChange={(e) =>
+                        setPlanForm({ ...planForm, totalSessions: Number(e.target.value) })
+                      }
+                      className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold"
+                    />
+                  ) : (
+                    <div className="px-3 py-2.5 bg-slate-100 border border-slate-200 rounded-xl font-bold text-slate-500">
+                      Unlimited
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Hours / Visit</label>
+                  <input
+                    type="number"
+                    min={0.5}
+                    max={12}
+                    step={0.5}
+                    required
+                    value={planForm.sessionDurationHours || ""}
+                    onChange={(e) =>
+                      setPlanForm({ ...planForm, sessionDurationHours: Number(e.target.value) })
+                    }
+                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold"
+                  />
+                </div>
+              </div>
+
+              <div
+                className={`p-3 rounded-2xl border text-[11px] ${
+                  planValidation.error
+                    ? "bg-rose-50 border-rose-200 text-rose-700 font-semibold"
+                    : "bg-slate-50 border-slate-200 text-slate-600"
+                }`}
+              >
+                {planValidation.error ? (
+                  <span>{planValidation.error}</span>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      Valid during <strong>Public Swimming Hours</strong> •{" "}
+                      <strong>{planForm.sessionDurationHours}h</strong> per check-in
+                    </span>
+                    <span className="font-mono font-bold text-slate-900">
+                      {planForm.planType === "SESSION_PACK" && (planForm.totalSessions || 0) > 0
+                        ? `~₹${Math.round(planForm.price / (planForm.totalSessions || 1))}/visit`
+                        : `~₹${Math.round(planForm.price / Math.max(1, planForm.validityDays))}/day`}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting || Boolean(planValidation.error)}
+                className="w-full py-3 bg-[#1D68BD] hover:bg-[#155299] disabled:opacity-50 text-white font-bold rounded-2xl"
+              >
+                {submitting
+                  ? "Saving Plan..."
+                  : editingPlanId
+                  ? "Save Plan Changes"
+                  : "Create Membership Plan"}
               </button>
             </form>
           </div>

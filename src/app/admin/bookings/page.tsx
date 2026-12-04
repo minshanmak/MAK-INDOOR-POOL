@@ -1,12 +1,15 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback, Suspense } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { getPoolDate, formatSlotTime } from "@/lib/timezone";
+import { offlineStore } from "@/lib/offline-store";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import StaffBookingModal from "@/components/admin/StaffBookingModal";
 import EditBookingModal from "@/components/admin/EditBookingModal";
 import CancelBookingModal from "@/components/admin/CancelBookingModal";
+import WalkInCheckoutModal, { WalkInCheckoutTarget } from "@/components/admin/WalkInCheckoutModal";
 import ThermalReceiptSlipModal, { ThermalSlipData } from "@/components/admin/ThermalReceiptSlip";
 import {
   Calendar,
@@ -16,6 +19,7 @@ import {
   IndianRupee,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   X,
   XCircle,
   Printer,
@@ -31,40 +35,45 @@ import {
   Check,
   Waves,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 
 function AdminBookingsContent() {
   const searchParams = useSearchParams();
   const todayStr = useMemo(() => getPoolDate(), []);
 
-  const queryParamSearch = searchParams.get("search") || searchParams.get("q") || "";
+  const queryParamFocus = searchParams.get("focus") || "";
+  const queryParamSearch = searchParams.get("search") || searchParams.get("q") || queryParamFocus || "";
   const queryParamDate = searchParams.get("date");
   const queryParamType = searchParams.get("type");
 
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const requestSeqRef = useRef(0);
   const [search, setSearch] = useState(queryParamSearch);
   const [filterType, setFilterType] = useState<"ALL" | "PUBLIC" | "FAMILY">(
     queryParamType === "PUBLIC" || queryParamType === "FAMILY" ? queryParamType : "ALL"
   );
   const [filterStatus, setFilterStatus] = useState("ALL");
-  const [selectedDate, setSelectedDate] = useState(queryParamDate || todayStr);
+  const [selectedDate, setSelectedDate] = useState(
+    queryParamDate !== null ? queryParamDate : queryParamFocus ? "" : todayStr
+  );
   const [filterPendingBalanceOnly, setFilterPendingBalanceOnly] = useState(false);
 
   // Sync with URL search params changes
   useEffect(() => {
-    const q = searchParams.get("search") || searchParams.get("q") || searchParams.get("focus");
+    const focus = searchParams.get("focus");
+    const q = searchParams.get("search") || searchParams.get("q") || focus;
     const d = searchParams.get("date");
     const t = searchParams.get("type");
     if (q !== null && q !== undefined) {
       setSearch(q);
       // Clear today date filter when deep-linking directly by booking ID focus
-      if (searchParams.get("focus") && !d) {
+      if (focus && d === null) {
         setSelectedDate("");
       }
     }
-    if (d) setSelectedDate(d);
+    if (d !== null) setSelectedDate(d);
     if (t === "PUBLIC" || t === "FAMILY" || t === "ALL") setFilterType(t as any);
   }, [searchParams]);
 
@@ -81,40 +90,71 @@ function AdminBookingsContent() {
   // Edit Booking Modal & Toast State
   const [editingBooking, setEditingBooking] = useState<any | null>(null);
   const [cancellingBooking, setCancellingBooking] = useState<any | null>(null);
+  const [checkoutBookingTarget, setCheckoutBookingTarget] = useState<WalkInCheckoutTarget | null>(null);
   const [thermalSlip, setThermalSlip] = useState<ThermalSlipData | null>(null);
   const [userRole, setUserRole] = useState<string>("STAFF");
+  const [userPermissions, setUserPermissions] = useState<string[]>([]);
+  const [poolBrand, setPoolBrand] = useState({
+    poolName: "M.A.K Indoor Pool",
+    contactPhone: "+91 99477 14716",
+    defaultPublicRate: 150,
+  });
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Fetch current user role for RBAC actions
+  // Fetch current user role, permissions & pool branding
   useEffect(() => {
     fetch("/api/auth/me")
       .then((res) => res.json())
       .then((data) => {
         if (data?.user?.role) setUserRole(data.user.role);
+        if (Array.isArray(data?.user?.permissions)) setUserPermissions(data.user.permissions);
+      })
+      .catch(() => {});
+    fetch("/api/pool-config")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((cfg) => {
+        if (cfg) {
+          setPoolBrand({
+            poolName: cfg.poolName || "M.A.K Indoor Pool",
+            contactPhone: cfg.contactPhone || "+91 99477 14716",
+            defaultPublicRate: cfg.defaultPublicRate ?? 150,
+          });
+        }
       })
       .catch(() => {});
   }, []);
 
-  const isOwnerOrAdmin = userRole === "POOL_OWNER" || userRole === "SUPER_ADMIN";
+  const permissionsJson = useMemo(
+    () => (userPermissions.length > 0 ? JSON.stringify(userPermissions) : null),
+    [userPermissions]
+  );
+
+  const canCreateBooking = hasPermission(userRole, permissionsJson, PERMISSIONS.BOOKINGS_CREATE);
+  const canEditBooking = hasPermission(userRole, permissionsJson, PERMISSIONS.BOOKINGS_EDIT);
+  const canCheckInBooking =
+    hasPermission(userRole, permissionsJson, PERMISSIONS.WALKIN_MANAGE) ||
+    hasPermission(userRole, permissionsJson, PERMISSIONS.BOOKINGS_EDIT);
+  const canCollectPayment = hasPermission(userRole, permissionsJson, PERMISSIONS.PAYMENTS_CREATE);
+  const canApproveCancel = hasPermission(userRole, permissionsJson, PERMISSIONS.BOOKINGS_CANCEL_APPROVE);
 
   const handleCopyId = (id: string) => {
-    navigator.clipboard.writeText(id);
+    navigator.clipboard?.writeText?.(id);
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
   };
 
   const handleWhatsAppPass = (b: any) => {
-    const origin = typeof window !== "undefined" ? window.location.origin : "https://makindoorpool.com";
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
     const passUrl = `${origin}/booking-status?ref=${b.id}&phone=${b.customerPhone}`;
     const text =
-      `🏊‍♂️ *M.A.K INDOOR POOL - DIGITAL PASS*\n` +
+      `*${poolBrand.poolName.toUpperCase()} - DIGITAL PASS*\n` +
       `Pass ID: *${b.id}*\n` +
       `Date: *${b.bookingDate}* (${formatSlotTime(b.startTime)} – ${formatSlotTime(b.endTime)})\n` +
       `Swimmers: *${b.guestCount} Guests*\n` +
       `Paid: ₹${b.totalPaid} | Balance: ₹${b.balanceAmount}\n\n` +
       `Show QR Pass at counter: \n${passUrl}\n\n` +
-      `Help / Enquiry: +91 99477 14716`;
+      `Help / Enquiry: ${poolBrand.contactPhone}`;
     const cleanPhone = b.customerPhone.replace(/\D/g, "").slice(-10);
     window.open(`https://wa.me/91${cleanPhone}?text=${encodeURIComponent(text)}`, "_blank");
   };
@@ -140,18 +180,37 @@ function AdminBookingsContent() {
   };
 
   const fetchBookings = useCallback(async () => {
+    const reqId = ++requestSeqRef.current;
     setLoading(true);
     try {
       let url = `/api/admin/bookings?type=${filterType}&status=${filterStatus}`;
       if (search) url += `&search=${encodeURIComponent(search)}`;
       if (selectedDate) url += `&date=${selectedDate}`;
       const res = await fetch(url);
-      const data = await res.json();
-      setBookings(data.bookings || []);
-    } catch (err) {
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to load bookings ledger.");
+      }
+      if (reqId === requestSeqRef.current) {
+        const fetched = data.bookings || [];
+        setBookings(fetched);
+        setLoadError(null);
+        if (!search && filterStatus === "ALL" && filterType === "ALL" && (!selectedDate || selectedDate === todayStr)) {
+          const todays = fetched.filter((b: any) => b.bookingDate === todayStr);
+          if (todays.length > 0) {
+            offlineStore.cacheTodayBookings(todays);
+          }
+        }
+      }
+    } catch (err: any) {
       console.error("Error fetching bookings", err);
+      if (reqId === requestSeqRef.current) {
+        setLoadError(err.message || "Unable to load bookings right now.");
+      }
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [filterType, filterStatus, selectedDate, search]);
 
@@ -217,14 +276,48 @@ function AdminBookingsContent() {
     }
   };
 
-  const handleCheckoutBooking = async (bookingId: string) => {
+  const handleCheckoutBooking = async (b: any) => {
+    const heldOrders = (b.addonOrders || []).filter((o: any) => o.depositStatus === "HELD");
+    const safeEndTime = b.endTime === "24:00" ? "23:59:59" : `${b.endTime}:00`;
+    const plannedEndIso = `${b.bookingDate}T${safeEndTime}+05:30`;
+    const plannedEndMs = new Date(plannedEndIso).getTime();
+    const overdueMinutes =
+      Number.isFinite(plannedEndMs) && Date.now() > plannedEndMs
+        ? Math.floor((Date.now() - plannedEndMs) / 60000)
+        : 0;
+    const needsSettlementModal = heldOrders.length > 0 || overdueMinutes > 5;
+
+    if (needsSettlementModal) {
+      setCheckoutBookingTarget({
+        id: b.id,
+        source: "ONLINE",
+        customerName: b.customerName,
+        customerPhone: b.customerPhone,
+        visitorCount: b.guestCount || 1,
+        durationHours: b.durationHours || 1,
+        collectedAmount: b.totalPaid || 0,
+        paymentMethod: b.payments?.[0]?.method || (b.isStaffCreated ? "CASH" : "GATEWAY"),
+        checkInTime: `${b.bookingDate}T${b.startTime}:00+05:30`,
+        plannedEndTime: null,
+        plannedEndTimeIso: plannedEndIso,
+        ratePerHour: poolBrand.defaultPublicRate || 150,
+        lockerNumber: b.lockerNumber || null,
+        overdueMinutes,
+        projectedOverstayCharge: 0,
+        isOverdue: overdueMinutes > 5,
+        isGracePeriod: overdueMinutes > 0 && overdueMinutes <= 5,
+        addonOrders: b.addonOrders || [],
+      });
+      return;
+    }
+
     try {
       const res = await fetch("/api/admin/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "CHECK_OUT_BOOKING",
-          bookingId,
+          bookingId: b.id,
         }),
       });
       const data = await res.json();
@@ -255,7 +348,7 @@ function AdminBookingsContent() {
 
     for (const b of bookings) {
       totalGuests += b.guestCount || 0;
-      if (b.notes?.includes("Checked in at") || b.checkInStatus === "CHECKED_IN") {
+      if (b.checkInStatus === "CHECKED_IN") {
         checkedInCount++;
       }
       if (b.balanceAmount > 0 && b.status !== "CANCELLED") {
@@ -280,7 +373,7 @@ function AdminBookingsContent() {
       {/* 1. Fast Analysis KPI Summary Ribbon */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {/* Metric 1: Total Bookings */}
-        <div className="bg-white p-4 rounded-3xl border border-slate-100 shadow-[0_4px_20px_rgba(20,60,110,0.04)] flex items-center gap-3">
+        <div className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm flex items-center gap-3">
           <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#1D68BD] flex items-center justify-center shrink-0">
             <Calendar className="w-5 h-5" />
           </div>
@@ -296,7 +389,7 @@ function AdminBookingsContent() {
         </div>
 
         {/* Metric 2: Expected Swimmers */}
-        <div className="bg-white p-4 rounded-3xl border border-slate-100 shadow-[0_4px_20px_rgba(20,60,110,0.04)] flex items-center gap-3">
+        <div className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm flex items-center gap-3">
           <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
             <Users className="w-5 h-5" />
           </div>
@@ -312,7 +405,7 @@ function AdminBookingsContent() {
         </div>
 
         {/* Metric 3: Admitted / In Pool */}
-        <div className="bg-white p-4 rounded-3xl border border-slate-100 shadow-[0_4px_20px_rgba(20,60,110,0.04)] flex items-center gap-3">
+        <div className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm flex items-center gap-3">
           <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-5 h-5" />
           </div>
@@ -330,9 +423,9 @@ function AdminBookingsContent() {
         {/* Metric 4: Pending Counter Balance */}
         <div
           onClick={() => setFilterPendingBalanceOnly(!filterPendingBalanceOnly)}
-          className={`p-4 rounded-3xl border cursor-pointer transition-all ${filterPendingBalanceOnly
+          className={`p-4 rounded-xl border cursor-pointer transition-all ${filterPendingBalanceOnly
             ? "bg-amber-100/70 border-amber-300 ring-2 ring-amber-400"
-            : "bg-white border-slate-100 shadow-[0_4px_20px_rgba(20,60,110,0.04)] hover:border-amber-200"
+            : "bg-white border-slate-100 shadow-sm hover:border-amber-200"
             } flex items-center gap-3`}
           title="Click to filter bookings with pending balance"
         >
@@ -369,7 +462,7 @@ function AdminBookingsContent() {
             }}
             className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${filterType === "ALL" && !filterPendingBalanceOnly
               ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)]"
+              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
               }`}
           >
             All Bookings
@@ -379,7 +472,7 @@ function AdminBookingsContent() {
             onClick={() => setFilterType("PUBLIC")}
             className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${filterType === "PUBLIC"
               ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)]"
+              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
               }`}
           >
             Public Swimming
@@ -389,7 +482,7 @@ function AdminBookingsContent() {
             onClick={() => setFilterType("FAMILY")}
             className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${filterType === "FAMILY"
               ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)]"
+              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
               }`}
           >
             Family Booking
@@ -405,7 +498,7 @@ function AdminBookingsContent() {
             }}
             className={`px-3.5 py-2 rounded-2xl text-xs font-bold transition-all inline-flex items-center gap-1.5 ${selectedDate === todayStr
               ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)]"
+              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
               }`}
           >
             <Calendar className="w-3.5 h-3.5" />
@@ -422,18 +515,20 @@ function AdminBookingsContent() {
             <span>Scan QR</span>
           </Link>
 
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className="bg-[#1D68BD] hover:bg-[#155299] active:scale-95 text-white font-extrabold px-4 py-2 rounded-2xl text-xs shadow-md shadow-blue-700/20 transition flex items-center gap-2 shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>New Booking</span>
-          </button>
+          {canCreateBooking && (
+            <button
+              onClick={() => setShowCreateModal(true)}
+              className="bg-[#1D68BD] hover:bg-[#155299] active:scale-95 text-white font-extrabold px-4 py-2 rounded-2xl text-xs shadow-md shadow-blue-700/20 transition flex items-center gap-2 shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>New Booking</span>
+            </button>
+          )}
         </div>
       </div>
 
       {/* 3. Filter Bar (Date Picker, Status, Search) */}
-      <div className="bg-white p-3.5 rounded-3xl border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)] flex flex-col md:flex-row items-center justify-between gap-3 text-xs">
+      <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
           {/* Date Picker with Quick Toggle */}
           <div className="flex items-center gap-1.5">
@@ -548,8 +643,25 @@ function AdminBookingsContent() {
         </div>
       )}
 
+      {/* API Load Error Notice */}
+      {loadError && (
+        <div className="px-4 py-3 bg-rose-50 border border-rose-200 text-rose-900 rounded-2xl flex items-center justify-between gap-3 text-xs font-medium">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => fetchBookings()}
+            className="px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-[11px] font-bold shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* 4. Bookings Ledger Table (Zero Unwanted Wrapping & High Contrast) */}
-      <div className="bg-white rounded-3xl border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)] overflow-hidden">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         {loading ? (
           <div className="p-8 text-center text-slate-400 text-xs">Loading bookings ledger...</div>
         ) : displayedBookings.length > 0 ? (
@@ -569,7 +681,7 @@ function AdminBookingsContent() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {displayedBookings.map((b) => {
-                  const isCheckedIn = b.notes?.includes("Checked in at") || b.checkInStatus === "CHECKED_IN";
+                  const isCheckedIn = b.checkInStatus === "CHECKED_IN";
                   const isToday = b.bookingDate === todayStr;
                   const isPast = b.bookingDate < todayStr;
                   const isFuture = b.bookingDate > todayStr;
@@ -584,15 +696,15 @@ function AdminBookingsContent() {
                         <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-slate-600 font-semibold tabular-nums">
                           <span>{b.bookingDate}</span>
                           {isToday ? (
-                            <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
                               Today
                             </span>
                           ) : isPast ? (
-                            <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200">
                               Past Date
                             </span>
                           ) : (
-                            <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
                               Upcoming
                             </span>
                           )}
@@ -701,7 +813,7 @@ function AdminBookingsContent() {
                           {b.status === "CONFIRMED" && b.cancellationReason && (
                             <span
                               title={b.cancellationReason}
-                              className="px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-amber-50 text-amber-800 border border-amber-300 shadow-sm flex items-center gap-1"
+                              className="px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-amber-50 text-amber-800 border border-amber-300 shadow-sm flex items-center gap-1"
                             >
                               <AlertCircle className="w-2.5 h-2.5 text-amber-600 shrink-0" />
                               <span>Cancel Pending</span>
@@ -759,7 +871,9 @@ function AdminBookingsContent() {
                                   totalAmount: b.totalAmount,
                                   paidAmount: b.totalPaid,
                                   balanceAmount: b.balanceAmount,
-                                  paymentMethod: b.paymentStatus,
+                                  paymentMethod:
+                                    b.payments?.[0]?.method ||
+                                    (b.isStaffCreated ? "CASH" : "GATEWAY"),
                                 })
                               }
                               title="Print 80mm Thermal Slip"
@@ -768,8 +882,8 @@ function AdminBookingsContent() {
                               <Printer className="w-3.5 h-3.5" />
                             </button>
 
-                            {/* Edit Booking (Staff Only) */}
-                            {b.status !== "CANCELLED" && (
+                            {/* Edit Booking (Confirmed Only + BOOKINGS_EDIT) */}
+                            {canEditBooking && b.status === "CONFIRMED" && (
                               <button
                                 type="button"
                                 onClick={() => setEditingBooking(b)}
@@ -781,11 +895,15 @@ function AdminBookingsContent() {
                             )}
 
                             {/* Cancel / Request Cancel Booking */}
-                            {b.status !== "CANCELLED" && b.status !== "COMPLETED" && !isCheckedIn && (
+                            {b.status === "CONFIRMED" && !isCheckedIn && (
                               <button
                                 type="button"
                                 onClick={() => setCancellingBooking(b)}
-                                title={isOwnerOrAdmin ? "Cancel Booking & Release Slot" : "Request Cancellation from Owner"}
+                                title={
+                                  canApproveCancel
+                                    ? "Cancel Booking & Release Slot"
+                                    : "Request Cancellation from Owner"
+                                }
                                 className="p-1 rounded-lg text-rose-600 hover:bg-rose-100 transition active:scale-95"
                               >
                                 <XCircle className="w-3.5 h-3.5" />
@@ -795,50 +913,67 @@ function AdminBookingsContent() {
 
                           {/* Primary Operational Action */}
                           {b.checkInStatus === "CHECKED_OUT" || b.status === "COMPLETED" ? (
-                            <span className="px-2.5 py-1 rounded-xl text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
-                              ✓ Completed
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>Completed</span>
                             </span>
                           ) : isCheckedIn ? (
-                            <button
-                              type="button"
-                              onClick={() => handleCheckoutBooking(b.id)}
-                              className="bg-slate-800 hover:bg-slate-900 active:scale-95 text-white font-bold px-2.5 py-1 rounded-xl text-[11px] shadow-sm transition whitespace-nowrap"
-                            >
-                              Check Out
-                            </button>
-                          ) : b.balanceAmount > 0 && b.status === "CONFIRMED" ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCollectingBooking(b);
-                                setCollectAmount(b.balanceAmount);
-                                setCollectError(null);
-                              }}
-                              className="bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold px-2.5 py-1 rounded-xl text-[11px] shadow-sm transition whitespace-nowrap"
-                            >
-                              Collect ₹{b.balanceAmount}
-                            </button>
-                          ) : b.status === "CONFIRMED" ? (
-                            isPast ? (
+                            canCheckInBooking ? (
                               <button
                                 type="button"
-                                onClick={() => setEditingBooking(b)}
-                                title="Booking was for a past date. Please edit/reschedule date to today before admitting."
-                                className="bg-amber-50 hover:bg-amber-100 active:scale-95 text-amber-900 border border-amber-300 font-bold px-2.5 py-1 rounded-xl text-[11px] shadow-sm transition whitespace-nowrap flex items-center gap-1"
+                                onClick={() => handleCheckoutBooking(b)}
+                                className="bg-slate-800 hover:bg-slate-900 active:scale-95 text-white font-bold px-2.5 py-1 rounded-xl text-[11px] shadow-sm transition whitespace-nowrap"
                               >
-                                <AlertCircle className="w-3 h-3 text-amber-600 shrink-0" />
-                                <span>Reschedule Date</span>
-                              </button>
-                            ) : isFuture ? (
-                              <button
-                                type="button"
-                                onClick={() => setEditingBooking(b)}
-                                title="Booking is scheduled for a future date. Edit date to today before admitting."
-                                className="bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 border border-slate-300 font-bold px-2.5 py-1 rounded-xl text-[11px] shadow-sm transition whitespace-nowrap"
-                              >
-                                Reschedule Today
+                                Check Out
                               </button>
                             ) : (
+                              <span className="px-2.5 py-1 rounded-xl text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200 whitespace-nowrap">
+                                In Pool
+                              </span>
+                            )
+                          ) : b.balanceAmount > 0 && b.status === "CONFIRMED" ? (
+                            canCollectPayment ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCollectingBooking(b);
+                                  setCollectAmount(b.balanceAmount);
+                                  setCollectError(null);
+                                }}
+                                className="bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold px-2.5 py-1 rounded-xl text-[11px] shadow-sm transition whitespace-nowrap"
+                              >
+                                Collect ₹{b.balanceAmount}
+                              </button>
+                            ) : (
+                              <span className="px-2.5 py-1 rounded-xl text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+                                Due ₹{b.balanceAmount}
+                              </span>
+                            )
+                          ) : b.status === "CONFIRMED" ? (
+                            isPast ? (
+                              canEditBooking ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingBooking(b)}
+                                  title="Booking was for a past date. Please edit/reschedule date to today before admitting."
+                                  className="bg-amber-50 hover:bg-amber-100 active:scale-95 text-amber-900 border border-amber-300 font-bold px-2.5 py-1 rounded-xl text-[11px] shadow-sm transition whitespace-nowrap flex items-center gap-1"
+                                >
+                                  <AlertCircle className="w-3 h-3 text-amber-600 shrink-0" />
+                                  <span>Reschedule Date</span>
+                                </button>
+                              ) : null
+                            ) : isFuture ? (
+                              canEditBooking ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingBooking(b)}
+                                  title="Booking is scheduled for a future date. Edit date to today before admitting."
+                                  className="bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 border border-slate-300 font-bold px-2.5 py-1 rounded-xl text-[11px] shadow-sm transition whitespace-nowrap"
+                                >
+                                  Reschedule Today
+                                </button>
+                              ) : null
+                            ) : canCheckInBooking ? (
                               <button
                                 type="button"
                                 onClick={() => handleAdmitBooking(b.id)}
@@ -846,7 +981,7 @@ function AdminBookingsContent() {
                               >
                                 Admit Guest
                               </button>
-                            )
+                            ) : null
                           ) : null}
                         </div>
                       </td>
@@ -866,7 +1001,7 @@ function AdminBookingsContent() {
       {/* Collect Balance Modal */}
       {collectingBooking && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-white space-y-4">
+          <div className="bg-white rounded-xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h3 className="font-bold text-slate-900 text-sm">Collect Counter Balance</h3>
               <button
@@ -945,12 +1080,11 @@ function AdminBookingsContent() {
         </div>
       )}
 
-      {/* Modern Smart Staff Booking Modal */}
+      {/* Modern Smart Staff Booking Modal — keep open on success so QR/WhatsApp receipt confirmation works */}
       <StaffBookingModal
         isOpen={showCreateModal}
         onClose={() => setShowCreateModal(false)}
         onSuccess={() => {
-          setShowCreateModal(false);
           fetchBookings();
         }}
       />
@@ -974,16 +1108,57 @@ function AdminBookingsContent() {
         booking={cancellingBooking}
         isOpen={!!cancellingBooking}
         userRole={userRole}
+        canApproveCancel={canApproveCancel}
         onClose={() => setCancellingBooking(null)}
-        onSuccess={(data) => {
+        onSuccess={() => {
           setCancellingBooking(null);
           fetchBookings();
           setToastMsg(
-            isOwnerOrAdmin
+            canApproveCancel
               ? "Booking cancelled & slot released!"
               : "Cancellation request submitted for owner approval."
           );
           setTimeout(() => setToastMsg(null), 4000);
+        }}
+      />
+
+      {/* Overstay & Deposit Exit Settlement Modal (Online Bookings with held deposits/overstay) */}
+      <WalkInCheckoutModal
+        walkIn={checkoutBookingTarget}
+        onClose={() => setCheckoutBookingTarget(null)}
+        onCompleted={({ walkIn, overstayCollected, depositRefunded }) => {
+          setCheckoutBookingTarget(null);
+          setToastMsg(
+            `${walkIn.customerName || "Booking"} checked out.${
+              overstayCollected > 0 ? ` Overstay ₹${overstayCollected} settled.` : ""
+            }${depositRefunded > 0 ? ` Refunded ₹${depositRefunded} deposit.` : ""}`
+          );
+          setTimeout(() => setToastMsg(null), 4000);
+          fetchBookings();
+        }}
+        onOpenThermalSlip={(w, details) => {
+          const totalSettled = details.overstayCollected;
+          setThermalSlip({
+            title: "BOOKING EXIT SLIP",
+            receiptNumber: w.receiptNumber || undefined,
+            referenceId: w.id || checkoutBookingTarget?.id || "",
+            customerName: checkoutBookingTarget?.customerName || w.customerName || "Guest",
+            customerPhone: checkoutBookingTarget?.customerPhone || w.customerPhone || null,
+            sessionType: "ONLINE BOOKING",
+            dateStr: todayStr,
+            guests: checkoutBookingTarget?.visitorCount || 1,
+            lockerNumber: checkoutBookingTarget?.lockerNumber || null,
+            lineItems: [
+              ...(totalSettled > 0 ? [{ label: "Overstay Settled", amount: totalSettled }] : []),
+              ...(details.depositRefunded > 0
+                ? [{ label: "Deposit Returned", amount: details.depositRefunded }]
+                : []),
+            ],
+            totalAmount: totalSettled,
+            paidAmount: totalSettled,
+            refundedDeposit: details.depositRefunded || undefined,
+            paymentMethod: details.overstayPaymentMethod || checkoutBookingTarget?.paymentMethod || "CASH",
+          });
         }}
       />
 

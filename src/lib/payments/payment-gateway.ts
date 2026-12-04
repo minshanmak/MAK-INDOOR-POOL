@@ -60,6 +60,44 @@ function timingSafeHexEqual(expectedHex: string, actualHex?: string): boolean {
   }
 }
 
+function getOrderSigningSecret(): string {
+  return (
+    process.env.JWT_SECRET ||
+    "mak_pool_development_jwt_secret_key_32_characters_long_min_security"
+  );
+}
+
+export function signSimulatedOrderId(referenceId: string, amount: number): string {
+  const cleanAmount = Math.round(Number(amount) * 100) / 100;
+  const ts = Date.now().toString(36);
+  const sig = crypto
+    .createHmac("sha256", getOrderSigningSecret())
+    .update(`${referenceId}|${cleanAmount}|${ts}`)
+    .digest("hex")
+    .slice(0, 16);
+  return `order_sim_${ts}_${sig}`;
+}
+
+export function verifySimulatedOrderId(
+  orderId: string,
+  referenceId: string,
+  amount: number
+): boolean {
+  const cleanAmount = Math.round(Number(amount) * 100) / 100;
+  if (orderId === `order_zero_${referenceId}` && cleanAmount === 0) {
+    return true;
+  }
+  const match = /^order_sim_([a-z0-9]+)_([a-f0-9]{16})$/.exec(orderId);
+  if (!match) return false;
+  const [, ts, sig] = match;
+  const expected = crypto
+    .createHmac("sha256", getOrderSigningSecret())
+    .update(`${referenceId}|${cleanAmount}|${ts}`)
+    .digest("hex")
+    .slice(0, 16);
+  return timingSafeHexEqual(expected, sig);
+}
+
 export class PaymentGatewayService {
   private getProvider(): string {
     return (process.env.PAYMENT_GATEWAY_PROVIDER || "SIMULATED").toUpperCase();
@@ -85,7 +123,7 @@ export class PaymentGatewayService {
     const provider = this.getProvider();
 
     if (provider === "SIMULATED") {
-      const orderId = `order_sim_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+      const orderId = signSimulatedOrderId(String(params.bookingId || "CHECKOUT"), cleanAmount);
       return {
         orderId,
         amount: cleanAmount,
@@ -115,6 +153,7 @@ export class PaymentGatewayService {
           currency: params.currency || "INR",
           receipt: String(params.bookingId || "CHECKOUT").slice(0, 40),
           notes: {
+            bookingId: String(params.bookingId || "CHECKOUT"),
             customerName: params.customerName || "Customer",
             customerPhone: params.customerPhone || "",
           },
@@ -149,7 +188,8 @@ export class PaymentGatewayService {
     params: VerifyPaymentParams
   ): Promise<PaymentVerificationResult> {
     const cleanAmount = Math.round(Number(params.amount) * 100) / 100;
-    if (!Number.isFinite(cleanAmount) || cleanAmount <= 0) {
+    const allowZeroHoldAdvance = Boolean(params.holdBookingInput) && cleanAmount === 0;
+    if (!Number.isFinite(cleanAmount) || cleanAmount < 0 || (cleanAmount === 0 && !allowZeroHoldAdvance)) {
       return {
         success: false,
         transactionRef: "",

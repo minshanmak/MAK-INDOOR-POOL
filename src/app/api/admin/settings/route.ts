@@ -2,6 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import {
+  getGatewayDiagnostics,
+  validateSettingsPayload,
+} from "@/lib/settings-validation";
+import { getPoolDate } from "@/lib/timezone";
+
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -9,11 +16,32 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const settings = await prisma.poolSetting.findUnique({
-    where: { id: "singleton_settings" },
-  });
+  const todayStr = getPoolDate();
+  const [settings, activeWalkIns, activeMembers, upcomingBookingsCount] = await Promise.all([
+    prisma.poolSetting.findUnique({
+      where: { id: "singleton_settings" },
+    }),
+    prisma.walkIn.count({ where: { status: "ACTIVE" } }),
+    prisma.memberCheckIn.count({ where: { status: "ACTIVE" } }),
+    prisma.booking.count({
+      where: {
+        bookingDate: { gte: todayStr },
+        status: { in: ["CONFIRMED", "HOLD"] },
+        checkInStatus: { not: "CHECKED_OUT" },
+      },
+    }),
+  ]);
 
-  return NextResponse.json({ settings });
+  const canManage = hasPermission(user.role, user.permissions, PERMISSIONS.SETTINGS_MANAGE);
+
+  return NextResponse.json({
+    settings,
+    operationalImpact: {
+      activeInPoolCount: activeWalkIns + activeMembers,
+      upcomingBookingsCount,
+    },
+    ...(canManage ? { gatewayStatus: getGatewayDiagnostics() } : {}),
+  });
 }
 
 export async function POST(req: NextRequest) {
@@ -34,171 +62,30 @@ export async function POST(req: NextRequest) {
     where: { id: "singleton_settings" },
   });
 
-  const numOr = (val: unknown, fallback: number): number => {
-    if (val === undefined || val === null || val === "") return fallback;
-    const n = Number(val);
-    return Number.isFinite(n) ? n : NaN;
-  };
-
-  const poolName =
-    typeof body.poolName === "string" && body.poolName.trim()
-      ? body.poolName.trim()
-      : existing?.poolName || "M.A.K Indoor Pool";
-  const address =
-    typeof body.address === "string" && body.address.trim()
-      ? body.address.trim()
-      : existing?.address || "M.A.K Indoor Pool, Kerala, India";
-  const contactPhone =
-    typeof body.contactPhone === "string" && body.contactPhone.trim()
-      ? body.contactPhone.trim()
-      : existing?.contactPhone || "+91 98765 43210";
-  const contactEmail =
-    typeof body.contactEmail === "string" && body.contactEmail.trim()
-      ? body.contactEmail.trim()
-      : existing?.contactEmail || "info@makindoorpool.com";
-
-  const openHour = numOr(body.openHour, existing?.openHour ?? 9);
-  const closeHour = numOr(body.closeHour, existing?.closeHour ?? 23);
-  const publicEndHour = numOr(body.publicEndHour, existing?.publicEndHour ?? 16);
-  const maxCapacity = numOr(body.maxCapacity, existing?.maxCapacity ?? 25);
-  const defaultPublicRate = numOr(body.defaultPublicRate, existing?.defaultPublicRate ?? 150);
-  const defaultFamilyBaseRate = numOr(
-    body.defaultFamilyBaseRate,
-    existing?.defaultFamilyBaseRate ?? 1500
-  );
-  const familyBaseGuests = numOr(body.familyBaseGuests, existing?.familyBaseGuests ?? 12);
-  const familyExtraRate = numOr(body.familyExtraRate, existing?.familyExtraRate ?? 100);
-  const familyAdvanceAmount = numOr(
-    body.familyAdvanceAmount,
-    existing?.familyAdvanceAmount ?? 750
-  );
-  const holdTtlMinutes = numOr(body.holdTtlMinutes, existing?.holdTtlMinutes ?? 15);
-  const cancellationCutoffHours = numOr(
-    body.cancellationCutoffHours,
-    existing?.cancellationCutoffHours ?? 12
-  );
-  const rescheduleCutoffHours = numOr(
-    body.rescheduleCutoffHours,
-    existing?.rescheduleCutoffHours ?? 6
-  );
-
-  const numericChecks = [
-    openHour,
-    closeHour,
-    publicEndHour,
-    maxCapacity,
-    defaultPublicRate,
-    defaultFamilyBaseRate,
-    familyBaseGuests,
-    familyExtraRate,
-    familyAdvanceAmount,
-    holdTtlMinutes,
-    cancellationCutoffHours,
-    rescheduleCutoffHours,
-  ];
-  if (numericChecks.some((v) => Number.isNaN(v) || v < 0)) {
+  const validated = validateSettingsPayload(body, existing);
+  if (validated.error || !validated.data) {
     return NextResponse.json(
-      { error: "All numeric settings must be valid non-negative numbers." },
+      { error: validated.error || "Invalid settings payload." },
       { status: 400 }
     );
   }
 
-  if (
-    !Number.isInteger(openHour) ||
-    !Number.isInteger(closeHour) ||
-    !Number.isInteger(publicEndHour) ||
-    openHour < 0 ||
-    openHour >= publicEndHour ||
-    publicEndHour > closeHour ||
-    closeHour > 24
-  ) {
-    return NextResponse.json(
-      {
-        error:
-          "Operating hours must satisfy: 0 <= Opening Hour < Public End Hour <= Closing Hour <= 24.",
-      },
-      { status: 400 }
-    );
-  }
-
-  if (
-    maxCapacity < 1 ||
-    defaultPublicRate <= 0 ||
-    defaultFamilyBaseRate <= 0 ||
-    familyBaseGuests < 1 ||
-    holdTtlMinutes < 1
-  ) {
-    return NextResponse.json(
-      {
-        error:
-          "Pool capacity, rates, family base guests, and hold TTL must be positive numbers.",
-      },
-      { status: 400 }
-    );
-  }
-
-  const maintenanceMode =
-    body.maintenanceMode !== undefined
-      ? Boolean(body.maintenanceMode)
-      : existing?.maintenanceMode ?? false;
-  const maintenanceMessage =
-    body.maintenanceMessage !== undefined
-      ? body.maintenanceMessage
-        ? String(body.maintenanceMessage).trim()
-        : null
-      : existing?.maintenanceMessage ?? null;
-  const galleryData =
-    body.galleryData !== undefined
-      ? typeof body.galleryData === "string"
-        ? body.galleryData
-        : JSON.stringify(body.galleryData)
-      : existing?.galleryData ?? undefined;
+  const data = validated.data;
+  const changed = validated.changedFields || [];
+  const auditSummary =
+    changed.length > 0
+      ? `Owner updated settings (${changed.join(", ")}). Public: ₹${data.defaultPublicRate}/hr, Family: ₹${data.defaultFamilyBaseRate}/hr, Cap: ${data.maxCapacity}, Maint: ${data.maintenanceMode}`
+      : `Owner saved settings (no field diffs).`;
 
   const updated = await prisma.$transaction(async (tx) => {
     const saved = await tx.poolSetting.upsert({
       where: { id: "singleton_settings" },
       create: {
         id: "singleton_settings",
-        poolName,
-        address,
-        contactPhone,
-        contactEmail,
-        openHour,
-        closeHour,
-        publicEndHour,
-        maxCapacity,
-        defaultPublicRate,
-        defaultFamilyBaseRate,
-        familyBaseGuests,
-        familyExtraRate,
-        familyAdvanceAmount,
-        holdTtlMinutes,
-        maintenanceMode,
-        maintenanceMessage,
-        cancellationCutoffHours,
-        rescheduleCutoffHours,
-        galleryData,
+        ...data,
       },
       update: {
-        poolName,
-        address,
-        contactPhone,
-        contactEmail,
-        openHour,
-        closeHour,
-        publicEndHour,
-        maxCapacity,
-        defaultPublicRate,
-        defaultFamilyBaseRate,
-        familyBaseGuests,
-        familyExtraRate,
-        familyAdvanceAmount,
-        holdTtlMinutes,
-        maintenanceMode,
-        maintenanceMessage,
-        cancellationCutoffHours,
-        rescheduleCutoffHours,
-        galleryData,
+        ...data,
       },
     });
 
@@ -209,7 +96,7 @@ export async function POST(req: NextRequest) {
         action: "UPDATE",
         performedByUserId: user.userId,
         userRole: user.role,
-        details: `Owner updated pool settings. Public rate: ₹${defaultPublicRate}/hr, Family rate: ₹${defaultFamilyBaseRate}/hr, Capacity: ${maxCapacity}, Maintenance: ${maintenanceMode}`,
+        details: auditSummary,
       },
     });
 

@@ -8,6 +8,7 @@ import { formatPoolDate } from "@/lib/timezone";
 export default function AdminCustomersPage() {
   const [customers, setCustomers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [showAddModal, setShowAddModal] = useState(false);
   const [newName, setNewName] = useState("");
@@ -18,15 +19,18 @@ export default function AdminCustomersPage() {
 
   const fetchCustomers = async () => {
     setLoading(true);
+    setListError(null);
     try {
       const url = search
         ? `/api/admin/customers?search=${encodeURIComponent(search)}`
         : "/api/admin/customers";
       const res = await fetch(url);
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to load customer directory.");
       setCustomers(data.customers || []);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      setListError(err?.message || "Failed to load customer directory.");
     } finally {
       setLoading(false);
     }
@@ -60,6 +64,18 @@ export default function AdminCustomersPage() {
 
   return (
     <div className="space-y-4 max-w-7xl mx-auto pb-12">
+      {listError && (
+        <div className="px-4 py-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-2">
+          <span>{listError}</span>
+          <button
+            type="button"
+            onClick={fetchCustomers}
+            className="px-3 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {/* Top Search & Add Customer Action Bar (Exact Mockup Match) */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
         <form onSubmit={handleSearch} className="relative flex-1 w-full max-w-md">
@@ -68,7 +84,7 @@ export default function AdminCustomersPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by name or phone..."
-            className="w-full pl-10 pr-4 py-2.5 bg-white border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)] rounded-2xl text-xs text-slate-900 focus:ring-2 focus:ring-[#1D68BD]/20 transition-all font-medium"
+            className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 shadow-sm rounded-2xl text-xs text-slate-900 focus:ring-2 focus:ring-[#1D68BD]/20 transition-all font-medium"
           />
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
         </form>
@@ -83,7 +99,7 @@ export default function AdminCustomersPage() {
       </div>
 
       {/* Customers Table (Exact Mockup Match) */}
-      <div className="bg-white rounded-3xl border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)] overflow-hidden">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         {loading ? (
           <div className="p-8 text-center text-slate-400 text-xs">Loading customer directory...</div>
         ) : customers.length > 0 ? (
@@ -128,7 +144,7 @@ export default function AdminCustomersPage() {
                       </td>
 
                       {/* Total Bookings */}
-                      <td className="px-5 py-3.5 font-black text-slate-900 tabular-nums">
+                      <td className="px-5 py-3.5 font-bold text-slate-900 tabular-nums">
                         {c.totalBookings}
                       </td>
 
@@ -160,7 +176,7 @@ export default function AdminCustomersPage() {
       {/* Add Customer Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-white space-y-4">
+          <div className="bg-white rounded-xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h3 className="font-bold text-slate-900 text-sm">Add Customer Profile</h3>
               <button

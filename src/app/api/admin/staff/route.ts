@@ -52,20 +52,25 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Forbidden: Owner only action" }, { status: 403 });
   }
 
-  const body = await req.json();
+  let body: any;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
+  }
   const { action, userId, name, phone, email, password, role, permissions, status } = body;
 
   if (action === "CREATE") {
-    if (!name || !phone || !password) {
+    if (!name || String(name).trim().length < 2 || !phone || !password) {
       return NextResponse.json(
-        { error: "Name, phone, and initial password are required." },
+        { error: "Name (min 2 chars), phone, and initial password are required." },
         { status: 400 }
       );
     }
 
-    if (String(password).length < 6) {
+    if (String(password).trim().length < 6) {
       return NextResponse.json(
-        { error: "Initial password must be at least 6 characters." },
+        { error: "Initial password must be at least 6 non-whitespace characters." },
         { status: 400 }
       );
     }
@@ -222,7 +227,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const cleanPermissions = permissions.filter((p): p is string => typeof p === "string");
+    const rawClean = permissions.filter((p): p is string => typeof p === "string");
     const nextRole =
       role === "STAFF" || role === "POOL_OWNER" || role === "SUPER_ADMIN"
         ? role
@@ -233,6 +238,13 @@ export async function POST(req: NextRequest) {
         { status: 403 }
       );
     }
+
+    // Empty array on STAFF revokes all permissions via explicit ["NONE"] marker unless resetToDefaults is requested
+    const resetToDefaults = Boolean(body.resetToDefaults);
+    const cleanPermissions =
+      nextRole === "STAFF" && rawClean.length === 0 && !resetToDefaults
+        ? ["NONE"]
+        : rawClean;
 
     const updated = await prisma.user.update({
       where: { id: userId },
@@ -264,9 +276,9 @@ export async function POST(req: NextRequest) {
   }
 
   if (action === "RESET_PASSWORD") {
-    if (!userId || !password || String(password).length < 6) {
+    if (!userId || !password || String(password).trim().length < 6) {
       return NextResponse.json(
-        { error: "userId and new password (min 6 characters) are required." },
+        { error: "userId and new password (min 6 non-whitespace characters) are required." },
         { status: 400 }
       );
     }

@@ -148,12 +148,13 @@ export async function POST(req: NextRequest) {
         const canReschedule =
           b.status === "CONFIRMED" &&
           b.checkInStatus === "PENDING" &&
-          hoursUntilBooking >= (settings?.rescheduleCutoffHours || 6);
+          hoursUntilBooking >= (settings?.rescheduleCutoffHours ?? 6);
 
         const canCancel =
           b.status === "CONFIRMED" &&
           b.checkInStatus === "PENDING" &&
-          hoursUntilBooking >= (settings?.cancellationCutoffHours || 12);
+          !b.cancellationReason?.includes("[REQUESTED BY CUSTOMER]") &&
+          hoursUntilBooking >= (settings?.cancellationCutoffHours ?? 12);
 
         return {
           booking: {
@@ -187,8 +188,8 @@ export async function POST(req: NextRequest) {
             canReschedule,
             canCancel,
             hoursUntilBooking: Math.round(hoursUntilBooking * 10) / 10,
-            rescheduleCutoffHours: settings?.rescheduleCutoffHours || 6,
-            cancellationCutoffHours: settings?.cancellationCutoffHours || 12,
+            rescheduleCutoffHours: settings?.rescheduleCutoffHours ?? 6,
+            cancellationCutoffHours: settings?.cancellationCutoffHours ?? 12,
           },
         };
       })

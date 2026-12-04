@@ -14,6 +14,22 @@ export const DEFAULT_PRICING: PricingConfig = {
   familyAdvanceAmount: 750,
 };
 
+/**
+ * Resolves authoritative PricingConfig from PoolSetting row without
+ * overriding valid zero values (e.g. familyExtraRate = 0).
+ */
+export function resolvePricingConfig(
+  settings?: Partial<PricingConfig> | null
+): PricingConfig {
+  return {
+    defaultPublicRate: settings?.defaultPublicRate ?? DEFAULT_PRICING.defaultPublicRate,
+    defaultFamilyBaseRate: settings?.defaultFamilyBaseRate ?? DEFAULT_PRICING.defaultFamilyBaseRate,
+    familyBaseGuests: settings?.familyBaseGuests ?? DEFAULT_PRICING.familyBaseGuests,
+    familyExtraRate: settings?.familyExtraRate ?? DEFAULT_PRICING.familyExtraRate,
+    familyAdvanceAmount: settings?.familyAdvanceAmount ?? DEFAULT_PRICING.familyAdvanceAmount,
+  };
+}
+
 export interface PricingCalculationResult {
   bookingType: "PUBLIC" | "FAMILY";
   durationHours: number;

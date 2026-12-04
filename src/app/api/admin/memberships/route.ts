@@ -4,14 +4,20 @@ import { getCurrentUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { getPoolDate } from "@/lib/timezone";
-import { normalizeIndianPhone10 } from "@/lib/phone";
 import { nextSequentialReceiptNumber } from "@/lib/booking-engine";
+import { closeStalePreviousDayWalkIns } from "@/lib/walkins";
+import { settleHeldAddonDepositsTx } from "@/lib/counter-addons";
 import {
   addDaysToIsoDate,
   admitMemberPass,
   ensureDefaultMembershipPlans,
   nextSequentialMemberPassId,
 } from "@/lib/memberships";
+import {
+  resolveMemberPassStatus,
+  validateMemberPassIssuePayload,
+  validateMembershipPlanPayload,
+} from "@/lib/membership-plans";
 
 export const dynamic = "force-dynamic";
 
@@ -33,20 +39,32 @@ export async function GET(req: NextRequest) {
   const includeInactivePlans = searchParams.get("allPlans") === "true";
 
   await ensureDefaultMembershipPlans();
+  await closeStalePreviousDayWalkIns(prisma);
 
-  // Auto-mark date-expired ACTIVE passes accurately
-  await prisma.memberPass.updateMany({
-    where: {
-      status: "ACTIVE",
-      expiryDate: { lt: todayStr },
-    },
-    data: { status: "EXPIRED" },
-  });
+  // Auto-mark date-expired or session-exhausted ACTIVE passes accurately
+  await Promise.all([
+    prisma.memberPass.updateMany({
+      where: {
+        status: "ACTIVE",
+        expiryDate: { lt: todayStr },
+      },
+      data: { status: "EXPIRED" },
+    }),
+    prisma.memberPass.updateMany({
+      where: {
+        status: "ACTIVE",
+        totalSessions: { not: null },
+        remainingSessions: { lte: 0 },
+      },
+      data: { status: "EXHAUSTED" },
+    }),
+  ]);
 
   const [plans, passes, activeCheckIns] = await Promise.all([
     prisma.membershipPlan.findMany({
       where: includeInactivePlans ? {} : { isActive: true },
-      orderBy: [{ price: "asc" }],
+      include: { _count: { select: { passes: true } } },
+      orderBy: [{ isActive: "desc" }, { price: "asc" }],
     }),
     prisma.memberPass.findMany({
       include: {
@@ -97,7 +115,7 @@ export async function POST(req: NextRequest) {
   const { action } = body;
 
   // 1. Owner-only Plan Management
-  if (action === "CREATE_PLAN" || action === "TOGGLE_PLAN") {
+  if (action === "CREATE_PLAN" || action === "UPDATE_PLAN" || action === "TOGGLE_PLAN") {
     if (!hasPermission(user.role, user.permissions, PERMISSIONS.SETTINGS_MANAGE)) {
       return NextResponse.json(
         { error: "Forbidden: Only Pool Owners can configure membership plans." },
@@ -114,38 +132,110 @@ export async function POST(req: NextRequest) {
       const updated = await prisma.membershipPlan.update({
         where: { id: planId },
         data: { isActive: !existing.isActive },
+        include: { _count: { select: { passes: true } } },
+      });
+      await prisma.auditLog.create({
+        data: {
+          entityType: "SETTING",
+          entityId: updated.id,
+          action: "UPDATE",
+          performedByUserId: user.userId,
+          userRole: user.role,
+          details: `${updated.isActive ? "Activated" : "Disabled"} membership plan "${updated.name}".`,
+        },
       });
       return NextResponse.json({ success: true, plan: updated });
     }
 
-    const name = String(body.name || "").trim();
-    const planType = body.planType === "SESSION_PACK" ? "SESSION_PACK" : "UNLIMITED_MONTHLY";
-    const validityDays = parseInt(String(body.validityDays ?? 30), 10);
-    const totalSessions =
-      planType === "SESSION_PACK" ? parseInt(String(body.totalSessions ?? 10), 10) : null;
-    const sessionDurationHours = parseFloat(String(body.sessionDurationHours ?? 1));
-    const price = Number(body.price);
+    const validation = validateMembershipPlanPayload(body);
+    if (!validation.data) {
+      return NextResponse.json({ error: validation.error || "Invalid plan data." }, { status: 400 });
+    }
+    const validated = validation.data;
 
-    if (!name || !Number.isInteger(validityDays) || validityDays < 1 || validityDays > 365) {
-      return NextResponse.json({ error: "Invalid plan name or validity days." }, { status: 400 });
+    if (action === "UPDATE_PLAN") {
+      const planId = String(body.planId || "").trim();
+      if (!planId) {
+        return NextResponse.json({ error: "Plan ID is required for update." }, { status: 400 });
+      }
+      const existing = await prisma.membershipPlan.findUnique({ where: { id: planId } });
+      if (!existing) {
+        return NextResponse.json({ error: "Membership plan not found." }, { status: 404 });
+      }
+      const duplicate = await prisma.membershipPlan.findFirst({
+        where: {
+          id: { not: planId },
+          name: { equals: validated.name, mode: "insensitive" },
+        },
+      });
+      if (duplicate) {
+        return NextResponse.json(
+          { error: `A plan named "${duplicate.name}" already exists.` },
+          { status: 409 }
+        );
+      }
+
+      const updated = await prisma.membershipPlan.update({
+        where: { id: planId },
+        data: {
+          name: validated.name,
+          planType: validated.planType,
+          validityDays: validated.validityDays,
+          totalSessions: validated.totalSessions,
+          sessionDurationHours: validated.sessionDurationHours,
+          price: validated.price,
+          isActive: typeof body.isActive === "boolean" ? body.isActive : existing.isActive,
+        },
+        include: { _count: { select: { passes: true } } },
+      });
+      await prisma.auditLog.create({
+        data: {
+          entityType: "SETTING",
+          entityId: updated.id,
+          action: "UPDATE",
+          performedByUserId: user.userId,
+          userRole: user.role,
+          details: `Updated membership plan "${updated.name}" (₹${updated.price}, ${updated.validityDays}d, ${
+            updated.totalSessions ? `${updated.totalSessions} visits` : "Unlimited"
+          }, ${updated.sessionDurationHours}h/visit).`,
+        },
+      });
+      return NextResponse.json({ success: true, plan: updated });
     }
-    if (planType === "SESSION_PACK" && (!Number.isInteger(totalSessions) || (totalSessions || 0) < 1)) {
-      return NextResponse.json({ error: "Session pack must have >= 1 session." }, { status: 400 });
-    }
-    if (!Number.isFinite(price) || price <= 0) {
-      return NextResponse.json({ error: "Plan price must be positive." }, { status: 400 });
+
+    const duplicate = await prisma.membershipPlan.findFirst({
+      where: { name: { equals: validated.name, mode: "insensitive" } },
+    });
+    if (duplicate) {
+      return NextResponse.json(
+        { error: `A plan named "${duplicate.name}" already exists.` },
+        { status: 409 }
+      );
     }
 
     const plan = await prisma.membershipPlan.create({
       data: {
-        name,
-        planType,
-        validityDays,
-        totalSessions,
-        sessionDurationHours: Number.isFinite(sessionDurationHours) && sessionDurationHours > 0 ? sessionDurationHours : 1,
-        price,
+        name: validated.name,
+        planType: validated.planType,
+        validityDays: validated.validityDays,
+        totalSessions: validated.totalSessions,
+        sessionDurationHours: validated.sessionDurationHours,
+        price: validated.price,
         allowedHours: "PUBLIC_ONLY",
         isActive: true,
+      },
+      include: { _count: { select: { passes: true } } },
+    });
+    await prisma.auditLog.create({
+      data: {
+        entityType: "SETTING",
+        entityId: plan.id,
+        action: "CREATE",
+        performedByUserId: user.userId,
+        userRole: user.role,
+        details: `Created membership plan "${plan.name}" (₹${plan.price}, ${plan.validityDays}d, ${
+          plan.totalSessions ? `${plan.totalSessions} visits` : "Unlimited"
+        }, ${plan.sessionDurationHours}h/visit).`,
       },
     });
     return NextResponse.json({ success: true, plan });
@@ -167,22 +257,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const paymentMethod = body.paymentMethod === "UPI" ? "UPI" : "CASH";
     const todayStr = getPoolDate();
 
     if (action === "ISSUE_PASS") {
-      const planId = String(body.planId || "");
-      const customerName = String(body.customerName || "").trim();
-      const rawPhone = String(body.customerPhone || "").trim();
-      const norm10 = normalizeIndianPhone10(rawPhone);
-      const customerPlace = body.customerPlace ? String(body.customerPlace).trim() : null;
-
-      if (!planId || !customerName || !norm10) {
+      const validation = validateMemberPassIssuePayload(body);
+      if (!validation.data) {
         return NextResponse.json(
-          { error: "Plan, customer name, and valid 10-digit mobile number are required." },
+          { error: validation.error || "Invalid member pass details." },
           { status: 400 }
         );
       }
+      const { planId, customerName, customerPhone: norm10, customerPlace, notes, paymentMethod } =
+        validation.data;
+      const rawPhone = String(body.customerPhone || "").trim();
 
       const plan = await prisma.membershipPlan.findUnique({ where: { id: planId } });
       if (!plan || !plan.isActive) {
@@ -221,7 +308,7 @@ export async function POST(req: NextRequest) {
             amountPaid,
             paymentMethod,
             status: "ACTIVE",
-            notes: body.notes ? String(body.notes).trim() : null,
+            notes,
             issuedByUserId: user.userId,
           },
           include: { plan: true },
@@ -273,7 +360,15 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "RENEW_PASS") {
-      const memberPassId = String(body.memberPassId || "");
+      const rawMethod = body.paymentMethod === undefined ? "CASH" : String(body.paymentMethod).trim();
+      if (rawMethod !== "CASH" && rawMethod !== "UPI") {
+        return NextResponse.json({ error: "Payment method must be CASH or UPI." }, { status: 400 });
+      }
+      const paymentMethod = rawMethod;
+      const memberPassId = String(body.memberPassId || "").trim();
+      if (!memberPassId) {
+        return NextResponse.json({ error: "Member pass ID is required." }, { status: 400 });
+      }
       const existing = await prisma.memberPass.findUnique({
         where: { id: memberPassId },
         include: { plan: true },
@@ -281,12 +376,24 @@ export async function POST(req: NextRequest) {
       if (!existing) {
         return NextResponse.json({ error: "Member pass not found." }, { status: 404 });
       }
+      if (existing.status === "SUSPENDED") {
+        return NextResponse.json(
+          { error: "This member pass is suspended. An owner must reactivate it before renewal." },
+          { status: 400 }
+        );
+      }
 
       const plan = body.planId
         ? await prisma.membershipPlan.findUnique({ where: { id: String(body.planId) } })
         : existing.plan;
       if (!plan) {
         return NextResponse.json({ error: "Membership plan not found." }, { status: 404 });
+      }
+      if (!plan.isActive) {
+        return NextResponse.json(
+          { error: "Selected membership plan is disabled. Please choose an active plan." },
+          { status: 400 }
+        );
       }
 
       const baseStart = existing.expiryDate >= todayStr ? addDaysToIsoDate(existing.expiryDate, 1) : todayStr;
@@ -364,17 +471,44 @@ export async function POST(req: NextRequest) {
         { status: 403 }
       );
     }
-    const memberPassId = String(body.memberPassId || "");
+    const memberPassId = String(body.memberPassId || "").trim();
     const existing = await prisma.memberPass.findUnique({ where: { id: memberPassId } });
     if (!existing) {
       return NextResponse.json({ error: "Member pass not found." }, { status: 404 });
     }
-    const nextStatus = existing.status === "SUSPENDED" ? "ACTIVE" : "SUSPENDED";
+
+    const todayStr = getPoolDate();
+    if (existing.status !== "SUSPENDED" && (existing.status === "EXPIRED" || existing.status === "EXHAUSTED")) {
+      return NextResponse.json(
+        { error: "Expired or exhausted passes cannot be suspended — renew instead." },
+        { status: 400 }
+      );
+    }
+
+    const nextStatus =
+      existing.status === "SUSPENDED"
+        ? resolveMemberPassStatus(existing, todayStr)
+        : "SUSPENDED";
+
     const updated = await prisma.memberPass.update({
       where: { id: memberPassId },
       data: { status: nextStatus },
       include: { plan: true },
     });
+
+    await prisma.auditLog.create({
+      data: {
+        entityType: "CUSTOMER",
+        entityId: updated.id,
+        action: "UPDATE",
+        performedByUserId: user.userId,
+        userRole: user.role,
+        details: `${
+          nextStatus === "SUSPENDED" ? "Suspended" : `Reactivated (${nextStatus})`
+        } Member Pass ${updated.id} (${updated.customerName}).`,
+      },
+    });
+
     return NextResponse.json({ success: true, pass: updated });
   }
 
@@ -395,41 +529,62 @@ export async function POST(req: NextRequest) {
   }
 
   if (action === "CHECK_OUT_MEMBER") {
-    const checkInId = String(body.checkInId || "");
+    const checkInId = String(body.checkInId || "").trim();
     if (!checkInId) {
       return NextResponse.json({ error: "checkInId is required." }, { status: 400 });
     }
 
-    const updated = await prisma.$transaction(async (tx) => {
-      const existing = await tx.memberCheckIn.findUnique({
-        where: { id: checkInId },
-        include: { addonOrders: true, memberPass: true },
-      });
-      if (!existing) throw new Error("Member check-in not found.");
-      if (existing.status === "CHECKED_OUT") return existing;
+    try {
+      const updated = await prisma.$transaction(async (tx) => {
+        const existing = await tx.memberCheckIn.findUnique({
+          where: { id: checkInId },
+          include: { addonOrders: true, memberPass: true },
+        });
+        if (!existing) throw new Error("NOT_FOUND:Member check-in not found.");
+        if (existing.status === "CHECKED_OUT") return existing;
 
-      const now = new Date();
-      const held = (existing.addonOrders || []).filter((o) => o.depositStatus === "HELD");
-      if (held.length > 0) {
-        const depStatus = body.depositAction === "FORFEITED" ? "FORFEITED" : "REFUNDED";
-        const depMethod = body.depositRefundMethod === "UPI" ? "UPI" : "CASH";
-        await tx.addonOrder.updateMany({
-          where: { id: { in: held.map((o) => o.id) } },
+        const now = new Date();
+        const held = (existing.addonOrders || []).filter((o) => o.depositStatus === "HELD");
+        if (held.length > 0) {
+          const depStatus = body.depositAction === "FORFEITED" ? "FORFEITED" : "REFUNDED";
+          const depMethod = body.depositRefundMethod === "UPI" ? "UPI" : "CASH";
+          await settleHeldAddonDepositsTx(tx, {
+            orders: held,
+            targetStatus: depStatus,
+            refundMethod: depMethod,
+            now,
+          });
+        }
+
+        const saved = await tx.memberCheckIn.update({
+          where: { id: checkInId },
+          data: { status: "CHECKED_OUT", checkOutTime: now },
+        });
+
+        await tx.auditLog.create({
           data: {
-            depositStatus: depStatus,
-            refundMethod: depStatus === "REFUNDED" ? depMethod : null,
-            returnedAt: now,
+            entityType: "BOOKING",
+            entityId: existing.memberPassId,
+            action: "UPDATE",
+            performedByUserId: user.userId,
+            userRole: user.role,
+            details: `Checked out Member Pass ${existing.memberPassId} (${
+              existing.memberPass?.customerName || "Member"
+            }).`,
           },
         });
-      }
 
-      return tx.memberCheckIn.update({
-        where: { id: checkInId },
-        data: { status: "CHECKED_OUT", checkOutTime: now },
+        return saved;
       });
-    });
 
-    return NextResponse.json({ success: true, checkIn: updated });
+      return NextResponse.json({ success: true, checkIn: updated });
+    } catch (err: any) {
+      const msg = String(err?.message || "Member check-out failed.");
+      if (msg.startsWith("NOT_FOUND:")) {
+        return NextResponse.json({ error: msg.replace("NOT_FOUND:", "") }, { status: 404 });
+      }
+      return NextResponse.json({ error: msg }, { status: 400 });
+    }
   }
 
   return NextResponse.json({ error: "Invalid action." }, { status: 400 });

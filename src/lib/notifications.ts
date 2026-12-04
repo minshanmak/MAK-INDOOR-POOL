@@ -17,6 +17,12 @@ export interface NotificationResult {
   isSimulated: boolean;
 }
 
+export interface NotificationBranding {
+  poolName?: string;
+  address?: string;
+  contactPhone?: string;
+}
+
 /**
  * Builds formatted WhatsApp confirmation text (used for both automated dispatch and 1-click wa.me URLs)
  */
@@ -33,31 +39,34 @@ export function buildBookingConfirmationText(booking: {
   totalAmount: number;
   totalPaid: number;
   balanceAmount: number;
-}, appUrl?: string): string {
+}, appUrl?: string, branding?: NotificationBranding): string {
+  const poolName = branding?.poolName || "M.A.K Indoor Pool";
+  const address = branding?.address || "Kalathingalpara, Moonniyur, Malappuram";
+  const contactPhone = branding?.contactPhone || "+91 99477 14716";
   const baseOrigin = appUrl || process.env.NEXT_PUBLIC_APP_URL || "https://makindoorpool.com";
   const passUrl = `${baseOrigin}/booking-status?ref=${booking.id}&phone=${booking.customerPhone}`;
   const isFamily = booking.type === "FAMILY";
   const sessionType = isFamily ? "Exclusive Family & Group" : "Public Swimming";
 
   const balanceNotice = booking.balanceAmount > 0
-    ? `💵 *Balance Due at Counter:* ₹${booking.balanceAmount}`
-    : `✅ *Status:* Paid in Full [Verified]`;
+    ? `Balance Due at Counter: ₹${booking.balanceAmount}`
+    : `Status: Paid in Full [Verified]`;
 
   return (
-    `🏊‍♂️ *M.A.K INDOOR POOL - BOOKING CONFIRMED* 🏊‍♂️\n` +
-    `Kalathingalpara, Moonniyur, Malappuram\n\n` +
+    `*${poolName.toUpperCase()} - BOOKING CONFIRMED*\n` +
+    `${address}\n\n` +
     `Hello *${booking.customerName}*, your pool reservation is locked!\n\n` +
-    `📋 *Pass ID:* ${booking.id}\n` +
-    `🏊 *Session Type:* ${sessionType}\n` +
-    `📅 *Date:* ${booking.bookingDate}\n` +
-    `⏰ *Time Slot:* ${formatSlotTime(booking.startTime)} – ${formatSlotTime(booking.endTime)}\n` +
-    `👥 *Swimmers:* ${booking.guestCount} ${booking.guestCount === 1 ? "Guest" : "Guests"}\n\n` +
-    `💰 *Total Amount:* ₹${booking.totalAmount}\n` +
-    `💳 *Paid Online:* ₹${booking.totalPaid}\n` +
+    `Pass ID: *${booking.id}*\n` +
+    `Session Type: ${sessionType}\n` +
+    `Date: ${booking.bookingDate}\n` +
+    `Time Slot: ${formatSlotTime(booking.startTime)} – ${formatSlotTime(booking.endTime)}\n` +
+    `Swimmers: ${booking.guestCount} ${booking.guestCount === 1 ? "Guest" : "Guests"}\n\n` +
+    `Total Amount: ₹${booking.totalAmount}\n` +
+    `Paid Online: ₹${booking.totalPaid}\n` +
     `${balanceNotice}\n\n` +
-    `🎫 *Show Digital QR Pass at Reception:* \n${passUrl}\n\n` +
-    `📍 *Location:* Moonniyur, Malappuram (https://maps.google.com/?q=Kalathingalpara,Moonniyur)\n` +
-    `📞 *Reception Helpline:* +91 99477 14716\n\n` +
+    `Show Digital QR Pass at Reception:\n${passUrl}\n\n` +
+    `Location: ${address}\n` +
+    `Reception Helpline: ${contactPhone}\n\n` +
     `_Please show the QR Pass at counter for admission. Have a refreshing swim!_`
   );
 }
@@ -72,10 +81,12 @@ export function buildBookingConfirmationSms(booking: {
   endTime: string;
   guestCount: number;
   customerPhone: string;
-}, appUrl?: string): string {
+}, appUrl?: string, branding?: NotificationBranding): string {
+  const poolName = branding?.poolName || "MAK Indoor Pool";
+  const contactPhone = branding?.contactPhone || "9947714716";
   const baseOrigin = appUrl || process.env.NEXT_PUBLIC_APP_URL || "https://makindoorpool.com";
   const passUrl = `${baseOrigin}/booking-status?ref=${booking.id}&phone=${booking.customerPhone}`;
-  return `Booking Confirmed! MAK Indoor Pool Pass ID: ${booking.id} on ${booking.bookingDate} (${formatSlotTime(booking.startTime)}-${formatSlotTime(booking.endTime)}) for ${booking.guestCount} guests. Show digital pass: ${passUrl} Help: 9947714716`;
+  return `Booking Confirmed! ${poolName} Pass ID: ${booking.id} on ${booking.bookingDate} (${formatSlotTime(booking.startTime)}-${formatSlotTime(booking.endTime)}) for ${booking.guestCount} guests. Show digital pass: ${passUrl} Help: ${contactPhone}`;
 }
 
 /**
@@ -96,29 +107,33 @@ export function buildBookingCancellationText(
     status?: string;
     approvedAmount?: number;
     reason?: string;
-  }
+  },
+  branding?: NotificationBranding
 ): string {
+  const poolName = branding?.poolName || "M.A.K Indoor Pool";
+  const address = branding?.address || "Kalathingalpara, Moonniyur, Malappuram";
+  const contactPhone = branding?.contactPhone || "+91 99477 14716";
   const refundText =
     refundInfo?.approvedAmount !== undefined && refundInfo.approvedAmount > 0
-      ? `💰 *Refund Status:* Approved (₹${refundInfo.approvedAmount})\n_Refund will be credited back via original payment mode / at counter._`
+      ? `Refund Status: Approved (₹${refundInfo.approvedAmount})\n_Refund will be credited back via original payment mode / at counter._`
       : refundInfo?.status === "REJECTED" || refundInfo?.approvedAmount === 0
-      ? `ℹ️ *Refund Status:* Non-refundable / ₹0 (Late Cancellation)`
-      : `ℹ️ *Refund Status:* Under management review`;
+      ? `Refund Status: Non-refundable / ₹0 (Late Cancellation)`
+      : `Refund Status: Under management review`;
 
-  const reasonLine = refundInfo?.reason ? `📌 *Reason:* ${refundInfo.reason}\n` : "";
+  const reasonLine = refundInfo?.reason ? `Reason: ${refundInfo.reason}\n` : "";
 
   return (
-    `❌ *M.A.K INDOOR POOL - RESERVATION CANCELLED*\n` +
-    `Kalathingalpara, Moonniyur, Malappuram\n\n` +
+    `*${poolName.toUpperCase()} - RESERVATION CANCELLED*\n` +
+    `${address}\n\n` +
     `Hello *${booking.customerName}*, your pool reservation has been cancelled.\n\n` +
-    `📋 *Pass ID:* ${booking.id}\n` +
-    `📅 *Date:* ${booking.bookingDate}\n` +
-    `⏰ *Time Slot:* ${formatSlotTime(booking.startTime)} – ${formatSlotTime(booking.endTime)}\n` +
-    `👥 *Guests:* ${booking.guestCount} Persons\n` +
+    `Pass ID: ${booking.id}\n` +
+    `Date: ${booking.bookingDate}\n` +
+    `Time Slot: ${formatSlotTime(booking.startTime)} – ${formatSlotTime(booking.endTime)}\n` +
+    `Guests: ${booking.guestCount} Persons\n` +
     `${reasonLine}` +
     `${refundText}\n\n` +
     `The reserved slot has now been released.\n` +
-    `For queries or rebooking, call helpline: +91 99477 14716`
+    `For queries or rebooking, call helpline: ${contactPhone}`
   );
 }
 
@@ -135,13 +150,16 @@ export function buildBookingCancellationSms(
   },
   refundInfo?: {
     approvedAmount?: number;
-  }
+  },
+  branding?: NotificationBranding
 ): string {
+  const poolName = branding?.poolName || "MAK Indoor Pool";
+  const contactPhone = branding?.contactPhone || "9947714716";
   const refundPart =
     refundInfo?.approvedAmount !== undefined && refundInfo.approvedAmount > 0
       ? ` Refund: Rs.${refundInfo.approvedAmount}.`
       : "";
-  return `MAK Indoor Pool: Booking ${booking.id} on ${booking.bookingDate} (${formatSlotTime(booking.startTime)}) is CANCELLED.${refundPart} Slot released. Helpline: 9947714716`;
+  return `${poolName}: Booking ${booking.id} on ${booking.bookingDate} (${formatSlotTime(booking.startTime)}) is CANCELLED.${refundPart} Slot released. Helpline: ${contactPhone}`;
 }
 
 /**
@@ -354,16 +372,25 @@ export class NotificationService {
     bookingId: string,
     channels: ("WHATSAPP" | "SMS")[] = ["WHATSAPP", "SMS"]
   ): Promise<{ whatsapp?: NotificationResult; sms?: NotificationResult }> {
-    const booking = await prisma.booking.findUnique({
-      where: { id: bookingId },
-    });
+    const [booking, settings] = await Promise.all([
+      prisma.booking.findUnique({ where: { id: bookingId } }),
+      prisma.poolSetting.findUnique({
+        where: { id: "singleton_settings" },
+        select: { poolName: true, address: true, contactPhone: true },
+      }),
+    ]);
     if (!booking || !booking.customerPhone) {
       return {};
     }
 
+    const branding: NotificationBranding = {
+      poolName: settings?.poolName || undefined,
+      address: settings?.address || undefined,
+      contactPhone: settings?.contactPhone || undefined,
+    };
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://makindoorpool.com";
-    const waText = buildBookingConfirmationText(booking, appUrl);
-    const smsText = buildBookingConfirmationSms(booking, appUrl);
+    const waText = buildBookingConfirmationText(booking, appUrl, branding);
+    const smsText = buildBookingConfirmationSms(booking, appUrl, branding);
 
     const results: { whatsapp?: NotificationResult; sms?: NotificationResult } = {};
 
@@ -467,15 +494,24 @@ export class NotificationService {
     },
     channels: ("WHATSAPP" | "SMS")[] = ["WHATSAPP", "SMS"]
   ): Promise<{ whatsapp?: NotificationResult; sms?: NotificationResult }> {
-    const booking = await prisma.booking.findUnique({
-      where: { id: bookingId },
-    });
+    const [booking, settings] = await Promise.all([
+      prisma.booking.findUnique({ where: { id: bookingId } }),
+      prisma.poolSetting.findUnique({
+        where: { id: "singleton_settings" },
+        select: { poolName: true, address: true, contactPhone: true },
+      }),
+    ]);
     if (!booking || !booking.customerPhone) {
       return {};
     }
 
-    const waText = buildBookingCancellationText(booking, refundInfo);
-    const smsText = buildBookingCancellationSms(booking, refundInfo);
+    const branding: NotificationBranding = {
+      poolName: settings?.poolName || undefined,
+      address: settings?.address || undefined,
+      contactPhone: settings?.contactPhone || undefined,
+    };
+    const waText = buildBookingCancellationText(booking, refundInfo, branding);
+    const smsText = buildBookingCancellationSms(booking, refundInfo, branding);
 
     const results: { whatsapp?: NotificationResult; sms?: NotificationResult } = {};
 

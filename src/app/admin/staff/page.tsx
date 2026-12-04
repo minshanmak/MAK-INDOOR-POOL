@@ -12,7 +12,7 @@ import {
   X,
   MoreHorizontal,
 } from "lucide-react";
-import { PERMISSIONS } from "@/lib/permissions";
+import { PERMISSIONS, ROLE_DEFAULT_PERMISSIONS } from "@/lib/permissions";
 import AuditLogsView from "@/components/admin/AuditLogsView";
 
 export default function AdminStaffPage() {
@@ -106,6 +106,7 @@ export default function AdminStaffPage() {
 
   const handleToggleStatus = async (userId: string, currentStatus: string) => {
     const nextStatus = currentStatus === "ACTIVE" ? "INACTIVE" : "ACTIVE";
+    setError(null);
     try {
       const res = await fetch("/api/admin/staff", {
         method: "POST",
@@ -116,9 +117,14 @@ export default function AdminStaffPage() {
           status: nextStatus,
         }),
       });
-      if (res.ok) fetchStaff();
-    } catch (err) {
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.error || "Failed to update staff account status.");
+      }
+      fetchStaff();
+    } catch (err: any) {
       console.error(err);
+      setError(err?.message || "Failed to update staff status.");
     }
   };
 
@@ -150,7 +156,7 @@ export default function AdminStaffPage() {
             className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
               activeTab === "MEMBERS"
                 ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-                : "bg-white text-slate-600 hover:text-slate-900 border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)]"
+                : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
             }`}
           >
             Staff Members
@@ -161,7 +167,7 @@ export default function AdminStaffPage() {
             className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
               activeTab === "ROLES"
                 ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-                : "bg-white text-slate-600 hover:text-slate-900 border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)]"
+                : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
             }`}
           >
             Roles & Permissions
@@ -172,7 +178,7 @@ export default function AdminStaffPage() {
             className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all flex items-center gap-1.5 ${
               activeTab === "AUDIT_LOGS"
                 ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-                : "bg-white text-slate-600 hover:text-slate-900 border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)]"
+                : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
@@ -197,7 +203,7 @@ export default function AdminStaffPage() {
       {activeTab === "AUDIT_LOGS" ? (
         <AuditLogsView showHeader={false} />
       ) : activeTab === "ROLES" ? (
-        <div className="bg-white rounded-3xl border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)] p-6 space-y-4">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
           <div className="border-b border-slate-100 pb-3">
             <h3 className="text-sm font-bold text-slate-900">System Roles &amp; Permissions Matrix</h3>
             <p className="text-xs text-slate-500">Security permissions mapped to operational staff roles</p>
@@ -222,7 +228,7 @@ export default function AdminStaffPage() {
         </div>
       ) : (
         /* Staff Table Card (Exact Mockup Match) */
-        <div className="bg-white rounded-3xl border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)] overflow-hidden">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         {loading ? (
           <div className="p-8 text-center text-slate-400 text-xs">Loading staff ledger...</div>
         ) : staff.length > 0 ? (
@@ -297,7 +303,14 @@ export default function AdminStaffPage() {
                               onClick={() => {
                                 setEditingMember(s);
                                 setEditRole(s.role);
-                                setEditPerms(Array.isArray(s.permissions) ? s.permissions : []);
+                                const rawPerms = Array.isArray(s.permissions) ? s.permissions : [];
+                                if (rawPerms.includes("NONE")) {
+                                  setEditPerms([]);
+                                } else if (rawPerms.length === 0) {
+                                  setEditPerms([...(ROLE_DEFAULT_PERMISSIONS[s.role as keyof typeof ROLE_DEFAULT_PERMISSIONS] || [])]);
+                                } else {
+                                  setEditPerms(rawPerms);
+                                }
                                 setResetPassword("");
                                 setEditMsg(null);
                               }}
@@ -336,7 +349,7 @@ export default function AdminStaffPage() {
       {/* Create Staff Modal */}
       {showCreate && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-white space-y-4">
+          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <div>
                 <h3 className="font-bold text-slate-900 text-sm">Add New Staff Member</h3>
@@ -442,7 +455,7 @@ export default function AdminStaffPage() {
       {/* Edit Staff Permissions & Reset Password Modal */}
       {editingMember && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-white space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <div>
                 <h3 className="font-bold text-slate-900 text-sm">
@@ -480,9 +493,18 @@ export default function AdminStaffPage() {
 
               {editRole === "STAFF" && (
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1.5">
-                    Granular Permissions (leave empty for role defaults)
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block font-bold text-slate-700">
+                      Granular Permissions (uncheck all to revoke access)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setEditPerms([...(ROLE_DEFAULT_PERMISSIONS.STAFF || [])])}
+                      className="text-[10px] font-bold text-[#1D68BD] hover:underline"
+                    >
+                      Restore defaults
+                    </button>
+                  </div>
                   <div className="grid grid-cols-2 gap-1.5 max-h-44 overflow-y-auto p-2 bg-slate-50 rounded-xl border border-slate-200">
                     {Object.entries(PERMISSIONS).map(([key, code]) => (
                       <label key={code} className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
@@ -547,7 +569,7 @@ export default function AdminStaffPage() {
                   />
                   <button
                     type="button"
-                    disabled={submitting || resetPassword.length < 6}
+                    disabled={submitting || resetPassword.trim().length < 6}
                     onClick={async () => {
                       setSubmitting(true);
                       setEditMsg(null);

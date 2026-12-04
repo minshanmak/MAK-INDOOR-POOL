@@ -42,14 +42,25 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const body = await req.json();
+  let body: any;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
+  }
   const { action } = body;
 
   if (action === "CREATE_COMPLAINT") {
     const { category, description, customerName, customerPhone } = body;
-    if (!category || !description || !customerName || !customerPhone) {
+    if (!category || !description || !String(description).trim() || !customerName || !String(customerName).trim() || !customerPhone) {
       return NextResponse.json(
         { error: "Category, description, customer name and phone are required." },
+        { status: 400 }
+      );
+    }
+    if (String(description).trim().length > 1000) {
+      return NextResponse.json(
+        { error: "Description cannot exceed 1000 characters." },
         { status: 400 }
       );
     }
@@ -101,6 +112,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid complaint status." }, { status: 400 });
     }
 
+    const existingComplaint = await prisma.complaint.findUnique({ where: { id: complaintId } });
+    if (!existingComplaint) {
+      return NextResponse.json({ error: "Complaint ticket not found." }, { status: 404 });
+    }
+
     const updated = await prisma.complaint.update({
       where: { id: complaintId },
       data: {
@@ -134,6 +150,11 @@ export async function POST(req: NextRequest) {
     const { feedbackId, isApproved } = body;
     if (!feedbackId) {
       return NextResponse.json({ error: "feedbackId is required." }, { status: 400 });
+    }
+
+    const existingFeedback = await prisma.customerFeedback.findUnique({ where: { id: feedbackId } });
+    if (!existingFeedback) {
+      return NextResponse.json({ error: "Feedback item not found." }, { status: 404 });
     }
 
     const updated = await prisma.customerFeedback.update({

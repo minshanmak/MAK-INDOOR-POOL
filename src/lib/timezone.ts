@@ -98,7 +98,8 @@ export function formatPoolDateTime(dateInput: Date | string): string {
 export function formatSlotTime(timeStr: string): string {
   if (!timeStr) return "";
   const [h, m] = timeStr.split(":").map(Number);
-  const period = h >= 12 ? "PM" : "AM";
-  const h12 = h % 12 === 0 ? 12 : h % 12;
+  const hNorm = h % 24;
+  const period = hNorm >= 12 ? "PM" : "AM";
+  const h12 = hNorm % 12 === 0 ? 12 : hNorm % 12;
   return `${String(h12).padStart(2, "0")}:${String(m || 0).padStart(2, "0")} ${period}`;
 }

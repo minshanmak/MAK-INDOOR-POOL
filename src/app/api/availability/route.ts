@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkAvailability, getDaySlotsAvailability, timeToMinutes } from "@/lib/booking-engine";
-import { calculateBookingPrice, DEFAULT_PRICING } from "@/lib/pricing";
+import { calculateBookingPrice, resolvePricingConfig } from "@/lib/pricing";
 import { prisma } from "@/lib/prisma";
 import { isValidIsoDate, isValidTimeSlot } from "@/lib/phone";
 
@@ -14,8 +14,15 @@ export async function GET(req: NextRequest) {
     const date = searchParams.get("date");
     const startTime = searchParams.get("startTime");
     const endTime = searchParams.get("endTime");
-    const rawGuests = Number(searchParams.get("guests") || "1");
-    const guestCount = Number.isInteger(rawGuests) && rawGuests >= 1 ? rawGuests : 1;
+    const rawGuestsParam = searchParams.get("guests");
+    const parsedGuests = rawGuestsParam === null ? 1 : Number(rawGuestsParam);
+    if (!Number.isInteger(parsedGuests) || parsedGuests < 1 || parsedGuests > 200) {
+      return NextResponse.json(
+        { error: "Guest count must be a whole number between 1 and 200." },
+        { status: 400 }
+      );
+    }
+    const guestCount = parsedGuests;
 
     if (!bookingType) {
       return NextResponse.json({ error: "Invalid booking type." }, { status: 400 });
@@ -68,18 +75,13 @@ export async function GET(req: NextRequest) {
         : 0;
 
     let pricing = null;
-    if (durationHours > 0 && guestCount > 0) {
-      pricing = calculateBookingPrice(bookingType, durationHours, guestCount, {
-        defaultPublicRate:
-          settings?.defaultPublicRate || DEFAULT_PRICING.defaultPublicRate,
-        defaultFamilyBaseRate:
-          settings?.defaultFamilyBaseRate || DEFAULT_PRICING.defaultFamilyBaseRate,
-        familyBaseGuests:
-          settings?.familyBaseGuests || DEFAULT_PRICING.familyBaseGuests,
-        familyExtraRate: settings?.familyExtraRate || DEFAULT_PRICING.familyExtraRate,
-        familyAdvanceAmount:
-          settings?.familyAdvanceAmount || DEFAULT_PRICING.familyAdvanceAmount,
-      });
+    if (avail.available && durationHours > 0 && guestCount > 0) {
+      pricing = calculateBookingPrice(
+        bookingType,
+        durationHours,
+        guestCount,
+        resolvePricingConfig(settings)
+      );
     }
 
     return NextResponse.json({

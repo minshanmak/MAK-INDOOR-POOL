@@ -1,34 +1,69 @@
 import crypto from "crypto";
 import { prisma as defaultPrisma } from "@/lib/prisma";
+import {
+  AddonCategory,
+  AddonCatalogItemDTO,
+  AddonStockStatus,
+  getAddonStockStatus,
+  POOL_ADDON_PRESETS,
+} from "@/lib/addon-presets";
+
+export {
+  getAddonStockStatus,
+  POOL_ADDON_PRESETS,
+  type AddonCategory,
+  type AddonCatalogItemDTO,
+  type AddonStockStatus,
+};
 
 export const DEFAULT_ADDON_CATALOG = [
   {
     name: "Swimwear Rental",
+    sku: "RNT-SWM",
     category: "RENTAL",
     unitPrice: 80,
     depositAmount: 0,
     trackLocker: false,
+    trackStock: false,
+    stockQty: 0,
+    lowStockThreshold: 5,
+    sortOrder: 10,
   },
   {
     name: "Swim Cap",
+    sku: "SL-CAP",
     category: "SALE",
     unitPrice: 50,
     depositAmount: 0,
     trackLocker: false,
+    trackStock: false,
+    stockQty: 0,
+    lowStockThreshold: 5,
+    sortOrder: 20,
   },
   {
     name: "Swimming Goggles",
+    sku: "RNT-GOG",
     category: "RENTAL",
     unitPrice: 60,
     depositAmount: 0,
     trackLocker: false,
+    trackStock: false,
+    stockQty: 0,
+    lowStockThreshold: 5,
+    sortOrder: 30,
   },
   {
     name: "Locker Key Deposit",
+    sku: "DEP-LCK",
     category: "DEPOSIT",
     unitPrice: 0,
     depositAmount: 100,
     trackLocker: true,
+    trackStock: false,
+    stockQty: 0,
+    lowStockThreshold: 5,
+    sortOrder: 40,
   },
 ];
 
@@ -47,6 +82,8 @@ export interface ComputedAddonLine {
   feeTotal: number;
   depositTotal: number;
   lockerNumber: string | null;
+  trackStock: boolean;
+  trackLocker: boolean;
 }
 
 /**
@@ -62,12 +99,12 @@ export async function ensureDefaultAddonCatalog(db: any = defaultPrisma) {
   }
   return db.addonCatalog.findMany({
     where: { isActive: true },
-    orderBy: [{ category: "asc" }, { name: "asc" }],
+    orderBy: [{ sortOrder: "asc" }, { category: "asc" }, { name: "asc" }],
   });
 }
 
 /**
- * Authoritatively validates requested add-ons & locker deposits against AddonCatalog.
+ * Authoritatively validates requested add-ons, stock availability, and locker deposits against AddonCatalog.
  */
 export async function computeValidatedAddonLines(
   rawAddons: unknown,
@@ -82,7 +119,8 @@ export async function computeValidatedAddonLines(
     return { lines: [], totalFee: 0, totalDeposit: 0, lockerNumber: null };
   }
 
-  const normalizedInputs: AddonSelectionInput[] = [];
+  // Merge duplicate addonId lines safely so stock checks sum quantities accurately
+  const merged = new Map<string, AddonSelectionInput>();
   for (const entry of rawAddons) {
     if (!entry || typeof entry !== "object") continue;
     const addonId = String((entry as any).addonId || "").trim();
@@ -91,13 +129,17 @@ export async function computeValidatedAddonLines(
       continue;
     }
     const lockerRaw = (entry as any).lockerNumber;
-    normalizedInputs.push({
-      addonId,
-      quantity,
-      lockerNumber: lockerRaw ? String(lockerRaw).trim().slice(0, 20) : null,
-    });
+    const lockerClean = lockerRaw ? String(lockerRaw).trim().slice(0, 20) : null;
+    const prev = merged.get(addonId);
+    if (prev) {
+      prev.quantity = Math.min(50, prev.quantity + quantity);
+      if (!prev.lockerNumber && lockerClean) prev.lockerNumber = lockerClean;
+    } else {
+      merged.set(addonId, { addonId, quantity, lockerNumber: lockerClean });
+    }
   }
 
+  const normalizedInputs = Array.from(merged.values());
   if (normalizedInputs.length === 0) {
     return { lines: [], totalFee: 0, totalDeposit: 0, lockerNumber: null };
   }
@@ -120,6 +162,15 @@ export async function computeValidatedAddonLines(
     if (!item) {
       throw new Error("One or more selected add-on items are unavailable.");
     }
+    if (item.trackStock) {
+      const available = Number(item.stockQty ?? 0);
+      if (available <= 0) {
+        throw new Error(`'${item.name}' is currently out of stock.`);
+      }
+      if (available < req.quantity) {
+        throw new Error(`Only ${available} unit(s) left in stock for '${item.name}'.`);
+      }
+    }
     const feeTotal = Math.round(item.unitPrice * req.quantity * 100) / 100;
     const depositTotal = Math.round(item.depositAmount * req.quantity * 100) / 100;
     totalFee += feeTotal;
@@ -136,6 +187,8 @@ export async function computeValidatedAddonLines(
       feeTotal,
       depositTotal,
       lockerNumber: req.lockerNumber || null,
+      trackStock: Boolean(item.trackStock),
+      trackLocker: Boolean(item.trackLocker),
     });
   }
 
@@ -148,7 +201,8 @@ export async function computeValidatedAddonLines(
 }
 
 /**
- * Persists AddonOrder records and categorized Payment rows inside an active Prisma transaction.
+ * Persists AddonOrder records, decrements tracked inventory atomically,
+ * and inserts categorized Payment rows inside an active Prisma transaction.
  */
 export async function persistAddonOrdersAndPayments(
   tx: any,
@@ -157,9 +211,11 @@ export async function persistAddonOrdersAndPayments(
     walkInId?: string | null;
     bookingId?: string | null;
     memberCheckInId?: string | null;
+    memberPassId?: string | null;
     defaultLocker?: string | null;
     paymentMethod: string;
     staffUserId: string;
+    saleLabel?: string | null;
   }
 ) {
   const {
@@ -167,9 +223,11 @@ export async function persistAddonOrdersAndPayments(
     walkInId = null,
     bookingId = null,
     memberCheckInId = null,
+    memberPassId = null,
     defaultLocker = null,
     paymentMethod,
     staffUserId,
+    saleLabel = null,
   } = params;
 
   if (lines.length === 0) return { addonFeeTotal: 0, depositTotal: 0 };
@@ -178,6 +236,20 @@ export async function persistAddonOrdersAndPayments(
   let depositTotal = 0;
 
   for (const line of lines) {
+    if (line.trackStock) {
+      const updated = await tx.addonCatalog.updateMany({
+        where: {
+          id: line.addonId,
+          trackStock: true,
+          stockQty: { gte: line.quantity },
+        },
+        data: { stockQty: { decrement: line.quantity } },
+      });
+      if (updated.count === 0) {
+        throw new Error(`Insufficient stock remaining for '${line.itemName}'.`);
+      }
+    }
+
     addonFeeTotal += line.feeTotal;
     depositTotal += line.depositTotal;
     await tx.addonOrder.create({
@@ -203,18 +275,21 @@ export async function persistAddonOrdersAndPayments(
   addonFeeTotal = Math.round(addonFeeTotal * 100) / 100;
   depositTotal = Math.round(depositTotal * 100) / 100;
 
+  const prefixLabel = saleLabel ? `[${saleLabel}] ` : "";
+
   if (addonFeeTotal > 0) {
     await tx.payment.create({
       data: {
         walkInId,
         bookingId,
+        memberPassId,
         amount: addonFeeTotal,
         method: paymentMethod,
         category: "ADDON",
         status: "SUCCESS",
         transactionRef: `ADDON-${Date.now()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`,
         recordedByUserId: staffUserId,
-        notes: lines.filter((l) => l.feeTotal > 0).map((l) => `${l.itemName} x${l.quantity}`).join(", "),
+        notes: `${prefixLabel}${lines.filter((l) => l.feeTotal > 0).map((l) => `${l.itemName} x${l.quantity}`).join(", ")}`,
       },
     });
   }
@@ -224,16 +299,80 @@ export async function persistAddonOrdersAndPayments(
       data: {
         walkInId,
         bookingId,
+        memberPassId,
         amount: depositTotal,
         method: paymentMethod,
         category: "DEPOSIT",
         status: "SUCCESS",
         transactionRef: `DEP-${Date.now()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`,
         recordedByUserId: staffUserId,
-        notes: `Refundable deposit${defaultLocker ? ` (Locker ${defaultLocker})` : ""}`,
+        notes: `${prefixLabel}Refundable deposit${defaultLocker ? ` (Locker ${defaultLocker})` : ""}`,
       },
     });
   }
 
   return { addonFeeTotal, depositTotal };
+}
+
+/**
+ * Settles HELD add-on deposits as REFUNDED or FORFEITED inside an active transaction,
+ * restoring tracked RENTAL/DEPOSIT catalog inventory when returned intact.
+ */
+export async function settleHeldAddonDepositsTx(
+  tx: any,
+  params: {
+    orders: Array<{
+      id: string;
+      addonId?: string | null;
+      category?: string | null;
+      quantity?: number | null;
+      depositTotal?: number | null;
+      depositStatus?: string | null;
+    }>;
+    targetStatus: "REFUNDED" | "FORFEITED";
+    refundMethod?: "CASH" | "UPI";
+    now?: Date;
+  }
+): Promise<number> {
+  const { orders, targetStatus, refundMethod = "CASH", now = new Date() } = params;
+  const held = orders.filter((o) => o.depositStatus === "HELD");
+  if (held.length === 0) return 0;
+
+  await tx.addonOrder.updateMany({
+    where: { id: { in: held.map((o) => o.id) } },
+    data: {
+      depositStatus: targetStatus,
+      refundMethod: targetStatus === "REFUNDED" ? refundMethod : null,
+      returnedAt: now,
+    },
+  });
+
+  if (targetStatus === "REFUNDED") {
+    const returnByAddonId = new Map<string, number>();
+    for (const o of held) {
+      if (o.addonId && (o.category === "RENTAL" || o.category === "DEPOSIT")) {
+        returnByAddonId.set(
+          o.addonId,
+          (returnByAddonId.get(o.addonId) || 0) + (o.quantity || 1)
+        );
+      }
+    }
+    if (returnByAddonId.size > 0) {
+      const trackedAddons = await tx.addonCatalog.findMany({
+        where: { id: { in: Array.from(returnByAddonId.keys()) }, trackStock: true },
+        select: { id: true },
+      });
+      for (const item of trackedAddons) {
+        const qty = returnByAddonId.get(item.id) || 0;
+        if (qty > 0) {
+          await tx.addonCatalog.update({
+            where: { id: item.id },
+            data: { stockQty: { increment: qty } },
+          });
+        }
+      }
+    }
+  }
+
+  return Math.round(held.reduce((s, o) => s + (o.depositTotal || 0), 0) * 100) / 100;
 }

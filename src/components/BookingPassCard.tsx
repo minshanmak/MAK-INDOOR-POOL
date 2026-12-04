@@ -22,6 +22,11 @@ import {
   Printer,
 } from "lucide-react";
 import { formatSlotTime } from "@/lib/timezone";
+import {
+  DEFAULT_FACILITY_BRANDING,
+  toTelHref,
+  toWhatsAppHref,
+} from "@/lib/settings-validation";
 import ThermalReceiptSlipModal, { ThermalSlipData } from "@/components/admin/ThermalReceiptSlip";
 
 interface BookingPassProps {
@@ -50,7 +55,24 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [thermalSlip, setThermalSlip] = useState<ThermalSlipData | null>(null);
+  const [facility, setFacility] = useState(DEFAULT_FACILITY_BRANDING);
   const cardRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    fetch("/api/pool-config")
+      .then((res) => res.json())
+      .then((cfg) => {
+        if (cfg && !cfg.error) {
+          setFacility({
+            poolName: cfg.poolName || DEFAULT_FACILITY_BRANDING.poolName,
+            address: cfg.address || DEFAULT_FACILITY_BRANDING.address,
+            contactPhone: cfg.contactPhone || DEFAULT_FACILITY_BRANDING.contactPhone,
+            contactEmail: cfg.contactEmail || DEFAULT_FACILITY_BRANDING.contactEmail,
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Generate QR code data URL (encodes the booking verification URL)
   useEffect(() => {
@@ -71,7 +93,11 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
   }, [booking.id, booking.qrToken]);
 
   const handleCopyId = () => {
-    navigator.clipboard.writeText(booking.id);
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(booking.id).catch(() => {});
+      }
+    } catch {}
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -81,7 +107,7 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
     const passUrl = `${origin}/booking-status?ref=${booking.id}&phone=${booking.customerPhone}`;
 
     const text =
-      `*M.A.K INDOOR POOL - DIGITAL ENTRY PASS*\n\n` +
+      `*${facility.poolName.toUpperCase()} - DIGITAL ENTRY PASS*\n\n` +
       `*Pass ID:* ${booking.id}\n` +
       `*Session Type:* ${booking.type === "FAMILY" ? "Exclusive Family & Group" : "Public Swimming"}\n` +
       `*Date:* ${booking.bookingDate}\n` +
@@ -93,7 +119,7 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
         ? `*Balance Due at Counter:* ₹${booking.balanceAmount}\n`
         : `*Status:* Paid in Full [Verified]\n`) +
       `\n*View & Show Digital QR Pass:* \n${passUrl}\n\n` +
-      `*Location:* Moonniyur, Malappuram, Kerala\n` +
+      `*Location:* ${facility.address}\n` +
       `Show this pass at the pool counter for instant admission!`;
 
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, "_blank");
@@ -138,13 +164,18 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
         }
       } catch {}
 
+      const shortAddr =
+        facility.address.length > 42
+          ? `${facility.address.slice(0, 39)}...`
+          : facility.address;
+
       ctx.fillStyle = "#FFFFFF";
       ctx.font = "bold 20px system-ui, sans-serif";
-      ctx.fillText("M.A.K INDOOR POOL", 185, 75);
+      ctx.fillText(facility.poolName.toUpperCase(), 185, 75);
 
       ctx.fillStyle = "#94A3B8";
       ctx.font = "12px system-ui, sans-serif";
-      ctx.fillText("Digital Entry Pass • Moonniyur, Malappuram", 185, 100);
+      ctx.fillText(`Digital Entry Pass • ${shortAddr}`, 185, 100);
 
       // Pass Type Badge
       const isFamily = booking.type === "FAMILY";
@@ -255,7 +286,7 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
       ctx.textAlign = "center";
       ctx.fillStyle = "#94A3B8";
       ctx.font = "11px system-ui, sans-serif";
-      ctx.fillText("Helpline: +91 99477 14716 • Kalathingalpara, Moonniyur", 300, 860);
+      ctx.fillText(`Helpline: ${facility.contactPhone} • ${shortAddr}`, 300, 860);
 
       const downloadUrl = canvas.toDataURL("image/png");
       const a = document.createElement("a");
@@ -290,7 +321,7 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
                 Official Entry Pass
               </span>
               <MakLogo light={true} size="md" />
-              <p className="text-[11px] text-slate-400 mt-1">Moonniyur, Malappuram, Kerala</p>
+              <p className="text-[11px] text-slate-400 mt-1">{facility.address}</p>
             </div>
             <div className="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center text-sky-400 backdrop-blur-md">
               <ShieldCheck className="w-5 h-5" />
@@ -478,12 +509,12 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
         </span>
         <p className="text-[11px] text-slate-500">
           Contact pool reception:{" "}
-          <a href="tel:+919947714716" className="text-[#1D68BD] font-semibold hover:underline tabular-nums">
-            +91 99477 14716
+          <a href={toTelHref(facility.contactPhone)} className="text-[#1D68BD] font-semibold hover:underline tabular-nums">
+            {facility.contactPhone}
           </a>{" "}
           or{" "}
           <a
-            href="https://wa.me/919947714716"
+            href={toWhatsAppHref(facility.contactPhone)}
             target="_blank"
             rel="noopener noreferrer"
             className="text-emerald-700 font-semibold hover:underline"

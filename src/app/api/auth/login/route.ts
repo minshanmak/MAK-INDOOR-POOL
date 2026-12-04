@@ -167,6 +167,18 @@ export async function POST(req: NextRequest) {
     return response;
   } catch (err: any) {
     console.error("Login error:", err);
+    const msg = String(err?.message || "");
+    if (
+      err?.name === "PrismaClientInitializationError" ||
+      msg.includes("Can't reach database server") ||
+      msg.includes("ECONNREFUSED") ||
+      msg.includes("ETIMEDOUT")
+    ) {
+      return NextResponse.json(
+        { error: "Database connection timed out. Please try signing in again in a moment." },
+        { status: 503 }
+      );
+    }
     return NextResponse.json(
       { error: "An unexpected error occurred during login." },
       { status: 500 }

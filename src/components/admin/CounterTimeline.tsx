@@ -79,19 +79,17 @@ export default function CounterTimeline({
   const privateWindowLabel = `${formatHourShort(publicEndHour)} – ${formatHourShort(closeHour)}`;
 
   return (
-    <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-sm space-y-4">
+    <div className="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 space-y-3.5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-sky-50 text-[#0284C7] flex items-center justify-center shrink-0">
-            <Clock className="w-4 h-4" />
-          </div>
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 pb-3 border-b border-slate-100">
+        <div className="flex items-center gap-2">
+          <Clock className="w-4 h-4 text-slate-500 shrink-0" />
           <div>
-            <h3 className="text-sm font-extrabold text-slate-900 tracking-tight">
-              Day Schedule &amp; Turnover Timeline
+            <h3 className="text-sm font-bold text-slate-900 tracking-tight">
+              Today&apos;s Schedule &amp; Lanes
             </h3>
-            <p className="text-[11px] text-slate-500 font-medium">
-              Dual-lane: Public {publicWindowLabel} • Private {privateWindowLabel} ({bufferMinutes}m buffer)
+            <p className="text-[11px] text-slate-500">
+              Public {publicWindowLabel} • Private {privateWindowLabel} ({bufferMinutes}m buffer)
             </p>
           </div>
         </div>

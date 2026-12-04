@@ -16,6 +16,7 @@ import { formatPoolDate } from "@/lib/timezone";
 export default function AdminPaymentsPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   // Tabs: "ALL" | "RECEIVED" | "PENDING" | "REFUNDS"
   const [activeTab, setActiveTab] = useState<"ALL" | "RECEIVED" | "PENDING" | "REFUNDS">("ALL");
@@ -25,12 +26,17 @@ export default function AdminPaymentsPage() {
 
   const fetchPayments = async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await fetch("/api/admin/payments");
       const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || "Failed to load payments ledger.");
+      }
       setData(json);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      setError(err?.message || "Failed to load payments ledger.");
     } finally {
       setLoading(false);
     }
@@ -56,8 +62,13 @@ export default function AdminPaymentsPage() {
       if (activeTab === "REFUNDS" && t.status !== "Refunded") return false;
 
       // Method filter
-      if (selectedMethod !== "ALL" && !String(t.method || "").toLowerCase().includes(selectedMethod.toLowerCase())) {
-        return false;
+      if (selectedMethod !== "ALL") {
+        const mUpper = String(t.method || "").toUpperCase();
+        if (selectedMethod === "ONLINE") {
+          if (mUpper !== "GATEWAY" && mUpper !== "ONLINE") return false;
+        } else if (!mUpper.includes(selectedMethod.toUpperCase())) {
+          return false;
+        }
       }
 
       // Date filter
@@ -79,55 +90,67 @@ export default function AdminPaymentsPage() {
 
   return (
     <div className="space-y-4 max-w-7xl mx-auto pb-12">
+      {error && (
+        <div className="px-4 py-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-2">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={fetchPayments}
+            className="px-3 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold hover:bg-rose-700"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {/* 4 Top KPI Cards (Exact Mockup Match) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Card 1: Today's Collection */}
-        <div className="bg-[#F0FDF4] p-5 rounded-3xl border border-emerald-100 shadow-[0_4px_20px_rgba(20,60,110,0.04)] flex items-center gap-4">
+        <div className="bg-[#F0FDF4] p-5 rounded-xl border border-emerald-100 shadow-sm flex items-center gap-4">
           <div className="w-12 h-12 rounded-2xl bg-[#DCFCE7] text-emerald-600 flex items-center justify-center font-bold text-lg shrink-0">
             ₹
           </div>
           <div>
             <span className="text-xs font-semibold text-slate-600 block">Today's Collection</span>
-            <span className="text-2xl font-black text-slate-900 tracking-tight">
+            <span className="text-2xl font-bold text-slate-900 tracking-tight">
               ₹{metrics.todayCollection.toLocaleString("en-IN")}
             </span>
           </div>
         </div>
 
         {/* Card 2: Monthly Revenue */}
-        <div className="bg-[#EFF6FF] p-5 rounded-3xl border border-blue-100 shadow-[0_4px_20px_rgba(20,60,110,0.04)] flex items-center gap-4">
+        <div className="bg-[#EFF6FF] p-5 rounded-xl border border-blue-100 shadow-sm flex items-center gap-4">
           <div className="w-12 h-12 rounded-2xl bg-[#DBEAFE] text-[#1D68BD] flex items-center justify-center font-bold text-lg shrink-0">
             <TrendingUp className="w-6 h-6" />
           </div>
           <div>
             <span className="text-xs font-semibold text-slate-600 block">Monthly Revenue</span>
-            <span className="text-2xl font-black text-slate-900 tracking-tight">
+            <span className="text-2xl font-bold text-slate-900 tracking-tight">
               ₹{metrics.monthlyRevenue.toLocaleString("en-IN")}
             </span>
           </div>
         </div>
 
         {/* Card 3: Outstanding */}
-        <div className="bg-[#FEF2F2] p-5 rounded-3xl border border-red-100 shadow-[0_4px_20px_rgba(20,60,110,0.04)] flex items-center gap-4">
+        <div className="bg-[#FEF2F2] p-5 rounded-xl border border-red-100 shadow-sm flex items-center gap-4">
           <div className="w-12 h-12 rounded-2xl bg-[#FEE2E2] text-rose-600 flex items-center justify-center font-bold text-lg shrink-0">
             <CreditCard className="w-6 h-6" />
           </div>
           <div>
             <span className="text-xs font-semibold text-slate-600 block">Outstanding</span>
-            <span className="text-2xl font-black text-rose-600 tracking-tight">
+            <span className="text-2xl font-bold text-rose-600 tracking-tight">
               ₹{metrics.outstanding.toLocaleString("en-IN")}
             </span>
           </div>
         </div>
 
         {/* Card 4: Refunds (MTD) */}
-        <div className="bg-[#FAF5FF] p-5 rounded-3xl border border-purple-100 shadow-[0_4px_20px_rgba(20,60,110,0.04)] flex items-center gap-4">
+        <div className="bg-[#FAF5FF] p-5 rounded-xl border border-purple-100 shadow-sm flex items-center gap-4">
           <div className="w-12 h-12 rounded-2xl bg-[#F3E8FF] text-purple-600 flex items-center justify-center font-bold text-lg shrink-0">
             <RotateCcw className="w-6 h-6" />
           </div>
           <div>
             <span className="text-xs font-semibold text-slate-600 block">Refunds (MTD)</span>
-            <span className="text-2xl font-black text-purple-700 tracking-tight">
+            <span className="text-2xl font-bold text-purple-700 tracking-tight">
               ₹{metrics.refundsMtd.toLocaleString("en-IN")}
             </span>
           </div>
@@ -142,7 +165,7 @@ export default function AdminPaymentsPage() {
           className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
             activeTab === "ALL"
               ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)]"
+              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
           }`}
         >
           All Payments
@@ -153,7 +176,7 @@ export default function AdminPaymentsPage() {
           className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
             activeTab === "RECEIVED"
               ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)]"
+              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
           }`}
         >
           Received
@@ -164,7 +187,7 @@ export default function AdminPaymentsPage() {
           className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
             activeTab === "PENDING"
               ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)]"
+              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
           }`}
         >
           Pending
@@ -175,7 +198,7 @@ export default function AdminPaymentsPage() {
           className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
             activeTab === "REFUNDS"
               ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)]"
+              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
           }`}
         >
           Refunds
@@ -183,7 +206,7 @@ export default function AdminPaymentsPage() {
       </div>
 
       {/* Filter Bar (Date, Method, Search) */}
-      <div className="bg-white p-3.5 rounded-3xl border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)] flex flex-col md:flex-row items-center justify-between gap-3 text-xs">
+      <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
           {/* Date Picker */}
           <div className="relative">
@@ -205,7 +228,8 @@ export default function AdminPaymentsPage() {
             <option value="ALL">All Methods</option>
             <option value="UPI">UPI</option>
             <option value="CASH">Cash</option>
-            <option value="ONLINE">Online</option>
+            <option value="ONLINE">Online Gateway</option>
+            <option value="COUNTER">Counter Pending</option>
           </select>
         </div>
 
@@ -223,7 +247,7 @@ export default function AdminPaymentsPage() {
       </div>
 
       {/* Transactions Table (Exact Mockup Match) */}
-      <div className="bg-white rounded-3xl border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)] overflow-hidden">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         {loading ? (
           <div className="p-8 text-center text-slate-400 text-xs">Loading transactions ledger...</div>
         ) : filteredTransactions.length > 0 ? (
@@ -256,7 +280,7 @@ export default function AdminPaymentsPage() {
                       </td>
 
                       {/* Amount */}
-                      <td className="px-5 py-3.5 font-black text-slate-900 tabular-nums">
+                      <td className="px-5 py-3.5 font-bold text-slate-900 tabular-nums">
                         ₹{t.amount?.toLocaleString("en-IN")}
                       </td>
 

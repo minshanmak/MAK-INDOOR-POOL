@@ -15,11 +15,13 @@ export const PERMISSIONS = {
   WALKIN_MANAGE: "walkin:manage",
   MEMBERSHIPS_MANAGE: "memberships:manage",
 
-  // Operations
+  // Operations & Expenses
   MAINTENANCE_VIEW: "maintenance:view",
   MAINTENANCE_LOG: "maintenance:log",
   CLOSING_SUBMIT: "closing:submit",
   CLOSING_REVIEW: "closing:review", // Owner/SuperAdmin only
+  EXPENSES_VIEW: "expenses:view",
+  EXPENSES_MANAGE: "expenses:manage",
 
   // Administration & Reports
   STAFF_MANAGE: "staff:manage", // Owner/SuperAdmin only
@@ -48,6 +50,8 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<Role, PermissionCode[]> = {
     PERMISSIONS.MAINTENANCE_VIEW,
     PERMISSIONS.MAINTENANCE_LOG,
     PERMISSIONS.CLOSING_SUBMIT,
+    PERMISSIONS.EXPENSES_VIEW,
+    PERMISSIONS.EXPENSES_MANAGE,
     PERMISSIONS.COMPLAINTS_MANAGE,
     PERMISSIONS.REPORTS_VIEW,
   ],

@@ -137,7 +137,7 @@ export const DEFAULT_COUNTER_SETTINGS: CounterSettings = {
 
 export interface OfflineSyncQueueItem {
   id: string;
-  action: "WALKIN_CREATE" | "CHECK_IN" | "CHECK_OUT" | "PAYMENT_COLLECT" | "WATER_LOG";
+  action: "WALKIN_CREATE" | "CHECK_IN";
   payload: any;
   localReceiptNumber?: string;
   createdAt: number;

@@ -17,7 +17,9 @@ import {
 import { checkPublicCapacity } from "@/lib/pricing";
 import { offlineStore } from "@/lib/offline-store";
 import ThermalReceiptSlipModal, { ThermalSlipData } from "@/components/admin/ThermalReceiptSlip";
-import { getPoolDate } from "@/lib/timezone";
+import AddonPickerGrid from "@/components/admin/AddonPickerGrid";
+import { formatSlotTime, getPoolDate, getPoolTime } from "@/lib/timezone";
+import { normalizeIndianPhone10 } from "@/lib/phone";
 
 interface WalkInSheetModalProps {
   isOpen: boolean;
@@ -25,7 +27,12 @@ interface WalkInSheetModalProps {
   currentOccupancy: number;
   maxCapacity?: number;
   ratePerHour?: number;
+  openHour?: number;
+  publicEndHour?: number;
   isPrivateSessionActive: boolean;
+  isPoolClosed?: boolean;
+  maintenanceMode?: boolean;
+  maintenanceMessage?: string | null;
   nextPublicSessionText?: string;
   onSuccess: (newWalkIn: any) => void;
 }
@@ -36,7 +43,12 @@ export default function WalkInSheetModal({
   currentOccupancy,
   maxCapacity = 25,
   ratePerHour = 150,
+  openHour = 9,
+  publicEndHour = 16,
   isPrivateSessionActive,
+  isPoolClosed = false,
+  maintenanceMode = false,
+  maintenanceMessage = null,
   nextPublicSessionText = "Tomorrow at 9:00 AM",
   onSuccess,
 }: WalkInSheetModalProps) {
@@ -56,13 +68,23 @@ export default function WalkInSheetModal({
   const [createdWalkIn, setCreatedWalkIn] = useState<any | null>(null);
   const [thermalSlip, setThermalSlip] = useState<ThermalSlipData | null>(null);
 
+  const nowTimeStr = getPoolTime();
+  const [curH, curM] = nowTimeStr.split(":").map(Number);
+  const nowMinutes = (curH || 0) * 60 + (curM || 0);
+  const cutoffMinutes = publicEndHour * 60;
+  const maxRemainingHours = Math.max(0, (cutoffMinutes - nowMinutes) / 60);
+
   useEffect(() => {
     if (isOpen) {
+      const freeCap = Math.max(1, maxCapacity - currentOccupancy);
+      const defaultDur = maxRemainingHours >= 1 ? 1 : maxRemainingHours >= 0.5 ? 0.5 : 1;
       setStep(1);
+      setGuestCount(Math.min(2, freeCap));
+      setPaymentMethod("CASH");
       setErrorMsg(null);
       setCustomerName("");
       setCustomerPhone("");
-      setDurationHours(1);
+      setDurationHours(defaultDur);
       setSelectedAddons({});
       setLockerNumber("");
       setCreatedWalkIn(null);
@@ -71,7 +93,17 @@ export default function WalkInSheetModal({
         .then((d) => setCatalog(d.items || []))
         .catch(() => {});
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen && step === 1) {
+      const freeCap = Math.max(0, maxCapacity - currentOccupancy);
+      if (freeCap > 0 && guestCount > freeCap) {
+        setGuestCount(freeCap);
+      }
+    }
+  }, [isOpen, step, maxCapacity, currentOccupancy, guestCount]);
 
   if (!isOpen) return null;
 
@@ -116,6 +148,22 @@ export default function WalkInSheetModal({
       setErrorMsg(`Cannot exceed capacity limit of ${maxCapacity} swimmers.`);
       return;
     }
+    if (nowMinutes + Math.round(durationHours * 60) > cutoffMinutes) {
+      setErrorMsg(
+        `Session exceeds public swimming cutoff (${formatSlotTime(`${String(publicEndHour).padStart(2, "0")}:00`)}). Select a shorter duration.`
+      );
+      return;
+    }
+
+    let cleanPhone: string | undefined;
+    if (customerPhone.trim()) {
+      const normalized = normalizeIndianPhone10(customerPhone.trim());
+      if (!normalized) {
+        setErrorMsg("Please enter a valid 10-digit Indian mobile number (or leave blank).");
+        return;
+      }
+      cleanPhone = normalized;
+    }
 
     setSubmitting(true);
     setErrorMsg(null);
@@ -136,7 +184,7 @@ export default function WalkInSheetModal({
       collectedAmount: swimPrice,
       paymentMethod,
       customerName: customerName.trim() || `Walk-in (${guestCount} Guests)`,
-      customerPhone: customerPhone.trim() || undefined,
+      customerPhone: cleanPhone,
       lockerNumber: lockerNumber.trim() || undefined,
       addons: addonSelections,
     };
@@ -145,23 +193,20 @@ export default function WalkInSheetModal({
     if (!offlineStore.isOnline()) {
       const offlineItem = offlineStore.enqueueAction("WALKIN_CREATE", payload);
       setSubmitting(false);
-      setCreatedWalkIn({
+      const offlineEntry = {
         id: offlineItem.localReceiptNumber || `OFFLINE-${Date.now()}`,
+        receiptNumber: offlineItem.localReceiptNumber,
         visitorCount: guestCount,
         durationHours,
+        checkInTime: new Date(offlineItem.createdAt).toISOString(),
         customerName: payload.customerName,
+        customerPhone: cleanPhone,
         paymentMethod,
         isOffline: true,
-      });
+      };
+      setCreatedWalkIn(offlineEntry);
       setStep(3);
-      onSuccess({
-        id: offlineItem.localReceiptNumber || `OFFLINE-${Date.now()}`,
-        visitorCount: guestCount,
-        durationHours,
-        customerName: payload.customerName,
-        paymentMethod,
-        isOffline: true,
-      });
+      onSuccess(offlineEntry);
       return;
     }
 
@@ -189,7 +234,7 @@ export default function WalkInSheetModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in">
-      <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-white overflow-hidden flex flex-col max-h-[92vh]">
+      <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-sky-50/50">
           <div>
@@ -212,17 +257,25 @@ export default function WalkInSheetModal({
 
         {/* Content Body */}
         <div className="p-6 overflow-y-auto space-y-5">
-          {/* Private Session Rejection Guard */}
-          {isPrivateSessionActive ? (
+          {/* Lockout Guard: Maintenance, Pool Closed, or Private Session Active */}
+          {maintenanceMode || isPoolClosed || isPrivateSessionActive ? (
             <div className="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 space-y-3">
               <div className="flex items-start gap-3">
                 <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                 <div>
                   <h4 className="font-bold text-sm text-slate-900">
-                    Walk-ins Disabled During Private Session
+                    {maintenanceMode
+                      ? "Walk-ins Disabled: Maintenance Mode"
+                      : isPoolClosed
+                      ? "Walk-ins Disabled: Outside Public Hours"
+                      : "Walk-ins Disabled During Private Session"}
                   </h4>
                   <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                    Exclusive family session is currently active. The facility is 100% reserved and closed to public walk-in swimmers.
+                    {maintenanceMode
+                      ? maintenanceMessage || "Pool is temporarily closed for maintenance."
+                      : isPoolClosed
+                      ? `Public walk-ins are open from ${formatSlotTime(`${String(openHour).padStart(2, "0")}:00`)} to ${formatSlotTime(`${String(publicEndHour).padStart(2, "0")}:00`)}.`
+                      : "Exclusive family session is currently active. The facility is 100% reserved and closed to public walk-in swimmers."}
                   </p>
                 </div>
               </div>
@@ -326,28 +379,44 @@ export default function WalkInSheetModal({
                     </div>
                   </div>
 
-                  {/* Duration Selection (1 hr or 2 hr) */}
+                  {/* Duration Selection (0.5h, 1h, or 2h bounded by publicEndHour) */}
                   <div>
-                    <label className="block text-xs font-bold text-slate-800 mb-2">
-                      Duration:
-                    </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {[1, 2].map((hrs) => (
-                        <button
-                          key={hrs}
-                          type="button"
-                          onClick={() => setDurationHours(hrs)}
-                          className={`min-h-[44px] rounded-2xl border text-xs font-bold transition flex items-center justify-center gap-2 ${
-                            durationHours === hrs
-                              ? "bg-slate-900 border-slate-900 text-white shadow-sm"
-                              : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
-                          }`}
-                        >
-                          <Clock className="w-4 h-4" />
-                          <span>{hrs} Hour{hrs > 1 ? "s" : ""}</span>
-                        </button>
-                      ))}
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="block text-xs font-bold text-slate-800">
+                        Duration:
+                      </label>
+                      <span className="text-[11px] font-medium text-slate-500">
+                        Public cutoff {formatSlotTime(`${String(publicEndHour).padStart(2, "0")}:00`)}
+                      </span>
                     </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[0.5, 1, 2].map((hrs) => {
+                        const exceedsCutoff = nowMinutes + Math.round(hrs * 60) > cutoffMinutes;
+                        return (
+                          <button
+                            key={hrs}
+                            type="button"
+                            disabled={exceedsCutoff}
+                            onClick={() => setDurationHours(hrs)}
+                            className={`min-h-[44px] rounded-2xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+                              exceedsCutoff
+                                ? "bg-slate-100 border-slate-200 text-slate-300 cursor-not-allowed"
+                                : durationHours === hrs
+                                ? "bg-slate-900 border-slate-900 text-white shadow-sm"
+                                : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                            }`}
+                          >
+                            <Clock className="w-3.5 h-3.5" />
+                            <span>{hrs === 0.5 ? "30 Min" : `${hrs} Hour${hrs > 1 ? "s" : ""}`}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {nowMinutes + Math.round(durationHours * 60) > cutoffMinutes && (
+                      <p className="text-[11px] text-rose-600 font-semibold mt-1.5">
+                        Selected duration extends past public cutoff. Choose a shorter session.
+                      </p>
+                    )}
                   </div>
 
                   {/* Price Preview */}
@@ -356,13 +425,16 @@ export default function WalkInSheetModal({
                       <span className="text-[11px] text-slate-500 font-medium block">
                         Calculated Charge ({guestCount} × ₹{pricePerHour} × {durationHours}h)
                       </span>
-                      <span className="text-xl font-mono font-black text-slate-900">
+                      <span className="text-xl font-mono font-bold text-slate-900">
                         ₹{totalPrice}
                       </span>
                     </div>
                     <button
                       type="button"
-                      disabled={!capacityCheck.allowed}
+                      disabled={
+                        !capacityCheck.allowed ||
+                        nowMinutes + Math.round(durationHours * 60) > cutoffMinutes
+                      }
                       onClick={() => setStep(2)}
                       className="min-h-[44px] px-5 bg-[#0284C7] hover:bg-[#0369a1] disabled:opacity-40 text-white text-xs font-bold rounded-2xl transition flex items-center gap-2 active:scale-95 shadow-sm"
                     >
@@ -379,7 +451,7 @@ export default function WalkInSheetModal({
                   <div className="p-4 rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-between">
                     <div>
                       <span className="text-[11px] text-slate-500 font-medium block">Total Payable Now</span>
-                      <span className="text-2xl font-mono font-black text-[#0284C7]">₹{totalPrice}</span>
+                      <span className="text-2xl font-mono font-bold text-[#0284C7]">₹{totalPrice}</span>
                     </div>
                     <div className="text-right text-xs">
                       <span className="font-bold text-slate-900 block">{guestCount} Swimmers</span>
@@ -428,57 +500,11 @@ export default function WalkInSheetModal({
                         <label className="block text-[11px] font-bold text-slate-700">
                           Counter Rentals, Sales &amp; Locker Deposits (Optional):
                         </label>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {catalog.map((item) => {
-                            const qty = selectedAddons[item.id] || 0;
-                            const unitSum = (item.unitPrice || 0) + (item.depositAmount || 0);
-                            return (
-                              <div
-                                key={item.id}
-                                className={`p-2.5 rounded-2xl border flex items-center justify-between gap-2 text-xs ${
-                                  qty > 0
-                                    ? "bg-sky-50 border-sky-300"
-                                    : "bg-slate-50 border-slate-200"
-                                }`}
-                              >
-                                <div className="min-w-0">
-                                  <div className="font-bold text-slate-900 truncate">{item.name}</div>
-                                  <div className="text-[10px] text-slate-500">
-                                    ₹{unitSum}
-                                    {item.depositAmount > 0 ? " (Refundable dep.)" : ""}
-                                  </div>
-                                </div>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setSelectedAddons((p) => ({
-                                        ...p,
-                                        [item.id]: Math.max(0, (p[item.id] || 0) - 1),
-                                      }))
-                                    }
-                                    className="w-6 h-6 rounded-lg bg-white border border-slate-200 font-bold"
-                                  >
-                                    -
-                                  </button>
-                                  <span className="w-5 text-center font-mono font-bold">{qty}</span>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setSelectedAddons((p) => ({
-                                        ...p,
-                                        [item.id]: (p[item.id] || 0) + 1,
-                                      }))
-                                    }
-                                    className="w-6 h-6 rounded-lg bg-white border border-slate-200 font-bold"
-                                  >
-                                    +
-                                  </button>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
+                        <AddonPickerGrid
+                          items={catalog}
+                          quantities={selectedAddons}
+                          onChange={setSelectedAddons}
+                        />
                       </div>
                     )}
 
@@ -550,10 +576,12 @@ export default function WalkInSheetModal({
                   </div>
                   <div>
                     <h4 className="text-base font-extrabold text-slate-900">
-                      Admission Successful!
+                      {createdWalkIn?.isOffline ? "Saved to Offline Queue" : "Admission Successful!"}
                     </h4>
                     <p className="text-xs text-slate-500 mt-1">
-                      {guestCount} swimmers admitted for {durationHours} hour(s). Session timer is now running.
+                      {createdWalkIn?.isOffline
+                        ? `Walk-in (${guestCount} swimmers, ${durationHours}h) queued locally (${createdWalkIn.receiptNumber}). Sync once back online.`
+                        : `${guestCount} swimmers admitted for ${durationHours} hour(s). Session timer is now running.`}
                     </p>
                   </div>
                   <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs font-mono font-semibold text-slate-700">

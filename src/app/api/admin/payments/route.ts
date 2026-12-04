@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
-import { getPoolDate } from "@/lib/timezone";
+import { getPoolDate, getPoolDayBounds } from "@/lib/timezone";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +18,48 @@ export async function GET(req: NextRequest) {
   try {
     const today = getPoolDate();
     const currentYearMonth = today.substring(0, 7);
+    const { startOfDay: todayStart, endOfDay: todayEnd } = getPoolDayBounds(today);
+    const monthStart = new Date(`${currentYearMonth}-01T00:00:00+05:30`);
 
-    const [payments, bookings, refunds] = await Promise.all([
+    const [
+      todayAgg,
+      monthAgg,
+      outstandingAgg,
+      monthRefunds,
+      payments,
+      bookings,
+    ] = await Promise.all([
+      prisma.payment.aggregate({
+        where: {
+          status: "SUCCESS",
+          createdAt: { gte: todayStart, lte: todayEnd },
+        },
+        _sum: { amount: true },
+      }),
+      prisma.payment.aggregate({
+        where: {
+          status: "SUCCESS",
+          createdAt: { gte: monthStart, lte: todayEnd },
+        },
+        _sum: { amount: true },
+      }),
+      prisma.booking.aggregate({
+        where: {
+          status: "CONFIRMED",
+          balanceAmount: { gt: 0 },
+        },
+        _sum: { balanceAmount: true },
+      }),
+      prisma.refund.findMany({
+        where: {
+          status: { in: ["PROCESSED", "APPROVED"] },
+          OR: [
+            { processedAt: { gte: monthStart, lte: todayEnd } },
+            { processedAt: null, updatedAt: { gte: monthStart, lte: todayEnd } },
+          ],
+        },
+        select: { approvedAmount: true },
+      }),
       prisma.payment.findMany({
         where: { status: "SUCCESS" },
         include: {
@@ -32,6 +72,10 @@ export async function GET(req: NextRequest) {
               status: true,
               totalAmount: true,
               totalPaid: true,
+              refunds: {
+                where: { status: { in: ["APPROVED", "PROCESSED"] } },
+                select: { id: true, status: true, approvedAmount: true },
+              },
             },
           },
           walkIn: {
@@ -41,6 +85,14 @@ export async function GET(req: NextRequest) {
               customerPhone: true,
               visitorCount: true,
               createdAt: true,
+            },
+          },
+          memberPass: {
+            select: {
+              id: true,
+              customerName: true,
+              customerPhone: true,
+              amountPaid: true,
             },
           },
         },
@@ -62,42 +114,14 @@ export async function GET(req: NextRequest) {
         orderBy: { createdAt: "desc" },
         take: 200,
       }),
-      prisma.refund.findMany({
-        orderBy: { createdAt: "desc" },
-      }),
     ]);
 
-    let todayCollection = 0;
-    let monthlyRevenue = 0;
-    let outstanding = 0;
-    let refundsMtd = 0;
+    const todayCollection = todayAgg._sum.amount || 0;
+    const monthlyRevenue = monthAgg._sum.amount || 0;
+    const outstanding = outstandingAgg._sum.balanceAmount || 0;
+    const refundsMtd = monthRefunds.reduce((s, r) => s + r.approvedAmount, 0);
 
-    for (const p of payments) {
-      const pIstDate = getPoolDate(p.createdAt);
-      if (pIstDate === today) {
-        todayCollection += p.amount;
-      }
-      if (pIstDate.startsWith(currentYearMonth)) {
-        monthlyRevenue += p.amount;
-      }
-    }
-
-    for (const r of refunds) {
-      if (r.status === "PROCESSED" || r.status === "APPROVED") {
-        const rIstDate = getPoolDate(r.updatedAt);
-        if (rIstDate.startsWith(currentYearMonth)) {
-          refundsMtd += r.approvedAmount;
-        }
-      }
-    }
-
-    for (const b of bookings) {
-      if (b.status === "CONFIRMED" && b.balanceAmount > 0) {
-        outstanding += b.balanceAmount;
-      }
-    }
-
-    // Unified payment transactions ledger (bookings + walk-ins + pending receivables)
+    // Unified payment transactions ledger (bookings + walk-ins + memberships + counter POS + pending receivables)
     const transactions: any[] = [];
     const seenBookingsWithPayments = new Set<string>();
 
@@ -105,6 +129,7 @@ export async function GET(req: NextRequest) {
       const istDate = getPoolDate(p.createdAt);
       if (p.booking) {
         seenBookingsWithPayments.add(p.booking.id);
+        const hasApprovedRefund = (p.booking.refunds || []).length > 0;
         transactions.push({
           id: p.id,
           bookingId: p.booking.id,
@@ -114,7 +139,9 @@ export async function GET(req: NextRequest) {
           method: p.method,
           status:
             p.booking.status === "CANCELLED"
-              ? "Refunded"
+              ? hasApprovedRefund
+                ? "Refunded"
+                : "Cancelled"
               : p.booking.totalPaid >= p.booking.totalAmount
               ? "Paid"
               : "Partial",
@@ -136,19 +163,47 @@ export async function GET(req: NextRequest) {
           type: "WALKIN",
           ref: p.transactionRef || p.id,
         });
+      } else if (p.memberPass) {
+        transactions.push({
+          id: p.id,
+          bookingId: p.memberPass.id,
+          customer: p.memberPass.customerName,
+          phone: p.memberPass.customerPhone || "-",
+          amount: p.amount,
+          method: p.method,
+          status: "Paid",
+          date: istDate,
+          type: "MEMBERSHIP",
+          ref: p.transactionRef || p.id,
+        });
+      } else {
+        const addonSummary =
+          p.notes || (p.category === "POS" ? "Counter POS Sale" : "Counter Sale");
+        transactions.push({
+          id: p.id,
+          bookingId: `POS-${p.id.slice(0, 8).toUpperCase()}`,
+          customer: addonSummary,
+          phone: "-",
+          amount: p.amount,
+          method: p.method,
+          status: "Paid",
+          date: istDate,
+          type: "POS",
+          ref: p.transactionRef || p.id,
+        });
       }
     }
 
     // Also list confirmed unpaid bookings so staff can collect pending balances
     for (const b of bookings) {
-      if (!seenBookingsWithPayments.has(b.id) && b.status !== "CANCELLED") {
+      if (!seenBookingsWithPayments.has(b.id) && b.status === "CONFIRMED") {
         transactions.push({
           id: `UNPAID-${b.id}`,
           bookingId: b.id,
           customer: b.customerName,
           phone: b.customerPhone,
           amount: b.totalAmount,
-          method: b.isStaffCreated ? "COUNTER" : "ONLINE",
+          method: b.isStaffCreated ? "COUNTER" : "GATEWAY",
           status: "Pending",
           date: b.bookingDate,
           type: "BOOKING",

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, Suspense, useMemo } from "react";
+import React, { useState, useEffect, useRef, Suspense, useMemo } from "react";
 import BookingPassCard from "@/components/BookingPassCard";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -28,6 +28,12 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { getPoolDate, getPoolHour } from "@/lib/timezone";
+import { calculateBookingPrice } from "@/lib/pricing";
+import {
+  DEFAULT_FACILITY_BRANDING,
+  isValidContactEmail,
+  toWhatsAppHref,
+} from "@/lib/settings-validation";
 
 function BookingContent() {
   const searchParams = useSearchParams();
@@ -41,6 +47,8 @@ function BookingContent() {
   // Step 2: Guest Details & Order Summary (Name, Phone, Place, Notes)
   // Step 3: Slot Hold & Checkout (15-min hold, UPI/Card/NetBanking, Instant Pass)
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
+  const [hasScrolledStep1, setHasScrolledStep1] = useState(false);
+  const step1BottomRef = useRef<HTMLDivElement | null>(null);
 
   const [bookingType, setBookingType] = useState<"PUBLIC" | "FAMILY">(initialType);
   const [date, setDate] = useState<string>("");
@@ -52,9 +60,11 @@ function BookingContent() {
     Number.isInteger(paramGuests) && paramGuests >= 1
       ? paramGuests
       : initialType === "FAMILY"
-      ? 8
-      : 2
+        ? 12
+        : 2
   );
+  const hasExplicitGuestsParam = Number.isInteger(paramGuests) && paramGuests >= 1;
+  const prevTypeRef = useRef<"PUBLIC" | "FAMILY">(initialType);
 
   // Time Slot Filter (All vs Day vs Evening)
   const [slotFilter, setSlotFilter] = useState<"ALL" | "DAY" | "EVENING">("ALL");
@@ -88,6 +98,7 @@ function BookingContent() {
   const [verifiedPhone, setVerifiedPhone] = useState("");
   const [otpProofToken, setOtpProofToken] = useState<string | null>(null);
   const [showOtpModal, setShowOtpModal] = useState(false);
+  const [proceedAfterOtp, setProceedAfterOtp] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [otpSending, setOtpSending] = useState(false);
   const [otpVerifying, setOtpVerifying] = useState(false);
@@ -124,6 +135,12 @@ function BookingContent() {
     familyAdvanceAmount: 750,
     maintenanceMode: false,
     maintenanceMessage: null as string | null,
+    cancellationCutoffHours: 12,
+    rescheduleCutoffHours: 6,
+    poolName: DEFAULT_FACILITY_BRANDING.poolName,
+    address: DEFAULT_FACILITY_BRANDING.address,
+    contactPhone: DEFAULT_FACILITY_BRANDING.contactPhone,
+    contactEmail: DEFAULT_FACILITY_BRANDING.contactEmail,
   });
   const [secondsRemaining, setSecondsRemaining] = useState<number | null>(null);
   const [confirmedBooking, setConfirmedBooking] = useState<any>(null);
@@ -134,12 +151,19 @@ function BookingContent() {
       .then((cfg) => {
         if (cfg && !cfg.error) {
           setPoolConfig((prev) => ({ ...prev, ...cfg }));
+          const resolvedMax = cfg.maxCapacity || 25;
           if (cfg.maxCapacity) setMaxCapacity(cfg.maxCapacity);
           if (cfg.holdTtlMinutes) setHoldTtlMinutes(cfg.holdTtlMinutes);
+          setGuestCount((prev) => {
+            if (!hasExplicitGuestsParam && initialType === "FAMILY" && prev === 12 && cfg.familyBaseGuests) {
+              return Math.min(resolvedMax, cfg.familyBaseGuests);
+            }
+            return Math.min(resolvedMax, Math.max(1, prev));
+          });
         }
       })
-      .catch(() => {});
-  }, []);
+      .catch(() => { });
+  }, [hasExplicitGuestsParam, initialType]);
 
   // Pool Timezone helper values (Asia/Kolkata)
   const todayIST = useMemo(() => getPoolDate(), []);
@@ -153,12 +177,24 @@ function BookingContent() {
   }, []);
   const currentISTHour = useMemo(() => getPoolHour(), []);
 
-  // Format date helper for pills
+  // Format date & hour helpers synced from poolConfig
   const formatDateLabel = (dateStr: string) => {
     if (!dateStr) return "";
     const [y, m, d] = dateStr.split("-").map(Number);
     const dt = new Date(y, m - 1, d);
     return dt.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+  };
+  const fmtCfgHour12 = (h: number) => {
+    const norm = ((h % 24) + 24) % 24;
+    const period = norm >= 12 ? "PM" : "AM";
+    const hr = norm % 12 === 0 ? 12 : norm % 12;
+    return `${hr}:00 ${period}`;
+  };
+  const fmtCfgHourShort = (h: number) => {
+    const norm = ((h % 24) + 24) % 24;
+    const period = norm >= 12 ? "PM" : "AM";
+    const hr = norm % 12 === 0 ? 12 : norm % 12;
+    return `${hr} ${period}`;
   };
 
   // Synchronize with URL search parameter if changed
@@ -193,39 +229,72 @@ function BookingContent() {
     };
   }, [date, bookingType]);
 
-  // Handle switching between PUBLIC and FAMILY defaults
+  // Handle switching between PUBLIC and FAMILY defaults using live PoolSetting bounds
   useEffect(() => {
+    const openSlot = `${String(poolConfig.openHour).padStart(2, "0")}:00`;
+    const typeChanged = prevTypeRef.current !== bookingType;
+    prevTypeRef.current = bookingType;
+
     if (bookingType === "PUBLIC") {
-      if (currentISTHour >= 16) {
-        setDate((prev) => prev || tomorrowIST);
-        setStartTime("09:00");
+      if (currentISTHour >= poolConfig.publicEndHour) {
+        setDate((prev) => (!prev || (typeChanged && prev === todayIST) ? tomorrowIST : prev));
+        setStartTime((prev) => (typeChanged || !prev ? openSlot : prev));
       } else {
         setDate((prev) => prev || todayIST);
-        if (currentISTHour >= 9 && currentISTHour < 15) {
-          setStartTime(`${String(currentISTHour + 1).padStart(2, "0")}:00`);
-        } else {
-          setStartTime("09:00");
+        if (typeChanged || !date) {
+          if (currentISTHour >= poolConfig.openHour && currentISTHour < poolConfig.publicEndHour - 1) {
+            setStartTime(`${String(currentISTHour + 1).padStart(2, "0")}:00`);
+          } else {
+            setStartTime(openSlot);
+          }
         }
       }
-      setGuestCount((prev) => (prev > 10 ? 2 : prev || 2));
-      setDurationHours(1);
+      if (typeChanged) {
+        setGuestCount((prev) => Math.min(maxCapacity, prev > 10 ? 2 : prev || 2));
+        setDurationHours(1);
+      }
     } else {
       // FAMILY
-      if (currentISTHour >= 23) {
-        setDate((prev) => prev || tomorrowIST);
-        setStartTime("09:00");
+      if (currentISTHour >= poolConfig.closeHour) {
+        setDate((prev) => (!prev || (typeChanged && prev === todayIST) ? tomorrowIST : prev));
+        setStartTime((prev) => (typeChanged || !prev ? openSlot : prev));
       } else {
         setDate((prev) => prev || todayIST);
-        if (currentISTHour >= 9 && currentISTHour < 22) {
-          setStartTime(`${String(currentISTHour + 1).padStart(2, "0")}:00`);
-        } else {
-          setStartTime("16:00");
+        if (typeChanged || !date) {
+          if (currentISTHour >= poolConfig.openHour && currentISTHour < poolConfig.closeHour - 1) {
+            setStartTime(`${String(currentISTHour + 1).padStart(2, "0")}:00`);
+          } else {
+            setStartTime(openSlot);
+          }
         }
       }
-      setGuestCount((prev) => (prev < 4 ? 8 : prev || 8));
-      setDurationHours(1);
+      if (typeChanged) {
+        setGuestCount((prev) =>
+          Math.min(
+            maxCapacity,
+            prev < 4 ? poolConfig.familyBaseGuests : prev || poolConfig.familyBaseGuests
+          )
+        );
+        setDurationHours(1);
+      }
     }
-  }, [bookingType, todayIST, tomorrowIST, currentISTHour]);
+  }, [
+    bookingType,
+    date,
+    todayIST,
+    tomorrowIST,
+    currentISTHour,
+    poolConfig.openHour,
+    poolConfig.publicEndHour,
+    poolConfig.closeHour,
+    poolConfig.familyBaseGuests,
+    maxCapacity,
+  ]);
+
+  // Clamp guest count whenever maxCapacity updates from PoolSetting
+  useEffect(() => {
+    setGuestCount((prev) => Math.min(maxCapacity, Math.max(1, prev)));
+  }, [maxCapacity]);
 
   // Real-time countdown for the 15-minute slot hold
   useEffect(() => {
@@ -282,13 +351,15 @@ function BookingContent() {
   };
 
   const endTime = getEndTime(startTime, durationHours);
+  const currentAvailKey = `${date}|${startTime}|${endTime}|${bookingType}|${guestCount}`;
 
-  // Authoritative availability & pricing query
+  // Authoritative availability & pricing query (debounced & abortable so rapid guest +/- taps never lag)
   useEffect(() => {
     if (!date || !startTime || !endTime) return;
     let isCancelled = false;
+    const controller = new AbortController();
 
-    const fetchAvail = async () => {
+    const timer = window.setTimeout(async () => {
       try {
         const queryParams = new URLSearchParams({
           date,
@@ -297,34 +368,40 @@ function BookingContent() {
           type: bookingType,
           guests: String(guestCount),
         });
-        const res = await fetch(`/api/availability?${queryParams.toString()}`);
+        const res = await fetch(`/api/availability?${queryParams.toString()}`, {
+          signal: controller.signal,
+        });
         const data = await res.json();
         if (!isCancelled) {
           if (!res.ok) {
-            setAvailResult({ available: false, reason: data.error });
+            setAvailResult({ available: false, reason: data.error, _queryKey: currentAvailKey });
           } else {
-            setAvailResult(data);
+            setAvailResult({ ...data, _queryKey: currentAvailKey });
             if (data.slots) setDaySlots(data.slots);
             if (data.holdTtlMinutes) setHoldTtlMinutes(data.holdTtlMinutes);
             if (data.maxCapacity) setMaxCapacity(data.maxCapacity);
           }
         }
       } catch (err: any) {
-        if (!isCancelled) console.error("Availability query failed", err);
+        if (!isCancelled && err?.name !== "AbortError") {
+          console.error("Availability query failed", err);
+        }
       }
-    };
+    }, 120);
 
-    fetchAvail();
     return () => {
       isCancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
     };
-  }, [date, startTime, endTime, bookingType, guestCount]);
+  }, [date, startTime, endTime, bookingType, guestCount, currentAvailKey]);
 
   const formatTimeSlot = (time24: string) => {
     if (!time24) return "";
     const [h, m] = time24.split(":").map(Number);
-    const period = h >= 12 ? "PM" : "AM";
-    const h12 = h % 12 === 0 ? 12 : h % 12;
+    const hNorm = h % 24;
+    const period = hNorm >= 12 ? "PM" : "AM";
+    const h12 = hNorm % 12 === 0 ? 12 : hNorm % 12;
     return `${String(h12).padStart(2, "0")}:${String(m || 0).padStart(2, "0")} ${period}`;
   };
 
@@ -360,28 +437,45 @@ function BookingContent() {
     return slotH <= currentISTHour;
   };
 
-  // Auto-pick first available slot if currently selected is invalid
+  // Auto-pick first available slot if currently selected is outside hours or invalid
   useEffect(() => {
     if (!daySlots || Object.keys(daySlots).length === 0) return;
     const currentStatus = daySlots[startTime]?.status;
-    if (currentStatus === "BOOKED" || currentStatus === "HELD" || currentStatus === "PAST") {
+    if (
+      !activeSlots.includes(startTime) ||
+      currentStatus === "BOOKED" ||
+      currentStatus === "HELD" ||
+      currentStatus === "PAST"
+    ) {
       const firstAvail = activeSlots.find((s) => daySlots[s]?.status === "AVAILABLE");
       if (firstAvail) setStartTime(firstAvail);
     }
   }, [daySlots, startTime, activeSlots]);
 
-  // Pricing calculations (mirrors authoritative server config)
+  // Pricing calculations (instant synchronous UI math using authoritative poolConfig; confirmed by matched server response)
   const isFamily = bookingType === "FAMILY";
+  const clientPricing = useMemo(
+    () =>
+      calculateBookingPrice(bookingType, Math.max(1, durationHours), Math.max(1, guestCount), {
+        defaultPublicRate: poolConfig.defaultPublicRate,
+        defaultFamilyBaseRate: poolConfig.defaultFamilyBaseRate,
+        familyBaseGuests: poolConfig.familyBaseGuests,
+        familyExtraRate: poolConfig.familyExtraRate,
+        familyAdvanceAmount: poolConfig.familyAdvanceAmount,
+      }),
+    [bookingType, durationHours, guestCount, poolConfig]
+  );
+
+  const isAvailSynced = availResult?._queryKey === currentAvailKey;
+  const activePricing =
+    isAvailSynced && availResult?.pricing ? availResult.pricing : clientPricing;
+
   const extraGuests = isFamily ? Math.max(0, guestCount - poolConfig.familyBaseGuests) : 0;
-  const extraGuestFee = isFamily ? extraGuests * poolConfig.familyExtraRate * durationHours : 0;
-  const clientBaseTotal = isFamily
-    ? poolConfig.defaultFamilyBaseRate * durationHours
-    : poolConfig.defaultPublicRate * guestCount * durationHours;
-  const clientComputedTotal = clientBaseTotal + extraGuestFee;
-  const computedTotal = availResult?.pricing?.totalPrice ?? clientComputedTotal;
+  const extraGuestFee = activePricing.extraGuestPrice;
+  const computedTotal = activePricing.totalPrice;
 
   const baseAdvanceAmount = isFamily
-    ? Math.min(computedTotal, availResult?.pricing?.advanceRequired ?? poolConfig.familyAdvanceAmount)
+    ? Math.min(computedTotal, activePricing.advanceRequired)
     : computedTotal;
 
   const requiredPaymentAmount =
@@ -390,6 +484,50 @@ function BookingContent() {
   const remainingArrivalBalance = isFamily
     ? Math.max(0, computedTotal - requiredPaymentAmount)
     : 0;
+
+  // Require scrolling to the bottom of Step 1 so guests review date, slot, duration & guest count
+  useEffect(() => {
+    if (wizardStep !== 1 || confirmedBooking) return;
+    setHasScrolledStep1(false);
+
+    const checkStep1BottomReached = () => {
+      if (!step1BottomRef.current) return;
+      const rect = step1BottomRef.current.getBoundingClientRect();
+      const stickyBarClearance = 84;
+      const atPageBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 24;
+      if (rect.top <= window.innerHeight - stickyBarClearance || atPageBottom) {
+        setHasScrolledStep1(true);
+      }
+    };
+
+    const rafId = window.requestAnimationFrame(checkStep1BottomReached);
+    window.addEventListener("scroll", checkStep1BottomReached, { passive: true });
+    window.addEventListener("resize", checkStep1BottomReached);
+
+    const observer =
+      typeof IntersectionObserver !== "undefined" && step1BottomRef.current
+        ? new IntersectionObserver(
+          (entries) => {
+            if (entries.some((e) => e.isIntersecting)) {
+              setHasScrolledStep1(true);
+            }
+          },
+          { rootMargin: "0px 0px -84px 0px", threshold: 0 }
+        )
+        : null;
+
+    if (observer && step1BottomRef.current) {
+      observer.observe(step1BottomRef.current);
+    }
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", checkStep1BottomReached);
+      window.removeEventListener("resize", checkStep1BottomReached);
+      observer?.disconnect();
+    };
+  }, [wizardStep, confirmedBooking]);
 
   // Step navigation
   const goToStep = (stepNumber: 1 | 2 | 3) => {
@@ -400,6 +538,7 @@ function BookingContent() {
 
   // Validation from Step 1 to Step 2
   const handleValidateStep1 = () => {
+    if (!hasScrolledStep1) return;
     setError(null);
     if (!date) {
       setError("Please select a date.");
@@ -418,22 +557,29 @@ function BookingContent() {
       window.scrollTo({ top: 250, behavior: "smooth" });
       return;
     }
+    if (availResult && availResult._queryKey === currentAvailKey && !availResult.available) {
+      setError(availResult.reason || "Selected slot or guest count is unavailable.");
+      window.scrollTo({ top: 250, behavior: "smooth" });
+      return;
+    }
     goToStep(2);
   };
 
-  // Step 2 to Step 3: Verify OTP on mobile and hold slot for 15 minutes
-  const handleProceedToPayment = async () => {
-    setError(null);
+  const validateStep2Details = (): boolean => {
     const errors: { name?: string; phone?: string; place?: string } = {};
 
-    if (!customerName.trim()) {
-      errors.name = "Please enter your Full Name.";
+    if (!customerName.trim() || customerName.trim().length < 2) {
+      errors.name = "Please enter your Full Name (at least 2 characters).";
     }
     const cleanPhone = customerPhone.replace(/\D/g, "");
     if (!customerPhone.trim()) {
       errors.phone = "Please enter your 10-digit Mobile Number.";
     } else if (cleanPhone.length < 10) {
       errors.phone = "Please enter a valid 10-digit Indian mobile number.";
+    }
+    if (customerEmail.trim() && !isValidContactEmail(customerEmail.trim())) {
+      setError("Please enter a valid email address.");
+      return false;
     }
     if (!customerPlace.trim()) {
       errors.place = "Please enter or select your Place / Town.";
@@ -450,14 +596,21 @@ function BookingContent() {
       } else {
         window.scrollTo({ top: 120, behavior: "smooth" });
       }
-      return;
+      return false;
     }
 
     setFieldErrors({});
+    return true;
+  };
+
+  // Step 2 to Step 3: Verify OTP on mobile and hold slot for 15 minutes
+  const handleProceedToPayment = async () => {
+    setError(null);
+    if (!validateStep2Details()) return;
 
     // Check if phone number is verified with OTP
     if (!isPhoneVerified || verifiedPhone !== customerPhone) {
-      await sendBookingOtp();
+      await sendBookingOtp(true);
       return;
     }
 
@@ -465,13 +618,14 @@ function BookingContent() {
     await executeSlotHold();
   };
 
-  const sendBookingOtp = async () => {
+  const sendBookingOtp = async (autoProceed = false) => {
     const cleanPhone = customerPhone.replace(/\D/g, "");
     if (cleanPhone.length < 10) {
       setFieldErrors((prev) => ({ ...prev, phone: "Please enter a valid 10-digit mobile number." }));
       return;
     }
 
+    setProceedAfterOtp(autoProceed);
     setOtpSending(true);
     setOtpError(null);
     setDebugOtp(null);
@@ -538,8 +692,13 @@ function BookingContent() {
       setShowOtpModal(false);
       setOtpCode("");
 
-      // Continue to slot hold
-      await executeSlotHold();
+      // Only advance to slot hold & payment if triggered from Proceed to Payment AND all required details (Name, Phone, Place) are filled
+      if (proceedAfterOtp && validateStep2Details()) {
+        setProceedAfterOtp(false);
+        await executeSlotHold();
+      } else {
+        setProceedAfterOtp(false);
+      }
     } catch (err: any) {
       setOtpError(err.message || "Verification failed. Please try again.");
     } finally {
@@ -548,6 +707,7 @@ function BookingContent() {
   };
 
   const executeSlotHold = async () => {
+    if (!validateStep2Details()) return;
     setLoading(true);
     setError(null);
 
@@ -562,6 +722,7 @@ function BookingContent() {
           endTime,
           bookingType,
           guestCount,
+          excludeHoldToken: holdToken || undefined,
         }),
       });
 
@@ -630,6 +791,10 @@ function BookingContent() {
 
   // Step 3: Create Payment Order and launch Checkout (Simulated or Razorpay)
   const handleCompletePayment = async () => {
+    if (secondsRemaining === 0) {
+      setError("Your slot hold expired. Refresh the hold to complete booking.");
+      return;
+    }
     setLoading(true);
     setError(null);
 
@@ -649,6 +814,14 @@ function BookingContent() {
       const order = await orderRes.json();
       if (!orderRes.ok) {
         throw new Error(order.error || "Failed to initialize payment checkout.");
+      }
+
+      if (order.isZeroAdvance) {
+        await verifyPaymentAndConfirm({
+          orderId: order.orderId,
+          paymentId: `pay_zero_${Date.now()}`,
+        });
+        return;
       }
 
       if (order.isSimulated) {
@@ -680,7 +853,7 @@ function BookingContent() {
           key: order.keyId,
           amount: Math.round(order.amount * 100),
           currency: order.currency || "INR",
-          name: "M.A.K Indoor Pool",
+          name: poolConfig.poolName || DEFAULT_FACILITY_BRANDING.poolName,
           description: `${bookingType === "FAMILY" ? "Exclusive Family" : "Public Swimming"} Session (${date})`,
           order_id: order.orderId,
           prefill: {
@@ -798,10 +971,47 @@ function BookingContent() {
           </div>
         )}
 
+        {/* Maintenance Lockout Notice */}
+        {poolConfig.maintenanceMode && !confirmedBooking && (
+          <div className="bg-white border border-rose-200 rounded-2xl p-6 sm:p-8 shadow-sm text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center mx-auto">
+              <AlertCircle className="w-6 h-6" />
+            </div>
+            <div className="space-y-1.5">
+              <h1 className="text-xl font-bold text-slate-900">
+                {poolConfig.poolName} — Temporarily Closed for Maintenance
+              </h1>
+              <p className="text-sm text-slate-600 max-w-md mx-auto">
+                {poolConfig.maintenanceMessage ||
+                  "Online bookings are temporarily paused due to scheduled pool maintenance. Please check back shortly."}
+              </p>
+            </div>
+            <div className="text-xs text-slate-500 inline-flex items-center justify-center gap-1.5 bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl">
+              <Phone className="w-3.5 h-3.5 text-[#1D68BD]" />
+              <span>Reception Helpline:</span>
+              <span className="font-bold text-slate-800">{poolConfig.contactPhone}</span>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+              <Link
+                href="/"
+                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"
+              >
+                Back to Home
+              </Link>
+              <Link
+                href="/booking-status"
+                className="px-4 py-2.5 rounded-xl bg-[#1D68BD] hover:bg-[#155299] text-white text-xs font-bold transition"
+              >
+                Check Existing Booking
+              </Link>
+            </div>
+          </div>
+        )}
+
         {/* =========================================================================
             STEP 1: SELECT SESSION & SLOTS (Type, Date, Slot, Duration, Guests)
            ========================================================================= */}
-        {wizardStep === 1 && !confirmedBooking && (
+        {!poolConfig.maintenanceMode && wizardStep === 1 && !confirmedBooking && (
           <div className="space-y-4 animate-in fade-in duration-150">
             {/* Clean Header */}
             <div className="text-center space-y-1 pt-1">
@@ -851,22 +1061,30 @@ function BookingContent() {
 
                 <div className="mt-3 pt-3 border-t border-slate-200/80 space-y-1 text-xs text-slate-600">
                   <div className="flex items-center gap-1.5 font-medium">
+                    <Clock className="w-3.5 h-3.5 shrink-0 text-[#1D68BD]" />
+                    <span>
+                      Full day &amp; evening ({fmtCfgHour12(poolConfig.openHour)} – {fmtCfgHour12(poolConfig.closeHour)})
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 font-medium">
                     <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-[#1D68BD]" />
                     <span>Includes Main 25ft Pool &amp; Kids Pool</span>
                   </div>
                   <div className="flex items-center gap-1.5 font-medium">
                     <Users className="w-3.5 h-3.5 shrink-0 text-[#1D68BD]" />
-                    <span>Up to 12 guests included in base rate</span>
+                    <span>Up to {poolConfig.familyBaseGuests} guests included in base rate</span>
                   </div>
                 </div>
 
                 <div className="mt-3 pt-3 border-t border-slate-200/80 flex items-baseline justify-between text-slate-900">
                   <div>
-                    <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">₹1,500</span>
+                    <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+                      ₹{poolConfig.defaultFamilyBaseRate.toLocaleString("en-IN")}
+                    </span>
                     <span className="text-xs text-slate-500 ml-1">/ hour</span>
                   </div>
                   <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    ₹750 advance lock
+                    ₹{poolConfig.familyAdvanceAmount.toLocaleString("en-IN")} advance lock
                   </span>
                 </div>
               </button>
@@ -908,17 +1126,21 @@ function BookingContent() {
                 <div className="mt-3 pt-3 border-t border-slate-200/80 space-y-1 text-xs text-slate-600">
                   <div className="flex items-center gap-1.5 font-medium">
                     <Clock className="w-3.5 h-3.5 shrink-0 text-[#1D68BD]" />
-                    <span>Open 9:00 AM – 4:00 PM daily</span>
+                    <span>
+                      Open {fmtCfgHour12(poolConfig.openHour)} – {fmtCfgHour12(poolConfig.publicEndHour)} daily
+                    </span>
                   </div>
                   <div className="flex items-center gap-1.5 font-medium">
                     <Users className="w-3.5 h-3.5 shrink-0 text-[#1D68BD]" />
-                    <span>Pay per individual swimmer</span>
+                    <span>Pay per individual swimmer (max {maxCapacity})</span>
                   </div>
                 </div>
 
                 <div className="mt-3 pt-3 border-t border-slate-200/80 flex items-baseline justify-between text-slate-900">
                   <div>
-                    <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">₹150</span>
+                    <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+                      ₹{poolConfig.defaultPublicRate}
+                    </span>
                     <span className="text-xs text-slate-500 ml-1">/ swimmer / hr</span>
                   </div>
                   <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-700">
@@ -1022,7 +1244,7 @@ function BookingContent() {
                     className={`flex-1 py-1 rounded-lg transition flex items-center justify-center gap-1.5 ${slotFilter === "DAY" ? "bg-white text-slate-900 shadow-sm font-semibold" : "text-slate-600"}`}
                   >
                     <Sun className="w-3.5 h-3.5 text-amber-500" />
-                    <span>Day (9 AM–4 PM)</span>
+                    <span>Day ({fmtCfgHourShort(poolConfig.openHour)}–{fmtCfgHourShort(poolConfig.publicEndHour)})</span>
                   </button>
                   <button
                     type="button"
@@ -1030,7 +1252,7 @@ function BookingContent() {
                     className={`flex-1 py-1 rounded-lg transition flex items-center justify-center gap-1.5 ${slotFilter === "EVENING" ? "bg-white text-slate-900 shadow-sm font-semibold" : "text-slate-600"}`}
                   >
                     <Moon className="w-3.5 h-3.5 text-indigo-500" />
-                    <span>Evening (4 PM–11 PM)</span>
+                    <span>Evening ({fmtCfgHourShort(poolConfig.publicEndHour)}–{fmtCfgHourShort(poolConfig.closeHour)})</span>
                   </button>
                 </div>
               )}
@@ -1160,7 +1382,7 @@ function BookingContent() {
                     </h3>
                   </div>
                   <span className="text-xs text-slate-500 font-normal">
-                    {isFamily ? "Up to 30 guests" : `Max ${maxCapacity} swimmers`}
+                    {isFamily ? `Up to ${maxCapacity} guests` : `Max ${maxCapacity} swimmers`}
                   </span>
                 </div>
 
@@ -1168,8 +1390,9 @@ function BookingContent() {
                 <div className="flex items-center justify-between bg-slate-50 rounded-xl p-1.5 border border-slate-200">
                   <button
                     type="button"
+                    disabled={guestCount <= 1}
                     onClick={() => setGuestCount(Math.max(1, guestCount - 1))}
-                    className="w-10 h-10 rounded-lg bg-white text-slate-700 font-bold hover:bg-slate-100 active:scale-95 border border-slate-200 flex items-center justify-center text-lg select-none transition"
+                    className="w-10 h-10 rounded-lg bg-white text-slate-700 font-bold hover:bg-slate-100 active:scale-95 border border-slate-200 flex items-center justify-center text-lg select-none transition disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     –
                   </button>
@@ -1183,8 +1406,9 @@ function BookingContent() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setGuestCount(Math.min(isFamily ? 30 : maxCapacity, guestCount + 1))}
-                    className="w-10 h-10 rounded-lg bg-white text-slate-700 font-bold hover:bg-slate-100 active:scale-95 border border-slate-200 flex items-center justify-center text-lg select-none transition"
+                    disabled={guestCount >= maxCapacity}
+                    onClick={() => setGuestCount(Math.min(maxCapacity, guestCount + 1))}
+                    className="w-10 h-10 rounded-lg bg-white text-slate-700 font-bold hover:bg-slate-100 active:scale-95 border border-slate-200 flex items-center justify-center text-lg select-none transition disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     +
                   </button>
@@ -1194,33 +1418,91 @@ function BookingContent() {
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
                   <span className="text-xs text-slate-400 font-medium shrink-0">Quick select:</span>
                   {isFamily ? (
-                    [6, 10, 12, 15, 20].map((num) => (
-                      <button
-                        key={num}
-                        type="button"
-                        onClick={() => setGuestCount(num)}
-                        className={`px-3 py-1 rounded-full text-xs font-medium transition shrink-0 active:scale-95 tabular-nums ${guestCount === num ? "bg-[#1D68BD] text-white font-semibold" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                          }`}
-                      >
-                        {num} {num === 12 ? "(Base)" : ""}
-                      </button>
-                    ))
+                    Array.from(
+                      new Set([6, 10, poolConfig.familyBaseGuests, 15, 20, maxCapacity])
+                    )
+                      .filter((num) => num >= 1 && num <= maxCapacity)
+                      .sort((a, b) => a - b)
+                      .map((num) => (
+                        <button
+                          key={num}
+                          type="button"
+                          onClick={() => setGuestCount(num)}
+                          className={`px-3 py-1 rounded-full text-xs font-medium transition shrink-0 active:scale-95 tabular-nums ${guestCount === num ? "bg-[#1D68BD] text-white font-semibold" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                            }`}
+                        >
+                          {num} {num === poolConfig.familyBaseGuests ? "(Base)" : ""}
+                        </button>
+                      ))
                   ) : (
-                    [1, 2, 4, 6, 8].map((num) => (
-                      <button
-                        key={num}
-                        type="button"
-                        onClick={() => setGuestCount(num)}
-                        className={`px-3 py-1 rounded-full text-xs font-medium transition shrink-0 active:scale-95 tabular-nums ${guestCount === num ? "bg-[#1D68BD] text-white font-semibold" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                          }`}
-                      >
-                        {num}
-                      </button>
-                    ))
+                    [1, 2, 4, 6, 8]
+                      .filter((num) => num <= maxCapacity)
+                      .map((num) => (
+                        <button
+                          key={num}
+                          type="button"
+                          onClick={() => setGuestCount(num)}
+                          className={`px-3 py-1 rounded-full text-xs font-medium transition shrink-0 active:scale-95 tabular-nums ${guestCount === num ? "bg-[#1D68BD] text-white font-semibold" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                            }`}
+                        >
+                          {num}
+                        </button>
+                      ))
+                  )}
+                </div>
+
+                {/* Live Instant Price Breakdown */}
+                <div className="mt-2 p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs space-y-1.5">
+                  {isFamily ? (
+                    <>
+                      <div className="flex items-center justify-between text-slate-600">
+                        <span>
+                          Base rental ({durationHours}h · up to {poolConfig.familyBaseGuests} guests)
+                        </span>
+                        <span className="font-semibold text-slate-900 tabular-nums">
+                          ₹{activePricing.basePrice.toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                      {extraGuests > 0 && (
+                        <div className="flex items-center justify-between text-slate-600">
+                          <span>
+                            Extra guests ({extraGuests} × ₹{poolConfig.familyExtraRate}/hr × {durationHours}h)
+                          </span>
+                          <span className="font-semibold text-slate-900 tabular-nums">
+                            +₹{extraGuestFee.toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                      )}
+                      <div className="pt-1.5 border-t border-slate-200/80 flex items-center justify-between font-bold text-slate-900">
+                        <span>Session Total</span>
+                        <span className="text-[#1D68BD] tabular-nums">
+                          ₹{computedTotal.toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex items-center justify-between font-semibold text-slate-700">
+                      <span>
+                        {guestCount} {guestCount === 1 ? "swimmer" : "swimmers"} × {durationHours}h × ₹{poolConfig.defaultPublicRate}
+                      </span>
+                      <span className="text-sm font-bold text-[#1D68BD] tabular-nums">
+                        ₹{computedTotal.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                  )}
+
+                  {isAvailSynced && availResult?.available === false && availResult?.reason && (
+                    <div className="pt-1.5 border-t border-rose-200 text-rose-700 font-medium flex items-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{availResult.reason}</span>
+                    </div>
                   )}
                 </div>
               </div>
             </div>
+
+            {/* Sentinel marking the bottom of Step 1 options */}
+            <div ref={step1BottomRef} className="h-1" aria-hidden="true" />
 
             {/* Sticky Bottom Action Bar */}
             <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xl border-t border-slate-200 shadow-lg py-3 px-4 pb-safe">
@@ -1242,29 +1524,50 @@ function BookingContent() {
                 )}
 
                 <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <span className="text-xs font-medium text-slate-500 block">
-                      {isFamily ? "Advance Payable" : "Total Fee"}
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 block">
+                      {isFamily ? "Advance Online" : `Total (${guestCount} × ${durationHours}h)`}
                     </span>
-                    <div className="flex items-baseline gap-1.5">
-                      <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-                        ₹{requiredPaymentAmount}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-2xl font-extrabold tracking-tight text-slate-900 tabular-nums">
+                        ₹{requiredPaymentAmount.toLocaleString("en-IN")}
                       </span>
-                      {isFamily && (
-                        <span className="text-xs text-slate-500 font-normal">
-                          (Total: ₹{computedTotal})
+                      {isFamily ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200/80 text-[11px] font-semibold text-slate-700 tabular-nums">
+                          Total ₹{computedTotal.toLocaleString("en-IN")}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-sky-50 border border-sky-100 text-[11px] font-semibold text-[#1D68BD] tabular-nums">
+                          @ ₹{poolConfig.defaultPublicRate}/hr
                         </span>
                       )}
                     </div>
+                    {isFamily && computedTotal > requiredPaymentAmount && (
+                      <span className="text-[11px] font-medium text-emerald-700 block mt-0.5 tabular-nums">
+                        Balance ₹{(computedTotal - requiredPaymentAmount).toLocaleString("en-IN")} due at pool
+                      </span>
+                    )}
+                    {!hasScrolledStep1 && (
+                      <span className="text-[11px] font-medium text-amber-700 block mt-0.5">
+                        Scroll down to review all options to continue
+                      </span>
+                    )}
                   </div>
 
                   <button
                     type="button"
+                    disabled={!hasScrolledStep1}
                     onClick={handleValidateStep1}
-                    className="bg-[#1D68BD] hover:bg-[#155299] active:scale-95 text-white font-semibold py-3.5 px-6 rounded-xl text-sm shadow-md transition flex items-center gap-2 group shrink-0"
+                    className={`font-semibold py-3.5 px-6 rounded-xl text-sm transition flex items-center gap-2 group shrink-0 ${hasScrolledStep1
+                      ? "bg-[#1D68BD] hover:bg-[#155299] active:scale-95 text-white shadow-md"
+                      : "bg-slate-200 text-slate-500 cursor-not-allowed shadow-none"
+                      }`}
                   >
                     <span>Continue to Details</span>
-                    <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                    <ArrowRight
+                      className={`w-4 h-4 transition-transform ${hasScrolledStep1 ? "group-hover:translate-x-1" : ""
+                        }`}
+                    />
                   </button>
                 </div>
               </div>
@@ -1275,7 +1578,7 @@ function BookingContent() {
         {/* =========================================================================
             STEP 2: GUEST DETAILS & ORDER SUMMARY
            ========================================================================= */}
-        {wizardStep === 2 && !confirmedBooking && (
+        {!poolConfig.maintenanceMode && wizardStep === 2 && !confirmedBooking && (
           <div className="space-y-4 animate-in fade-in duration-150">
             <div className="text-center space-y-1 pt-1">
               <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
@@ -1392,10 +1695,10 @@ function BookingContent() {
                           <span>Verified</span>
                         </span>
                       ) : (
-                        customerPhone.replace(/\D/g, "").length === 10 && (
+                        customerPhone.replace(/\D/g, "").length >= 10 && (
                           <button
                             type="button"
-                            onClick={sendBookingOtp}
+                            onClick={() => sendBookingOtp(false)}
                             disabled={otpSending}
                             className="text-[11px] font-semibold text-[#1D68BD] hover:underline"
                           >
@@ -1581,7 +1884,7 @@ function BookingContent() {
         {/* =========================================================================
             STEP 3: 15-MINUTE HOLD & CHECKOUT
            ========================================================================= */}
-        {wizardStep === 3 && !confirmedBooking && (
+        {!poolConfig.maintenanceMode && wizardStep === 3 && !confirmedBooking && (
           <div className="space-y-4 animate-in fade-in duration-150">
             {/* Clean Hold Notice */}
             <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-center justify-between gap-3 text-slate-800">
@@ -1590,9 +1893,13 @@ function BookingContent() {
                   <Clock className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="text-xs font-semibold text-slate-900">Slot Reserved</div>
+                  <div className="text-xs font-semibold text-slate-900">
+                    Slot Reserved ({holdTtlMinutes}-Minute Lock)
+                  </div>
                   <div className="text-xs text-slate-600">
-                    Held for <span className="font-semibold text-[#1D68BD] tabular-nums">{formatTimer(secondsRemaining)}</span>. Complete payment to confirm.
+                    Held for <span className="font-semibold text-[#1D68BD] tabular-nums">{formatTimer(secondsRemaining)}</span>. Complete payment to confirm. Free reschedule up to{" "}
+                    <strong>{poolConfig.rescheduleCutoffHours}h</strong> &amp; cancel up to{" "}
+                    <strong>{poolConfig.cancellationCutoffHours}h</strong> before slot.
                   </div>
                 </div>
               </div>
@@ -1622,11 +1929,10 @@ function BookingContent() {
                       <button
                         type="button"
                         onClick={() => setPaymentOption("ADVANCE")}
-                        className={`p-2.5 rounded-xl border text-left transition ${
-                          paymentOption === "ADVANCE"
-                            ? "bg-sky-50 border-[#1D68BD] text-slate-900"
-                            : "bg-white border-slate-200 text-slate-600"
-                        }`}
+                        className={`p-2.5 rounded-xl border text-left transition ${paymentOption === "ADVANCE"
+                          ? "bg-sky-50 border-[#1D68BD] text-slate-900"
+                          : "bg-white border-slate-200 text-slate-600"
+                          }`}
                       >
                         <div className="font-bold text-xs tabular-nums">₹{baseAdvanceAmount} Advance</div>
                         <div className="text-[10px] text-slate-500">Pay balance at counter</div>
@@ -1634,11 +1940,10 @@ function BookingContent() {
                       <button
                         type="button"
                         onClick={() => setPaymentOption("FULL")}
-                        className={`p-2.5 rounded-xl border text-left transition ${
-                          paymentOption === "FULL"
-                            ? "bg-sky-50 border-[#1D68BD] text-slate-900"
-                            : "bg-white border-slate-200 text-slate-600"
-                        }`}
+                        className={`p-2.5 rounded-xl border text-left transition ${paymentOption === "FULL"
+                          ? "bg-sky-50 border-[#1D68BD] text-slate-900"
+                          : "bg-white border-slate-200 text-slate-600"
+                          }`}
                       >
                         <div className="font-bold text-xs tabular-nums">₹{computedTotal} Full</div>
                         <div className="text-[10px] text-slate-500">Nothing due on arrival</div>
@@ -1705,21 +2010,37 @@ function BookingContent() {
 
               {/* Confirm Payment CTA */}
               <div className="space-y-2 pt-2">
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={handleCompletePayment}
-                  className="w-full bg-[#1D68BD] hover:bg-[#155299] active:scale-95 text-white font-semibold py-3.5 rounded-xl text-sm shadow-md transition flex items-center justify-center gap-2 group"
-                >
-                  {loading ? (
-                    <span>Confirming booking...</span>
-                  ) : (
-                    <>
-                      <span>Pay ₹{requiredPaymentAmount} &amp; Confirm Booking</span>
-                      <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                    </>
-                  )}
-                </button>
+                {secondsRemaining === 0 ? (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={executeSlotHold}
+                    className="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold py-3.5 rounded-xl text-sm shadow-md transition flex items-center justify-center gap-2"
+                  >
+                    <RefreshCw className="w-4 h-4" />
+                    <span>{loading ? "Refreshing hold..." : "Hold Expired — Refresh Slot Hold"}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={handleCompletePayment}
+                    className="w-full bg-[#1D68BD] hover:bg-[#155299] active:scale-95 text-white font-semibold py-3.5 rounded-xl text-sm shadow-md transition flex items-center justify-center gap-2 group"
+                  >
+                    {loading ? (
+                      <span>Confirming booking...</span>
+                    ) : (
+                      <>
+                        <span>
+                          {requiredPaymentAmount === 0
+                            ? "Confirm Reservation (Pay at Counter)"
+                            : `Pay ₹${requiredPaymentAmount} & Confirm Booking`}
+                        </span>
+                        <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                      </>
+                    )}
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -1738,19 +2059,21 @@ function BookingContent() {
           <div className="pt-4 pb-2 text-center space-y-1 text-xs text-slate-500">
             <div className="flex items-center justify-center gap-1.5 font-medium flex-wrap">
               <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span>Kalathingalpara, Moonniyur</span>
+              <span>{poolConfig.address || DEFAULT_FACILITY_BRANDING.address}</span>
               <span className="text-slate-300">•</span>
-              <span>Daily 9:00 AM – 11:00 PM</span>
+              <span>
+                Daily {fmtCfgHour12(poolConfig.openHour)} – {fmtCfgHour12(poolConfig.closeHour)}
+              </span>
             </div>
             <p className="text-[11px] text-slate-400 font-normal">
               Need help or custom timing? Call / WhatsApp:{" "}
               <a
-                href="https://wa.me/919947714716"
+                href={toWhatsAppHref(poolConfig.contactPhone)}
                 target="_blank"
                 rel="noreferrer"
                 className="font-semibold text-[#1D68BD] hover:underline"
               >
-                +91 99477 14716
+                {poolConfig.contactPhone || DEFAULT_FACILITY_BRANDING.contactPhone}
               </a>
             </p>
           </div>
@@ -1816,7 +2139,7 @@ function BookingContent() {
               </div>
 
               <p className="text-xs text-slate-500">
-                A 4-digit verification code was sent to <strong className="text-slate-900 tabular-nums font-semibold">+91 {customerPhone}</strong> via WhatsApp and SMS.
+                A 4-digit verification code was sent to <strong className="text-slate-900 tabular-nums font-semibold">+91 {customerPhone.replace(/\D/g, "").slice(-10)}</strong> via WhatsApp and SMS.
               </p>
 
               {otpError && (
@@ -1850,7 +2173,7 @@ function BookingContent() {
                     ) : (
                       <button
                         type="button"
-                        onClick={sendBookingOtp}
+                        onClick={() => sendBookingOtp(proceedAfterOtp)}
                         disabled={otpSending}
                         className="text-[11px] font-semibold text-[#1D68BD] hover:underline"
                       >

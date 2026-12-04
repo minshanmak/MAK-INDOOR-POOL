@@ -75,19 +75,28 @@ export default function EndOfDayModal({
       setManagerApproval("");
       setLiveExpected(null);
       fetch(`/api/admin/closing?date=${getPoolDate()}`)
-        .then((r) => (r.ok ? r.json() : null))
+        .then(async (r) => {
+          if (!r.ok) throw new Error("Failed to fetch live expected register totals.");
+          return r.json();
+        })
         .then((d) => {
           if (d?.expectedCollections) {
             setLiveExpected({
               expectedCash: d.expectedCollections.cash,
               expectedUpi: d.expectedCollections.upi,
               onlineAdvances: d.expectedCollections.gateway,
-              cashOutflows: d.expectedCollections.cashRefunds,
-              upiOutflows: d.expectedCollections.upiRefunds,
+              cashOutflows:
+                (d.expectedCollections.cashRefunds || 0) +
+                (d.expectedCollections.cashExpenses || 0),
+              upiOutflows:
+                (d.expectedCollections.upiRefunds || 0) +
+                (d.expectedCollections.upiExpenses || 0),
             });
           }
         })
-        .catch(() => {});
+        .catch((err) => {
+          setErrorMsg(err?.message || "Could not refresh expected drawer figures.");
+        });
     }
   }, [isOpen]);
 
@@ -98,8 +107,10 @@ export default function EndOfDayModal({
   const resolvedCashOutflows = liveExpected?.cashOutflows ?? expectedData.cashOutflows ?? 0;
   const resolvedUpiOutflows = liveExpected?.upiOutflows ?? expectedData.upiOutflows ?? 0;
 
-  const actualCash = parseFloat(actualCashInput) || 0;
-  const actualUpi = parseFloat(actualUpiInput) || 0;
+  const parsedCash = parseFloat(actualCashInput);
+  const parsedUpi = parseFloat(actualUpiInput);
+  const actualCash = Number.isFinite(parsedCash) ? Math.max(0, parsedCash) : 0;
+  const actualUpi = Number.isFinite(parsedUpi) ? Math.max(0, parsedUpi) : 0;
 
   const cashVariance = Math.round((actualCash - resolvedExpectedCash) * 100) / 100;
   const upiVariance = Math.round((actualUpi - resolvedExpectedUpi) * 100) / 100;
@@ -109,8 +120,12 @@ export default function EndOfDayModal({
 
   const handleRevealVariance = (e: React.FormEvent) => {
     e.preventDefault();
-    if (actualCashInput === "") {
-      setErrorMsg("Please enter the physical cash counted in the drawer.");
+    if (actualCashInput.trim() === "" || !Number.isFinite(parsedCash) || parsedCash < 0) {
+      setErrorMsg("Please enter a valid non-negative cash count.");
+      return;
+    }
+    if (actualUpiInput.trim() !== "" && (!Number.isFinite(parsedUpi) || parsedUpi < 0)) {
+      setErrorMsg("UPI collected cannot be negative.");
       return;
     }
     setErrorMsg(null);
@@ -158,7 +173,7 @@ export default function EndOfDayModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in">
-      <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-white overflow-hidden max-h-[92vh] flex flex-col">
+      <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden max-h-[92vh] flex flex-col">
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-sky-50/50">
           <div className="flex items-center gap-2.5">

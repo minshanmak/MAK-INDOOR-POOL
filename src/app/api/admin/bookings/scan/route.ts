@@ -155,7 +155,7 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     kind: "BOOKING",
-    valid: booking.status !== "CANCELLED",
+    valid: booking.status === "CONFIRMED" && booking.checkInStatus === "PENDING",
     booking: {
       id: booking.id,
       qrToken: booking.qrToken,
@@ -198,7 +198,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const body = await req.json();
+  let body: any;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
+  }
   const {
     kind = "BOOKING",
     bookingId,
@@ -207,6 +212,8 @@ export async function POST(req: NextRequest) {
     collectedAmount = 0,
     addons,
     lockerNumber,
+    offlineQueueId,
+    offlineAdmittedAt,
   } = body;
 
   if (kind === "MEMBER_PASS" && memberPassId) {
@@ -246,7 +253,15 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const computedAddons = await computeValidatedAddonLines(addons);
+  let computedAddons: Awaited<ReturnType<typeof computeValidatedAddonLines>>;
+  try {
+    computedAddons = await computeValidatedAddonLines(addons);
+  } catch (err: any) {
+    return NextResponse.json(
+      { error: err.message || "Invalid counter add-on selection." },
+      { status: 400 }
+    );
+  }
   const totalCounterCollect = collected + computedAddons.totalFee + computedAddons.totalDeposit;
 
   if (
@@ -261,74 +276,162 @@ export async function POST(req: NextRequest) {
 
   const allowedMethod =
     paymentMethod === "UPI" || paymentMethod === "GATEWAY" ? paymentMethod : "CASH";
-  const todayStr = getPoolDate(new Date());
+  const serverNow = new Date();
+  let effectiveAdmittedAt = serverNow;
+  let isOfflineReplay = false;
+  if (offlineAdmittedAt !== undefined && offlineAdmittedAt !== null && offlineAdmittedAt !== "") {
+    const parsed = new Date(offlineAdmittedAt);
+    const minAllowedMs = serverNow.getTime() - 7 * 24 * 60 * 60 * 1000;
+    const maxAllowedMs = serverNow.getTime() + 60 * 1000;
+    if (
+      Number.isNaN(parsed.getTime()) ||
+      parsed.getTime() < minAllowedMs ||
+      parsed.getTime() > maxAllowedMs
+    ) {
+      return NextResponse.json(
+        { error: "Offline admission timestamp is invalid or outside the 7-day sync window." },
+        { status: 400 }
+      );
+    }
+    effectiveAdmittedAt = parsed;
+    isOfflineReplay = true;
+  }
+
+  const replayKey =
+    typeof offlineQueueId === "string" && offlineQueueId.trim()
+      ? `OFFLINE-SCAN-${offlineQueueId.trim().slice(0, 80)}`
+      : null;
+
+  const todayStr = getPoolDate(effectiveAdmittedAt);
   const resolvedLocker = lockerNumber
     ? String(lockerNumber).trim().slice(0, 20)
     : computedAddons.lockerNumber;
 
   try {
-    const updatedBooking = await prisma.$transaction(async (tx) => {
-      const booking = await tx.booking.findUnique({
-        where: { id: bookingId },
-      });
+    const updatedBooking = await prisma.$transaction(
+      async (tx) => {
+        if (replayKey) {
+          const existingPay = await tx.payment.findUnique({ where: { idempotencyKey: replayKey } });
+          if (existingPay?.bookingId) {
+            const prev = await tx.booking.findUnique({ where: { id: existingPay.bookingId } });
+            if (prev) return prev;
+          }
+          const existingAudit = await tx.auditLog.findFirst({
+            where: { entityType: "BOOKING", entityId: bookingId, details: { contains: replayKey } },
+          });
+          if (existingAudit) {
+            const prev = await tx.booking.findUnique({ where: { id: bookingId } });
+            if (prev) return prev;
+          }
+        }
 
-      if (!booking) {
-        throw new Error("Booking not found.");
-      }
-      if (booking.status === "CANCELLED") {
-        throw new Error("Cannot admit: Booking has been cancelled.");
-      }
-      if (booking.bookingDate !== todayStr) {
-        const isPast = booking.bookingDate < todayStr;
-        throw new Error(
-          `Cannot admit: Pass is for ${booking.bookingDate} (${isPast ? "Past Date" : "Future Date"}), not today (${todayStr}). Please reschedule or update the session date to today first.`
+        const booking = await tx.booking.findUnique({
+          where: { id: bookingId },
+        });
+
+        if (!booking) {
+          throw new Error("Booking not found.");
+        }
+        if (booking.status !== "CONFIRMED") {
+          throw new Error(`Cannot admit: Booking status is ${booking.status}.`);
+        }
+        if (booking.bookingDate !== todayStr) {
+          const isPast = booking.bookingDate < todayStr;
+          throw new Error(
+            `Cannot admit: Pass is for ${booking.bookingDate} (${isPast ? "Past Date" : "Future Date"}), not today (${todayStr}). Please reschedule or update the session date to today first.`
+          );
+        }
+        if (booking.checkInStatus === "CHECKED_IN") {
+          const admittedStr = booking.admittedAt
+            ? `${getPoolTime(booking.admittedAt)} IST`
+            : "earlier";
+          throw new Error(`Customer was already admitted at ${admittedStr}.`);
+        }
+        if (booking.checkInStatus === "CHECKED_OUT") {
+          throw new Error("Cannot admit: This booking has already checked out.");
+        }
+
+        const safeEnd = booking.endTime === "24:00" ? "23:59:59" : `${booking.endTime}:00`;
+        const plannedEndMs = new Date(`${booking.bookingDate}T${safeEnd}+05:30`).getTime();
+        const alreadyEndedOffline =
+          isOfflineReplay && Number.isFinite(plannedEndMs) && plannedEndMs <= serverNow.getTime();
+
+        // Guard against physical overcapacity or active private family overlap when admitting live/active sessions
+        if (booking.type === "PUBLIC" && !alreadyEndedOffline) {
+          const [settings, activeWalkIns, activeMembers, checkedInBookings] =
+            await Promise.all([
+              tx.poolSetting.findUnique({ where: { id: "singleton_settings" } }),
+              tx.walkIn.findMany({ where: { status: "ACTIVE" } }),
+              tx.memberCheckIn.findMany({ where: { status: "ACTIVE" } }),
+              tx.booking.findMany({
+                where: {
+                  bookingDate: todayStr,
+                  status: "CONFIRMED",
+                  checkInStatus: "CHECKED_IN",
+                  id: { not: booking.id },
+                },
+              }),
+            ]);
+          if (settings?.maintenanceMode && !isOfflineReplay) {
+            throw new Error(
+              settings.maintenanceMessage || "Pool is temporarily closed for maintenance."
+            );
+          }
+          if (checkedInBookings.some((b) => b.type === "FAMILY")) {
+            throw new Error("Cannot admit public pass while a private family session is active in the pool.");
+          }
+          const maxCap = settings?.maxCapacity ?? 25;
+          const liveGuests =
+            activeWalkIns.reduce((s, w) => s + w.visitorCount, 0) +
+            activeMembers.length +
+            checkedInBookings.reduce((s, b) => s + b.guestCount, 0);
+          if (liveGuests + booking.guestCount > maxCap) {
+            throw new Error(
+              `Pool at live capacity (${liveGuests}/${maxCap} swimmers currently inside). Wait for a swimmer to exit before admitting ${booking.guestCount} guest(s).`
+            );
+          }
+        }
+
+        if (collected > booking.balanceAmount + 0.01) {
+          throw new Error(
+            `Collected amount (₹${collected}) exceeds pending balance (₹${booking.balanceAmount}).`
+          );
+        }
+
+        const admittedAt = effectiveAdmittedAt;
+        const newTotalPaid = Math.round((booking.totalPaid + collected) * 100) / 100;
+        const newBalance = Math.max(
+          0,
+          Math.round((booking.totalAmount - newTotalPaid) * 100) / 100
         );
-      }
-      if (booking.checkInStatus === "CHECKED_IN") {
-        const admittedStr = booking.admittedAt
-          ? `${getPoolTime(booking.admittedAt)} IST`
-          : "earlier";
-        throw new Error(`Customer was already admitted at ${admittedStr}.`);
-      }
-      if (collected > booking.balanceAmount + 0.01) {
-        throw new Error(
-          `Collected amount (₹${collected}) exceeds pending balance (₹${booking.balanceAmount}).`
-        );
-      }
+        const newPaymentStatus =
+          newBalance <= 0.01 ? "PAID" : newTotalPaid > 0 ? "PARTIAL" : "UNPAID";
 
-      const admittedAt = new Date();
-      const newTotalPaid = Math.round((booking.totalPaid + collected) * 100) / 100;
-      const newBalance = Math.max(
-        0,
-        Math.round((booking.totalAmount - newTotalPaid) * 100) / 100
-      );
-      const newPaymentStatus =
-        newBalance <= 0.01 ? "PAID" : newTotalPaid > 0 ? "PARTIAL" : "UNPAID";
-
-      // Atomic conditional check-in prevents duplicate admission under parallel scans
-      const claimed = await tx.booking.updateMany({
-        where: {
-          id: booking.id,
-          checkInStatus: "PENDING",
-          status: { not: "CANCELLED" },
-        },
-        data: {
-          checkInStatus: "CHECKED_IN",
-          admittedAt,
-          admittedByUserId: user.userId,
-          totalPaid: newTotalPaid,
-          balanceAmount: newBalance,
-          paymentStatus: newPaymentStatus,
-          ...(resolvedLocker ? { lockerNumber: resolvedLocker } : {}),
-        },
-      });
+        // Atomic conditional check-in prevents duplicate admission under parallel scans
+        const claimed = await tx.booking.updateMany({
+          where: {
+            id: booking.id,
+            checkInStatus: "PENDING",
+            status: "CONFIRMED",
+          },
+          data: {
+            status: alreadyEndedOffline ? "COMPLETED" : "CONFIRMED",
+            checkInStatus: alreadyEndedOffline ? "CHECKED_OUT" : "CHECKED_IN",
+            admittedAt,
+            admittedByUserId: user.userId,
+            totalPaid: newTotalPaid,
+            balanceAmount: newBalance,
+            paymentStatus: newPaymentStatus,
+            ...(resolvedLocker ? { lockerNumber: resolvedLocker } : {}),
+          },
+        });
 
       if (claimed.count !== 1) {
         throw new Error("Pass was already admitted or modified concurrently.");
       }
 
       if (collected > 0) {
-        const trxRef = `ADM-${Date.now()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+        const trxRef = `ADM-${effectiveAdmittedAt.getTime()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
         await tx.payment.create({
           data: {
             bookingId: booking.id,
@@ -337,7 +440,9 @@ export async function POST(req: NextRequest) {
             category: "SWIM",
             status: "SUCCESS",
             transactionRef: trxRef,
+            idempotencyKey: replayKey,
             recordedByUserId: user.userId,
+            createdAt: effectiveAdmittedAt,
           },
         });
       }
@@ -372,6 +477,7 @@ export async function POST(req: NextRequest) {
                 amount: l.feeTotal + l.depositTotal,
               })),
             ]),
+            issuedAt: effectiveAdmittedAt,
           },
         });
       }
@@ -387,7 +493,7 @@ export async function POST(req: NextRequest) {
           userRole: user.role,
           details: `Booking ${booking.id} admitted for ${booking.guestCount} guests.${
             collected > 0 ? ` Collected balance ₹${collected} via ${allowedMethod}.` : ""
-          }`,
+          }${isOfflineReplay ? ` [Synced from offline queue${replayKey ? ` ${replayKey}` : ""}]` : ""}`,
         },
       });
 

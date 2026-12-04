@@ -4,6 +4,11 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { DEFAULT_GALLERY_PHOTOS, GalleryPhotoItem } from "@/lib/default-gallery";
 import {
+  DEFAULT_FACILITY_BRANDING,
+  toTelHref,
+  toWhatsAppHref,
+} from "@/lib/settings-validation";
+import {
   Waves,
   ShieldCheck,
   Calendar,
@@ -77,6 +82,15 @@ export default function HomePage() {
     openHour: 9,
     publicEndHour: 16,
     closeHour: 23,
+    holdTtlMinutes: 15,
+    cancellationCutoffHours: 12,
+    rescheduleCutoffHours: 6,
+    maintenanceMode: false,
+    maintenanceMessage: null as string | null,
+    poolName: DEFAULT_FACILITY_BRANDING.poolName,
+    address: DEFAULT_FACILITY_BRANDING.address,
+    contactPhone: DEFAULT_FACILITY_BRANDING.contactPhone,
+    contactEmail: DEFAULT_FACILITY_BRANDING.contactEmail,
   });
 
   useEffect(() => {
@@ -108,6 +122,15 @@ export default function HomePage() {
             openHour: cfg.openHour ?? 9,
             publicEndHour: cfg.publicEndHour ?? 16,
             closeHour: cfg.closeHour ?? 23,
+            holdTtlMinutes: cfg.holdTtlMinutes ?? 15,
+            cancellationCutoffHours: cfg.cancellationCutoffHours ?? 12,
+            rescheduleCutoffHours: cfg.rescheduleCutoffHours ?? 6,
+            maintenanceMode: Boolean(cfg.maintenanceMode),
+            maintenanceMessage: cfg.maintenanceMessage || null,
+            poolName: cfg.poolName || DEFAULT_FACILITY_BRANDING.poolName,
+            address: cfg.address || DEFAULT_FACILITY_BRANDING.address,
+            contactPhone: cfg.contactPhone || DEFAULT_FACILITY_BRANDING.contactPhone,
+            contactEmail: cfg.contactEmail || DEFAULT_FACILITY_BRANDING.contactEmail,
           });
         }
       })
@@ -126,12 +149,20 @@ export default function HomePage() {
   }, [poolCapacity, calcGuests]);
 
   const formatHour12 = (h: number) => {
-    const period = h >= 12 ? "PM" : "AM";
-    const hr = h % 12 === 0 ? 12 : h % 12;
+    const norm = ((h % 24) + 24) % 24;
+    const period = norm >= 12 ? "PM" : "AM";
+    const hr = norm % 12 === 0 ? 12 : norm % 12;
     return `${hr}:00 ${period}`;
+  };
+  const formatHourShort = (h: number) => {
+    const norm = ((h % 24) + 24) % 24;
+    const period = norm >= 12 ? "PM" : "AM";
+    const hr = norm % 12 === 0 ? 12 : norm % 12;
+    return `${hr} ${period}`;
   };
   const publicHoursLabel = `${formatHour12(poolPricing.openHour)} – ${formatHour12(poolPricing.publicEndHour)}`;
   const fullHoursLabel = `${formatHour12(poolPricing.openHour)} – ${formatHour12(poolPricing.closeHour)}`;
+  const fullDayShortLabel = `${formatHourShort(poolPricing.openHour)} – ${formatHourShort(poolPricing.closeHour)}`;
 
   // Pricing Calculations (synced live from PoolSetting)
   const familyBaseTotal = calcHours * poolPricing.familyBaseRate;
@@ -152,7 +183,7 @@ export default function HomePage() {
     {
       category: "SESSIONS",
       q: "What is the difference between Public Swimming and Exclusive Family Booking?",
-      a: `Public Swimming (9:00 AM – 4:00 PM) is open to individual visitors and charges ₹${poolPricing.publicRate}/person/hour with shared pool access (max ${poolCapacity} swimmers). Exclusive Family Booking (9:00 AM – 11:00 PM full day & evening) reserves the entire pool 100% exclusively for your group (₹${poolPricing.familyBaseRate.toLocaleString("en-IN")}/hr up to ${poolPricing.familyBaseGuests} persons, +₹${poolPricing.familyExtraRate}/hr for extra guests). No strangers or outside swimmers are admitted during family slots.`,
+      a: `Public Swimming (${publicHoursLabel}) is open to individual visitors and charges ₹${poolPricing.publicRate}/person/hour with shared pool access (max ${poolCapacity} swimmers). Exclusive Family Booking (${fullHoursLabel} full day & evening) reserves the entire pool 100% exclusively for your group (₹${poolPricing.familyBaseRate.toLocaleString("en-IN")}/hr up to ${poolPricing.familyBaseGuests} persons, +₹${poolPricing.familyExtraRate}/hr for extra guests). No strangers or outside swimmers are admitted during family slots.`,
     },
     {
       category: "SESSIONS",
@@ -162,12 +193,15 @@ export default function HomePage() {
     {
       category: "PRICING",
       q: "How much advance payment is required for family bookings?",
-      a: "A flat advance of ₹750 is required at the time of online reservation to hold and lock your slot. The remaining balance can be paid upon arrival at the pool counter via Cash or UPI.",
+      a: `A flat advance of ₹${poolPricing.familyAdvanceAmount.toLocaleString("en-IN")} is required at the time of online reservation to hold and lock your slot (held for ${poolPricing.holdTtlMinutes} minutes during checkout). The remaining balance can be paid upon arrival at the pool counter via Cash or UPI.`,
     },
     {
       category: "BOOKING",
       q: "Can I reschedule my booking if my plans change?",
-      a: "Yes! You can reschedule your booking online up to 6 hours before your confirmed start time without any fee, as long as another slot is available.",
+      a:
+        poolPricing.rescheduleCutoffHours === 0
+          ? "Yes! You can reschedule your booking online anytime before your confirmed start time without any fee, as long as another slot is available."
+          : `Yes! You can reschedule your booking online up to ${poolPricing.rescheduleCutoffHours} hour${poolPricing.rescheduleCutoffHours === 1 ? "" : "s"} before your confirmed start time without any fee, as long as another slot is available.`,
     },
     {
       category: "SAFETY",
@@ -249,7 +283,9 @@ export default function HomePage() {
         <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 my-auto space-y-5 sm:space-y-6 w-full flex flex-col items-center">
           {/* Top Pill Badge (Operating Hours & Location) */}
           <div className="inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-1.5 rounded-full bg-white/20 hover:bg-white/25 backdrop-blur-xl border border-white/35 text-[11px] sm:text-xs font-semibold text-white shadow-sm transition hover:scale-105 max-w-[94vw]">
-            <span className="whitespace-nowrap">Open Daily At 9 AM To 11 PM</span>
+            <span className="whitespace-nowrap">
+              Open Daily At {formatHourShort(poolPricing.openHour)} To {formatHourShort(poolPricing.closeHour)}
+            </span>
 
           </div>
 
@@ -268,6 +304,13 @@ export default function HomePage() {
             A clean, private and temperature-controlled indoor pool. <br className="hidden sm:inline" />
             Designed for peaceful morning laps and exclusive evening family moments.
           </p>
+
+          {/* Maintenance Notice Banner on Hero when active */}
+          {poolPricing.maintenanceMode && (
+            <div className="max-w-lg mx-auto px-4 py-2 rounded-full bg-rose-600/90 backdrop-blur-md border border-rose-300/40 text-white text-xs font-bold shadow-lg">
+              Pool Under Maintenance: {poolPricing.maintenanceMessage || "Online booking temporarily paused."}
+            </div>
+          )}
 
           {/* Centered CTA Buttons (Thumb-friendly mobile column, desktop row) */}
           <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-3.5 pt-2 w-full max-w-xs sm:max-w-none">
@@ -464,13 +507,13 @@ export default function HomePage() {
                 <div className="w-7 h-7 rounded-full bg-sky-100 text-[#0284C7] flex items-center justify-center shrink-0 shadow-sm">
                   <Clock className="w-3.5 h-3.5" />
                 </div>
-                <span>Public Swimming (9:00 AM – 4:00 PM)</span>
+                <span>Public Swimming ({publicHoursLabel})</span>
               </div>
               <div className="flex items-center gap-2.5">
                 <div className="w-7 h-7 rounded-full bg-sky-100 text-[#0284C7] flex items-center justify-center shrink-0 shadow-sm">
                   <Users2 className="w-3.5 h-3.5" />
                 </div>
-                <span>Exclusive Family Bookings (4:00 PM – 11:00 PM)</span>
+                <span>Exclusive Family Bookings ({fullHoursLabel} · Full Day)</span>
               </div>
             </div>
 
@@ -504,7 +547,7 @@ export default function HomePage() {
             </div>
             <h3 className="font-bold text-xs sm:text-sm text-slate-900">100% Family Privacy</h3>
             <p className="text-xs text-slate-500 leading-relaxed">
-              During exclusive family slots (4 PM – 11 PM), the pool is entirely locked for your group with zero outside visitors.
+              During exclusive family slots ({fullDayShortLabel} full day &amp; evening), the pool is entirely locked for your group with zero outside visitors.
             </p>
           </div>
 
@@ -1135,7 +1178,19 @@ export default function HomePage() {
             </div>
             <h3 className="font-bold text-sm text-slate-900">Rescheduling Policy</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Customers may reschedule their booking online free of charge up to <strong>6 hours before</strong> confirmed slot time, subject to availability.
+              Customers may reschedule their booking online free of charge{" "}
+              {poolPricing.rescheduleCutoffHours === 0 ? (
+                <strong>anytime before</strong>
+              ) : (
+                <>
+                  up to{" "}
+                  <strong>
+                    {poolPricing.rescheduleCutoffHours} hour
+                    {poolPricing.rescheduleCutoffHours === 1 ? "" : "s"} before
+                  </strong>
+                </>
+              )}{" "}
+              confirmed slot time, subject to availability.
             </p>
           </div>
 
@@ -1146,7 +1201,19 @@ export default function HomePage() {
             </div>
             <h3 className="font-bold text-sm text-slate-900">Cancellation &amp; Refund</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Full advance deposit refunded for cancellations at least <strong>12 hours prior</strong> to start time. Late cancellations forfeit deposit.
+              Full advance deposit refunded for cancellations{" "}
+              {poolPricing.cancellationCutoffHours === 0 ? (
+                <strong>anytime prior</strong>
+              ) : (
+                <>
+                  at least{" "}
+                  <strong>
+                    {poolPricing.cancellationCutoffHours} hour
+                    {poolPricing.cancellationCutoffHours === 1 ? "" : "s"} prior
+                  </strong>
+                </>
+              )}{" "}
+              to start time. Late cancellations forfeit deposit.
             </p>
           </div>
 
@@ -1270,10 +1337,10 @@ export default function HomePage() {
                   <div>
                     <strong className="block text-slate-900 text-xs sm:text-sm">Pool Address</strong>
                     <span className="text-slate-500 leading-relaxed block mt-0.5">
-                      Kalathingalpara, Kunnathparambi, Moonniyur, Malappuram district, Kerala — 676311
+                      {poolPricing.address}
                     </span>
                     <a
-                      href="https://maps.google.com/?q=M.A.K+Indoor+pool+Moonniyur"
+                      href={`https://maps.google.com/?q=${encodeURIComponent(`${poolPricing.poolName} ${poolPricing.address}`)}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-block text-[#0284C7] hover:underline font-bold mt-1 text-[11px]"
@@ -1290,14 +1357,32 @@ export default function HomePage() {
                   <div>
                     <strong className="block text-slate-900 text-xs sm:text-sm">Phone Support</strong>
                     <a
-                      href="tel:+919947714716"
+                      href={toTelHref(poolPricing.contactPhone)}
                       className="text-[#0284C7] hover:underline font-bold tabular-nums block mt-0.5"
                     >
-                      +91 99477 14716
+                      {poolPricing.contactPhone}
                     </a>
                     <span className="text-slate-400 text-[11px]">Direct line for questions and instant support</span>
                   </div>
                 </div>
+
+                {poolPricing.contactEmail && (
+                  <div className="flex items-start gap-3.5 pt-3 border-t border-slate-100">
+                    <div className="w-9 h-9 rounded-2xl bg-sky-50 text-[#0284C7] flex items-center justify-center shrink-0">
+                      <Mail className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <strong className="block text-slate-900 text-xs sm:text-sm">Email Desk</strong>
+                      <a
+                        href={`mailto:${poolPricing.contactEmail}`}
+                        className="text-[#0284C7] hover:underline font-bold block mt-0.5 break-all"
+                      >
+                        {poolPricing.contactEmail}
+                      </a>
+                      <span className="text-slate-400 text-[11px]">Bookings, school trips &amp; group queries</span>
+                    </div>
+                  </div>
+                )}
 
                 <div className="flex items-start gap-3.5 pt-3 border-t border-slate-100">
                   <div className="w-9 h-9 rounded-2xl bg-green-50 text-green-600 flex items-center justify-center shrink-0">
@@ -1306,12 +1391,12 @@ export default function HomePage() {
                   <div>
                     <strong className="block text-slate-900 text-xs sm:text-sm">WhatsApp Concierge</strong>
                     <a
-                      href="https://wa.me/919947714716"
+                      href={toWhatsAppHref(poolPricing.contactPhone)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-green-700 hover:underline font-bold block mt-0.5"
                     >
-                      +91 99477 14716 (Chat Now)
+                      {poolPricing.contactPhone} (Chat Now)
                     </a>
                     <span className="text-slate-400 text-[11px]">Instant slot confirmation &amp; driving directions</span>
                   </div>
@@ -1323,7 +1408,7 @@ export default function HomePage() {
                   </div>
                   <div>
                     <strong className="block text-slate-900 text-xs sm:text-sm">Desk Hours</strong>
-                    <span className="text-slate-600 block mt-0.5">9:00 AM – 11:00 PM (Daily)</span>
+                    <span className="text-slate-600 block mt-0.5">{fullHoursLabel} (Daily)</span>
                     <span className="text-slate-400 text-[11px]">Open 7 days a week including public holidays</span>
                   </div>
                 </div>
@@ -1345,7 +1430,7 @@ export default function HomePage() {
                   </p>
                   <div className="pt-2">
                     <a
-                      href="https://wa.me/919947714716"
+                      href={toWhatsAppHref(poolPricing.contactPhone)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition"

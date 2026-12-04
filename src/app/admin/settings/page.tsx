@@ -1,85 +1,198 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  Settings,
-  Save,
-  CheckCircle2,
   AlertTriangle,
-  Lock,
-  Clock,
-  Shield,
-  IndianRupee,
-  Building,
   Bell,
-  Receipt,
-  Database,
-  RefreshCw,
-  Sliders,
-  Waves,
-  Images,
-  Plus,
-  Trash2,
+  Building,
+  Check,
+  CheckCircle2,
+  Clock,
+  Download,
   Edit3,
-  MoveUp,
-  MoveDown,
   ExternalLink,
-  Star,
-  X,
   Eye,
-  Sparkles,
-  LifeBuoy,
+  FileJson,
+  FileSpreadsheet,
+  Images,
+  IndianRupee,
+  MoveDown,
+  MoveUp,
+  Plus,
+  Receipt,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  Shield,
+  ShieldAlert,
   ShieldCheck,
   ShoppingBag,
+  Star,
+  Trash2,
+  X,
 } from "lucide-react";
-import MakLogo from "@/components/MakLogo";
 import AuditLogsView from "@/components/admin/AuditLogsView";
+import AddonCatalogManager from "@/components/admin/AddonCatalogManager";
+import { ThermalReceiptPaper } from "@/components/admin/ThermalReceiptSlip";
 import {
-  parseGalleryPhotos,
-  GalleryPhotoItem,
-  GALLERY_CATEGORIES,
+  calculateBookingPrice,
+  calculatePrivateOverstay,
+  calculatePublicOverstay,
+} from "@/lib/pricing";
+import { AddonCatalogItemDTO, getAddonStockStatus } from "@/lib/addon-presets";
+import {
   DEFAULT_GALLERY_PHOTOS,
+  GALLERY_CATEGORIES,
+  GalleryPhotoItem,
+  parseGalleryPhotos,
 } from "@/lib/default-gallery";
+import {
+  DEFAULT_RECEIPT_FOOTER,
+  GatewayDiagnostics,
+  getSettingsValidationMap,
+  isValidGalleryImageUrl,
+  SettingsSection,
+  validateSettingsPayload,
+} from "@/lib/settings-validation";
+
+const parseNumInput = (raw: string): number => (raw.trim() === "" ? NaN : Number(raw));
+const numVal = (n: number): number | "" => (Number.isFinite(n) ? n : "");
+
+interface PoolSettingsForm {
+  poolName: string;
+  address: string;
+  contactPhone: string;
+  contactEmail: string;
+  openHour: number;
+  closeHour: number;
+  publicEndHour: number;
+  maxCapacity: number;
+  defaultPublicRate: number;
+  defaultFamilyBaseRate: number;
+  familyBaseGuests: number;
+  familyExtraRate: number;
+  familyAdvanceAmount: number;
+  holdTtlMinutes: number;
+  maintenanceMode: boolean;
+  maintenanceMessage: string;
+  cancellationCutoffHours: number;
+  rescheduleCutoffHours: number;
+  receiptFooter: string;
+  galleryData: string;
+}
+
+const DEFAULT_SETTINGS: PoolSettingsForm = {
+  poolName: "M.A.K Indoor Pool",
+  address: "Kalathingalpara, Moonniyur, Malappuram, Kerala",
+  contactPhone: "+91 99477 14716",
+  contactEmail: "info@makindoorpool.com",
+  openHour: 9,
+  closeHour: 23,
+  publicEndHour: 16,
+  maxCapacity: 25,
+  defaultPublicRate: 150,
+  defaultFamilyBaseRate: 1500,
+  familyBaseGuests: 12,
+  familyExtraRate: 100,
+  familyAdvanceAmount: 750,
+  holdTtlMinutes: 15,
+  maintenanceMode: false,
+  maintenanceMessage: "",
+  cancellationCutoffHours: 12,
+  rescheduleCutoffHours: 6,
+  receiptFooter: "",
+  galleryData: JSON.stringify(DEFAULT_GALLERY_PHOTOS),
+};
+
+const SAMPLE_SLIP = {
+  title: "ADMISSION & POS SLIP",
+  receiptNumber: "REC-20261130-001",
+  referenceId: "MAK-20261130-SAMPLE",
+  customerName: "Salmanul Faris",
+  customerPhone: "+91 98470 00123",
+  sessionType: "PUBLIC SWIM (1 Hr)",
+  dateStr: "2026-11-30",
+  timeWindow: "09:00 AM - 10:00 AM",
+  guests: 2,
+  lockerNumber: "L-14",
+  lineItems: [
+    { label: "Swimming Entry x2", amount: 300 },
+    { label: "Diving Goggles (Rent)", amount: 50 },
+  ],
+  totalAmount: 350,
+  paidAmount: 350,
+  paymentMethod: "UPI",
+};
+
+function formatHour12(hour: number): string {
+  const h = ((Number(hour) % 24) + 24) % 24;
+  if (h === 0) return "12:00 AM";
+  if (h === 12) return "12:00 PM";
+  return h > 12 ? `${h - 12}:00 PM` : `${h}:00 AM`;
+}
+
+function normalizeLoadedSettings(raw: any): PoolSettingsForm {
+  const src = raw || {};
+  return {
+    poolName: src.poolName || DEFAULT_SETTINGS.poolName,
+    address: src.address || DEFAULT_SETTINGS.address,
+    contactPhone: src.contactPhone || DEFAULT_SETTINGS.contactPhone,
+    contactEmail: src.contactEmail || DEFAULT_SETTINGS.contactEmail,
+    openHour: Number(src.openHour ?? DEFAULT_SETTINGS.openHour),
+    closeHour: Number(src.closeHour ?? DEFAULT_SETTINGS.closeHour),
+    publicEndHour: Number(src.publicEndHour ?? DEFAULT_SETTINGS.publicEndHour),
+    maxCapacity: Number(src.maxCapacity ?? DEFAULT_SETTINGS.maxCapacity),
+    defaultPublicRate: Number(src.defaultPublicRate ?? DEFAULT_SETTINGS.defaultPublicRate),
+    defaultFamilyBaseRate: Number(
+      src.defaultFamilyBaseRate ?? DEFAULT_SETTINGS.defaultFamilyBaseRate
+    ),
+    familyBaseGuests: Number(src.familyBaseGuests ?? DEFAULT_SETTINGS.familyBaseGuests),
+    familyExtraRate: Number(src.familyExtraRate ?? DEFAULT_SETTINGS.familyExtraRate),
+    familyAdvanceAmount: Number(
+      src.familyAdvanceAmount ?? DEFAULT_SETTINGS.familyAdvanceAmount
+    ),
+    holdTtlMinutes: Number(src.holdTtlMinutes ?? DEFAULT_SETTINGS.holdTtlMinutes),
+    maintenanceMode: Boolean(src.maintenanceMode ?? false),
+    maintenanceMessage: src.maintenanceMessage || "",
+    cancellationCutoffHours: Number(
+      src.cancellationCutoffHours ?? DEFAULT_SETTINGS.cancellationCutoffHours
+    ),
+    rescheduleCutoffHours: Number(
+      src.rescheduleCutoffHours ?? DEFAULT_SETTINGS.rescheduleCutoffHours
+    ),
+    receiptFooter: src.receiptFooter || "",
+    galleryData: src.galleryData || JSON.stringify(parseGalleryPhotos(src.galleryData)),
+  };
+}
 
 export default function AdminSettingsPage() {
-  const [settings, setSettings] = useState<any>(null);
+  const [settings, setSettings] = useState<PoolSettingsForm>(DEFAULT_SETTINGS);
+  const [savedSnapshot, setSavedSnapshot] = useState<string>("");
+  const [gatewayStatus, setGatewayStatus] = useState<GatewayDiagnostics | null>(null);
+  const [operationalImpact, setOperationalImpact] = useState<{
+    activeInPoolCount: number;
+    upcomingBookingsCount: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: "success" | "error"; msg: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; msg: string } | null>(
+    null
+  );
 
-  // Sub-Navigation Tabs
-  const [activeSection, setActiveSection] = useState<
-    | "general"
-    | "gallery"
-    | "pricing"
-    | "addons"
-    | "rules"
-    | "hours"
-    | "notifications"
-    | "receipts"
-    | "retention"
-    | "backup"
-    | "maintenance"
-    | "audit"
-  >("general");
+  const [activeSection, setActiveSection] = useState<SettingsSection>("general");
 
-  // Add-on Catalog Management State
-  const [addonCatalog, setAddonCatalog] = useState<any[]>([]);
-  const [newAddon, setNewAddon] = useState({
-    name: "",
-    category: "RENTAL",
-    unitPrice: 80,
-    depositAmount: 0,
-    trackLocker: false,
-  });
-  const [savingAddon, setSavingAddon] = useState(false);
+  // Add-ons Catalog State
+  const [addonCatalog, setAddonCatalog] = useState<AddonCatalogItemDTO[]>([]);
 
   // Public Gallery Studio State
   const [galleryPhotos, setGalleryPhotos] = useState<GalleryPhotoItem[]>(DEFAULT_GALLERY_PHOTOS);
   const [galleryFilter, setGalleryFilter] = useState<string>("ALL");
+  const [confirmResetGallery, setConfirmResetGallery] = useState(false);
+  const [confirmDeletePhotoId, setConfirmDeletePhotoId] = useState<string | null>(null);
   const [isPhotoModalOpen, setIsPhotoModalOpen] = useState(false);
   const [editingPhotoIndex, setEditingPhotoIndex] = useState<number | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [photoForm, setPhotoForm] = useState<GalleryPhotoItem>({
     id: "",
     title: "",
@@ -90,26 +203,8 @@ export default function AdminSettingsPage() {
     isFeatured: false,
   });
 
-  const DEFAULT_SETTINGS = {
-    poolName: "M.A.K Indoor Pool",
-    address: "Kalathingalpara, Moonniyur, Malappuram, Kerala",
-    contactPhone: "+91 9947714716",
-    contactEmail: "info@makindoorpool.com",
-    openHour: 9,
-    closeHour: 23,
-    publicEndHour: 16,
-    maxCapacity: 25,
-    defaultPublicRate: 150,
-    defaultFamilyBaseRate: 1500,
-    familyBaseGuests: 12,
-    familyExtraRate: 100,
-    familyAdvanceAmount: 750,
-    holdTtlMinutes: 15,
-    maintenanceMode: false,
-    maintenanceMessage: "",
-    cancellationCutoffHours: 12,
-    rescheduleCutoffHours: 6,
-  };
+  // Data Export State
+  const [exportingScope, setExportingScope] = useState<string | null>(null);
 
   const fetchSettings = async () => {
     setLoading(true);
@@ -119,65 +214,101 @@ export default function AdminSettingsPage() {
         fetch("/api/admin/addons?all=true"),
       ]);
       const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || "Failed to load system settings.");
+      }
       if (addonRes.ok) {
         const addonJson = await addonRes.json();
         setAddonCatalog(addonJson.items || []);
       }
-      const loaded = json.settings || DEFAULT_SETTINGS;
-      setSettings(loaded);
-      setGalleryPhotos(parseGalleryPhotos(loaded.galleryData));
-    } catch (err) {
+      const normalized = normalizeLoadedSettings(json.settings);
+      const parsedPhotos = parseGalleryPhotos(json.settings?.galleryData);
+      normalized.galleryData = JSON.stringify(parsedPhotos);
+      setSettings(normalized);
+      setGalleryPhotos(parsedPhotos);
+      setSavedSnapshot(JSON.stringify(normalized));
+      if (json.gatewayStatus) {
+        setGatewayStatus(json.gatewayStatus);
+      }
+      if (json.operationalImpact) {
+        setOperationalImpact(json.operationalImpact);
+      }
+    } catch (err: any) {
       console.error(err);
-      setSettings(DEFAULT_SETTINGS);
+      setFeedback({ type: "error", msg: err?.message || "Failed to load system settings." });
     } finally {
       setLoading(false);
     }
   };
 
-  const handleCreateAddon = async () => {
-    if (!newAddon.name.trim()) return;
-    setSavingAddon(true);
-    try {
-      const res = await fetch("/api/admin/addons", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "CREATE_ITEM", ...newAddon }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Failed to add item");
-      setNewAddon({ name: "", category: "RENTAL", unitPrice: 80, depositAmount: 0, trackLocker: false });
-      const r2 = await fetch("/api/admin/addons?all=true");
-      if (r2.ok) setAddonCatalog((await r2.json()).items || []);
-      setFeedback({ type: "success", msg: `Added '${json.item.name}' to counter catalog.` });
-    } catch (err: any) {
-      setFeedback({ type: "error", msg: err.message || "Failed to save add-on." });
-    } finally {
-      setSavingAddon(false);
-    }
-  };
-
-  const handleToggleAddon = async (itemId: string) => {
-    try {
-      const res = await fetch("/api/admin/addons", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "TOGGLE_ITEM", itemId }),
-      });
-      if (res.ok) {
-        const r2 = await fetch("/api/admin/addons?all=true");
-        if (r2.ok) setAddonCatalog((await r2.json()).items || []);
-      }
-    } catch {}
-  };
-
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const qSec = new URLSearchParams(window.location.search).get("section")?.toLowerCase();
+      const validSections: SettingsSection[] = [
+        "general",
+        "pricing",
+        "hours",
+        "rules",
+        "addons",
+        "receipts",
+        "gallery",
+        "system",
+      ];
+      if (qSec && validSections.includes(qSec as SettingsSection)) {
+        setActiveSection(qSec as SettingsSection);
+      }
+    }
     fetchSettings();
   }, []);
 
+  const isDirty = useMemo(() => {
+    if (!savedSnapshot) return false;
+    return JSON.stringify(settings) !== savedSnapshot;
+  }, [settings, savedSnapshot]);
+
+  const liveValidation = useMemo(() => validateSettingsPayload(settings), [settings]);
+  const validationMap = useMemo(() => getSettingsValidationMap(settings), [settings]);
+
+  const rateSimulation = useMemo(() => {
+    const config = {
+      defaultPublicRate: Math.max(1, settings.defaultPublicRate || 1),
+      defaultFamilyBaseRate: Math.max(1, settings.defaultFamilyBaseRate || 1),
+      familyBaseGuests: Math.max(1, settings.familyBaseGuests || 1),
+      familyExtraRate: Math.max(0, settings.familyExtraRate || 0),
+      familyAdvanceAmount: Math.max(0, settings.familyAdvanceAmount || 0),
+    };
+    const publicSample = calculateBookingPrice("PUBLIC", 1, 2, config);
+    const familyBaseSample = calculateBookingPrice("FAMILY", 1, config.familyBaseGuests, config);
+    const familyExtraSample = calculateBookingPrice(
+      "FAMILY",
+      1,
+      config.familyBaseGuests + 3,
+      config
+    );
+    const publicOverstay20m = calculatePublicOverstay(20, 2, config.defaultPublicRate);
+    const privateOverstay20m = calculatePrivateOverstay(20, config.familyBaseGuests, config);
+    return {
+      publicSample,
+      familyBaseSample,
+      familyExtraSample,
+      publicOverstay20m,
+      privateOverstay20m,
+    };
+  }, [settings]);
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
     setFeedback(null);
+
+    if (liveValidation.error) {
+      setFeedback({ type: "error", msg: liveValidation.error });
+      if (validationMap.firstInvalidSection && validationMap.firstInvalidSection !== activeSection) {
+        setActiveSection(validationMap.firstInvalidSection);
+      }
+      return;
+    }
+
+    setSaving(true);
     try {
       const payload = {
         ...settings,
@@ -192,8 +323,13 @@ export default function AdminSettingsPage() {
       if (!res.ok) {
         throw new Error(json.error || "Failed to update settings.");
       }
-      setFeedback({ type: "success", msg: "Pool system settings updated successfully!" });
-      fetchSettings();
+      const normalized = normalizeLoadedSettings(json.settings);
+      const parsedPhotos = parseGalleryPhotos(json.settings?.galleryData);
+      normalized.galleryData = JSON.stringify(parsedPhotos);
+      setSettings(normalized);
+      setGalleryPhotos(parsedPhotos);
+      setSavedSnapshot(JSON.stringify(normalized));
+      setFeedback({ type: "success", msg: "System settings saved and applied live." });
     } catch (err: any) {
       setFeedback({ type: "error", msg: err.message || "Failed to save settings." });
     } finally {
@@ -201,10 +337,27 @@ export default function AdminSettingsPage() {
     }
   };
 
-  // Gallery Synchronizer Helper
+  const handleDiscardUnsaved = () => {
+    if (!savedSnapshot) return;
+    const restored: PoolSettingsForm = JSON.parse(savedSnapshot);
+    setSettings(restored);
+    setGalleryPhotos(parseGalleryPhotos(restored.galleryData));
+    setFeedback(null);
+  };
+
+  // Add-ons Reload Handler
+  const reloadAddons = async () => {
+    const r = await fetch("/api/admin/addons?all=true");
+    if (r.ok) {
+      const json = await r.json();
+      setAddonCatalog(json.items || []);
+    }
+  };
+
+  // Gallery Handlers
   const syncGallery = (newPhotos: GalleryPhotoItem[]) => {
     setGalleryPhotos(newPhotos);
-    setSettings((prev: any) => ({
+    setSettings((prev) => ({
       ...prev,
       galleryData: JSON.stringify(newPhotos),
     }));
@@ -212,6 +365,7 @@ export default function AdminSettingsPage() {
 
   const handleOpenAddPhoto = () => {
     setEditingPhotoIndex(null);
+    setPhotoError(null);
     setPhotoForm({
       id: `gal-${Date.now()}`,
       title: "",
@@ -228,48 +382,60 @@ export default function AdminSettingsPage() {
     const idx = galleryPhotos.findIndex((p) => p.id === photoId);
     if (idx === -1) return;
     setEditingPhotoIndex(idx);
+    setPhotoError(null);
     setPhotoForm({ ...galleryPhotos[idx] });
     setIsPhotoModalOpen(true);
   };
 
   const handleSavePhotoModal = () => {
-    if (!photoForm.title.trim() || !photoForm.src.trim()) {
-      alert("Please provide both a title and an image URL.");
+    const cleanTitle = photoForm.title.trim();
+    const cleanSrc = photoForm.src.trim();
+    if (cleanTitle.length < 2 || cleanTitle.length > 80) {
+      setPhotoError("Photo title must be between 2 and 80 characters.");
+      return;
+    }
+    if (!isValidGalleryImageUrl(cleanSrc)) {
+      setPhotoError("Image URL must start with https://, http://, or / (no spaces).");
       return;
     }
 
     let updated: GalleryPhotoItem[];
     if (editingPhotoIndex !== null && editingPhotoIndex >= 0) {
       updated = [...galleryPhotos];
-      updated[editingPhotoIndex] = { ...photoForm };
+      updated[editingPhotoIndex] = { ...photoForm, title: cleanTitle, src: cleanSrc };
     } else {
       updated = [
         ...galleryPhotos,
         {
           ...photoForm,
           id: photoForm.id || `gal-${Date.now()}`,
+          title: cleanTitle,
+          src: cleanSrc,
         },
       ];
     }
     syncGallery(updated);
     setIsPhotoModalOpen(false);
+    setPhotoError(null);
     setFeedback({
       type: "success",
-      msg: editingPhotoIndex !== null ? "Photo updated! Click 'Save Changes' below to persist permanently." : "New photo added! Click 'Save Changes' below to persist permanently.",
+      msg:
+        editingPhotoIndex !== null
+          ? "Photo updated in draft. Click 'Save Changes' below to publish."
+          : "Photo added to draft. Click 'Save Changes' below to publish.",
     });
   };
 
   const handleDeletePhoto = (photoId: string) => {
     const item = galleryPhotos.find((p) => p.id === photoId);
     if (!item) return;
-    if (confirm(`Remove "${item.title}" from public gallery?`)) {
-      const updated = galleryPhotos.filter((p) => p.id !== photoId);
-      syncGallery(updated);
-      setFeedback({
-        type: "success",
-        msg: `Photo "${item.title}" removed. Click 'Save Changes' below to finalize.`,
-      });
-    }
+    const updated = galleryPhotos.filter((p) => p.id !== photoId);
+    syncGallery(updated);
+    setConfirmDeletePhotoId(null);
+    setFeedback({
+      type: "success",
+      msg: `Removed '${item.title}' from draft. Click 'Save Changes' to publish.`,
+    });
   };
 
   const handleMovePhoto = (photoId: string, direction: "up" | "down") => {
@@ -292,881 +458,1608 @@ export default function AdminSettingsPage() {
   };
 
   const handleResetDefaults = () => {
-    if (confirm("Reset public gallery photos to default 8 pool showcase images?")) {
-      syncGallery(DEFAULT_GALLERY_PHOTOS);
-      setFeedback({
-        type: "success",
-        msg: "Public gallery reset to default pool showcase. Click 'Save Changes' to finalize.",
-      });
-    }
-  };
-
-  const handleApplyPreset = (preset: GalleryPhotoItem) => {
-    setPhotoForm({
-      ...preset,
-      id: photoForm.id || `gal-${Date.now()}`,
+    syncGallery(DEFAULT_GALLERY_PHOTOS);
+    setConfirmResetGallery(false);
+    setFeedback({
+      type: "success",
+      msg: "Gallery reset to default 8 showcase images. Click 'Save Changes' to publish.",
     });
   };
 
-  if (loading) {
-    return <div className="p-8 text-center text-slate-400 text-xs">Loading system settings...</div>;
-  }
+  const handleExportBackup = async (scope: "settings" | "bookings" | "expenses") => {
+    setExportingScope(scope);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/admin/settings/export?scope=${scope}`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Backup export failed.");
+      }
+      const blob = await res.blob();
+      const disposition = res.headers.get("Content-Disposition") || "";
+      const match = disposition.match(/filename="([^"]+)"/);
+      const filename = match ? match[1] : `mak-${scope}-export.${scope === "settings" ? "json" : "csv"}`;
 
-  const sections = [
-    { id: "general", label: "General", icon: Building },
-    { id: "gallery", label: "Public Gallery", icon: Images },
-    { id: "pricing", label: "Pricing & Rates", icon: IndianRupee },
-    { id: "addons", label: "Add-ons & Rentals", icon: ShoppingBag },
-    { id: "rules", label: "Booking Rules", icon: Shield },
-    { id: "hours", label: "Operational Hours", icon: Clock },
-    { id: "notifications", label: "Notifications", icon: Bell },
-    { id: "receipts", label: "Receipts", icon: Receipt },
-    { id: "retention", label: "Data Retention", icon: Database },
-    { id: "backup", label: "Backup & Recovery", icon: RefreshCw },
-    { id: "maintenance", label: "Maintenance Mode", icon: Sliders },
-    { id: "audit", label: "Audit Logs", icon: ShieldCheck },
-  ];
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
 
-  const getCategoryBadgeClass = (cat: string) => {
-    switch (cat) {
-      case "POOL":
-        return "bg-sky-50 text-sky-700 border-sky-200";
-      case "KIDS":
-        return "bg-emerald-50 text-emerald-700 border-emerald-200";
-      case "LOUNGE":
-        return "bg-indigo-50 text-indigo-700 border-indigo-200";
-      case "FACILITIES":
-        return "bg-amber-50 text-amber-700 border-amber-200";
-      case "SAFETY":
-        return "bg-teal-50 text-teal-700 border-teal-200";
-      default:
-        return "bg-slate-50 text-slate-700 border-slate-200";
+      setFeedback({ type: "success", msg: `Downloaded ${filename}` });
+    } catch (err: any) {
+      setFeedback({ type: "error", msg: err.message || "Failed to export backup." });
+    } finally {
+      setExportingScope(null);
     }
   };
+
+  if (loading) {
+    return (
+      <div className="p-8 text-center text-slate-400 text-xs font-medium">
+        Loading system settings...
+      </div>
+    );
+  }
+
+  const sections: {
+    id: SettingsSection;
+    label: string;
+    desc: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: string;
+  }[] = [
+    { id: "general", label: "General & Branding", desc: "Name, phone, email and address", icon: Building },
+    { id: "pricing", label: "Pricing & Overstay", desc: "Session rates and deposits", icon: IndianRupee },
+    { id: "hours", label: "Hours & Capacity", desc: "Operating shifts and limits", icon: Clock },
+    { id: "rules", label: "Booking Rules", desc: "Slot holds and cutoffs", icon: Shield },
+    {
+      id: "addons",
+      label: "Counter Add-ons",
+      desc: "POS rentals, sales and stock",
+      icon: ShoppingBag,
+      badge: (() => {
+        const active = addonCatalog.filter((a) => a.isActive);
+        const low = active.filter((a) => {
+          const st = getAddonStockStatus(a);
+          return st === "LOW" || st === "OUT";
+        }).length;
+        return low > 0 ? `${active.length} (${low} low)` : String(active.length);
+      })(),
+    },
+    { id: "receipts", label: "Receipts & Gateways", desc: "Thermal slip and messaging", icon: Receipt },
+    {
+      id: "gallery",
+      label: "Public Gallery",
+      desc: "Homepage showcase photos",
+      icon: Images,
+      badge: String(galleryPhotos.length),
+    },
+    { id: "system", label: "Maintenance & Backup", desc: "Downtime lock, exports and audit", icon: ShieldCheck },
+  ];
 
   const filteredPhotos =
     galleryFilter === "ALL"
       ? galleryPhotos
       : galleryPhotos.filter((p) => p.category === galleryFilter);
 
+  const showSaveFooter = activeSection !== "addons";
+  const publicHours =
+    Number.isFinite(settings.openHour) && Number.isFinite(settings.publicEndHour)
+      ? Math.max(0, settings.publicEndHour - settings.openHour)
+      : 0;
+  const familyHours =
+    Number.isFinite(settings.publicEndHour) && Number.isFinite(settings.closeHour)
+      ? Math.max(0, settings.closeHour - settings.publicEndHour)
+      : 0;
+  const totalOpenHours = Math.max(1, publicHours + familyHours);
+
   return (
-    <div className="space-y-4 max-w-7xl mx-auto pb-12">
+    <div className="space-y-4 max-w-7xl mx-auto pb-12 font-sans">
+      {/* Compact Configuration Status Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl shadow-sm px-5 py-3">
+        <div className="flex items-center gap-2.5 flex-wrap text-xs">
+          {settings.maintenanceMode && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 font-semibold">
+              <ShieldAlert className="w-3.5 h-3.5" />
+              Maintenance lockout enabled
+            </span>
+          )}
+          {liveValidation.error ? (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 font-semibold">
+              <AlertTriangle className="w-3.5 h-3.5" />
+              Invalid field in {sections.find((s) => s.id === validationMap.firstInvalidSection)?.label || "settings"}
+            </span>
+          ) : isDirty ? (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
+              Unsaved changes
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
+              <Check className="w-3.5 h-3.5" />
+              All changes saved
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          {isDirty && (
+            <button
+              type="button"
+              onClick={handleDiscardUnsaved}
+              className="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-medium inline-flex items-center gap-1.5"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Discard changes
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Feedback Banner */}
       {feedback && (
         <div
-          className={`p-4 rounded-2xl text-xs flex items-center justify-between gap-2 shadow-sm ${
+          className={`px-4 py-3 rounded-2xl text-xs flex items-center justify-between gap-2 border ${
             feedback.type === "success"
-              ? "bg-emerald-50 border border-emerald-200 text-emerald-800"
-              : "bg-red-50 border border-red-200 text-red-700"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+              : "bg-rose-50 border-rose-200 text-rose-700"
           }`}
         >
           <div className="flex items-center gap-2">
             {feedback.type === "success" ? (
               <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
             ) : (
-              <AlertTriangle className="w-4 h-4 shrink-0 text-red-500" />
+              <AlertTriangle className="w-4 h-4 shrink-0 text-rose-500" />
             )}
-            <span className="font-semibold">{feedback.msg}</span>
+            <span className="font-medium">{feedback.msg}</span>
           </div>
           <button
             type="button"
             onClick={() => setFeedback(null)}
-            className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+            className="text-slate-400 hover:text-slate-600 p-1 rounded"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
-      {/* Main Two-Column Layout */}
-      <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-12 gap-6">
-        {/* Left Sub-Navigation Menu */}
-        <div className="md:col-span-4 bg-white rounded-3xl p-3 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)] space-y-1 self-start">
+      {/* Main Two-Column Shell */}
+      <form noValidate onSubmit={handleSave} className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* Left Navigation */}
+        <div className="lg:col-span-3 bg-white rounded-xl p-2.5 border border-slate-200 shadow-sm grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-1 gap-1">
           {sections.map((sec) => {
             const Icon = sec.icon;
             const isActive = activeSection === sec.id;
+            const hasSectionError = validationMap.sectionInvalid[sec.id];
             return (
               <button
                 key={sec.id}
                 type="button"
-                onClick={() => setActiveSection(sec.id as any)}
-                className={`w-full flex items-center justify-between px-4 py-2.5 rounded-2xl text-xs font-bold transition-all text-left ${
+                onClick={() => setActiveSection(sec.id)}
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-left transition-colors ${
                   isActive
-                    ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                    ? hasSectionError
+                      ? "bg-rose-600 text-white"
+                      : "bg-[#1D68BD] text-white"
+                    : hasSectionError
+                    ? "bg-rose-50/70 text-rose-800 hover:bg-rose-100/70 border border-rose-200"
+                    : "text-slate-700 hover:bg-slate-50"
                 }`}
               >
-                <div className="flex items-center gap-3">
-                  <Icon className={`w-4 h-4 ${isActive ? "text-white" : "text-slate-400"}`} />
-                  <span>{sec.label}</span>
-                </div>
-                {sec.id === "gallery" && (
-                  <span
-                    className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                      isActive ? "bg-white/20 text-white" : "bg-sky-50 text-sky-700"
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Icon
+                    className={`w-4 h-4 shrink-0 ${
+                      isActive ? "text-white" : hasSectionError ? "text-rose-500" : "text-slate-400"
                     }`}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold truncate">{sec.label}</div>
+                    <div
+                      className={`text-[11px] truncate ${
+                        isActive ? "text-blue-100" : hasSectionError ? "text-rose-600" : "text-slate-400"
+                      }`}
+                    >
+                      {hasSectionError ? "Needs attention" : sec.desc}
+                    </div>
+                  </div>
+                </div>
+                {hasSectionError ? (
+                  <span
+                    className={`text-[11px] px-2 py-0.5 rounded-lg font-semibold ml-2 shrink-0 ${
+                      isActive ? "bg-white/25 text-white" : "bg-rose-600 text-white"
+                    }`}
+                    title="Validation issue in this section"
                   >
-                    {galleryPhotos.length}
+                    Fix
                   </span>
+                ) : (
+                  sec.badge !== undefined && (
+                    <span
+                      className={`text-[11px] px-2 py-0.5 rounded-lg font-medium tabular-nums ml-2 shrink-0 ${
+                        isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {sec.badge}
+                    </span>
+                  )
                 )}
               </button>
             );
           })}
         </div>
 
-        {/* Right Settings Form Content */}
-        <div className="md:col-span-8 bg-white rounded-3xl p-6 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)] space-y-6 flex flex-col justify-between">
-          <div className="space-y-5">
-            {/* 1. General Settings Panel */}
-            {activeSection === "general" && (
-              <div className="space-y-4">
-                <div className="border-b border-slate-100 pb-3">
-                  <h2 className="font-extrabold text-sm text-slate-900">General Settings</h2>
-                  <p className="text-[11px] text-slate-400">Pool facility details and branding</p>
+        {/* Right Panel */}
+        <div className="lg:col-span-9 bg-white rounded-xl p-6 border border-slate-200 shadow-sm space-y-6">
+          {/* 1. General & Branding */}
+          {activeSection === "general" && (() => {
+            const addrLen = settings.address.trim().length;
+            const { nameInvalid, phoneInvalid, emailInvalid, addressInvalid } =
+              validationMap.fields;
+
+            return (
+              <div className="space-y-5">
+                <div className="border-b border-slate-100 pb-4">
+                  <h2 className="font-bold text-base text-slate-900">
+                    General &amp; Branding
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Facility details displayed on the public site, booking confirmation passes, and printed slips.
+                  </p>
                 </div>
 
-                <div className="space-y-3.5 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">Pool Name</label>
+                    <label className="block font-semibold text-slate-700 mb-1.5">
+                      Pool Name
+                    </label>
                     <input
                       type="text"
+                      maxLength={80}
                       required
-                      value={settings.poolName || "M.A.K Indoor Pool"}
+                      value={settings.poolName}
                       onChange={(e) => setSettings({ ...settings, poolName: e.target.value })}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-900"
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-medium text-slate-900 focus:bg-white transition-colors ${
+                        nameInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
+                      }`}
                     />
+                    <span className={`text-[11px] block mt-1 ${nameInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                      {nameInvalid
+                        ? "Enter between 2 and 80 characters."
+                        : "Displayed in site header, passes and thermal receipts"}
+                    </span>
                   </div>
 
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">Contact Phone</label>
+                    <label className="block font-semibold text-slate-700 mb-1.5">
+                      Contact Phone
+                    </label>
                     <input
                       type="tel"
+                      maxLength={25}
                       required
-                      value={settings.contactPhone || "+91 9847 123 456"}
+                      value={settings.contactPhone}
                       onChange={(e) => setSettings({ ...settings, contactPhone: e.target.value })}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-900"
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-medium text-slate-900 tabular-nums focus:bg-white transition-colors ${
+                        phoneInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
+                      }`}
                     />
+                    <span className={`text-[11px] block mt-1 ${phoneInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                      {phoneInvalid
+                        ? "Enter a valid phone number with 10 to 15 digits."
+                        : "Used for customer support and WhatsApp links"}
+                    </span>
                   </div>
 
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">Address</label>
+                    <label className="block font-semibold text-slate-700 mb-1.5">
+                      Contact Email
+                    </label>
                     <input
-                      type="text"
+                      type="email"
+                      maxLength={120}
                       required
-                      value={settings.address || "Calicut, Kerala"}
-                      onChange={(e) => setSettings({ ...settings, address: e.target.value })}
-                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl font-medium text-slate-900"
+                      value={settings.contactEmail}
+                      onChange={(e) => setSettings({ ...settings, contactEmail: e.target.value })}
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-medium text-slate-900 focus:bg-white transition-colors ${
+                        emailInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
+                      }`}
                     />
+                    <span className={`text-[11px] block mt-1 ${emailInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                      {emailInvalid
+                        ? "Enter a valid email address."
+                        : "Primary reception contact email"}
+                    </span>
                   </div>
 
-                  {/* Pool Logo Box */}
-                  <div className="space-y-2 pt-2">
-                    <label className="block font-bold text-slate-700">Pool Logo</label>
-                    <div className="flex items-center gap-4">
-                      <div className="w-28 h-20 rounded-2xl bg-white border border-slate-200 text-slate-900 flex flex-col items-center justify-center p-2 text-center shadow-sm">
-                        <MakLogo size="sm" />
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          className="px-4 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-bold text-slate-700"
-                        >
-                          Change Logo
-                        </button>
-                        <button
-                          type="button"
-                          className="px-4 py-2 text-rose-600 hover:bg-rose-50 rounded-xl text-xs font-bold"
-                        >
-                          Remove
-                        </button>
-                      </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="font-semibold text-slate-700">Address</label>
+                      <span className="text-[11px] tabular-nums text-slate-400">
+                        {addrLen} / 240
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={240}
+                      required
+                      value={settings.address}
+                      onChange={(e) => setSettings({ ...settings, address: e.target.value })}
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-medium text-slate-900 focus:bg-white transition-colors ${
+                        addressInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
+                      }`}
+                    />
+                    <span className={`text-[11px] block mt-1 ${addressInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                      {addressInvalid
+                        ? "Facility address must be between 5 and 240 characters."
+                        : "Shown on Contact section, passes and receipts"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* 2. Pricing & Overstay */}
+          {activeSection === "pricing" && (() => {
+            const {
+              publicRateInvalid,
+              familyBaseInvalid,
+              baseGuestsInvalid,
+              extraRateInvalid,
+              advanceInvalid,
+            } = validationMap.fields;
+
+            return (
+              <div className="space-y-5">
+                <div className="border-b border-slate-100 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-bold text-base text-slate-900">
+                      Pricing &amp; Overstay Rules
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Hourly rates and advance rules applied across online checkout, walk-ins, and overstay billing.
+                    </p>
+                  </div>
+                  <Link
+                    href="/admin/memberships?tab=plans"
+                    className="text-xs font-semibold text-[#1D68BD] hover:underline inline-flex items-center gap-1 self-start sm:self-auto"
+                  >
+                    Membership Plans
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+
+                {/* Quick Tariff Presets */}
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-medium text-slate-500">Presets:</span>
+                  {[
+                    { label: "Standard", pub: 150, fam: 1500, extra: 100, adv: 750 },
+                    { label: "Weekend Peak", pub: 200, fam: 2000, extra: 150, adv: 1000 },
+                    { label: "Off-Peak", pub: 120, fam: 1200, extra: 80, adv: 600 },
+                  ].map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() =>
+                        setSettings({
+                          ...settings,
+                          defaultPublicRate: p.pub,
+                          defaultFamilyBaseRate: p.fam,
+                          familyExtraRate: p.extra,
+                          familyAdvanceAmount: p.adv,
+                        })
+                      }
+                      className="px-3 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition-colors"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1.5">
+                      Public Rate (₹ per hour per swimmer)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10000}
+                      required
+                      value={numVal(settings.defaultPublicRate)}
+                      onChange={(e) =>
+                        setSettings({ ...settings, defaultPublicRate: parseNumInput(e.target.value) })
+                      }
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                        publicRateInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
+                      }`}
+                    />
+                    <span className={`text-[11px] block mt-1 ${publicRateInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                      {publicRateInvalid ? "Enter ₹1 to ₹10,000 per hour." : "Applies to online, walk-in and public overstay"}
+                    </span>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1.5">
+                      Family Base Rate (₹ per hour)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100000}
+                      required
+                      value={numVal(settings.defaultFamilyBaseRate)}
+                      onChange={(e) =>
+                        setSettings({ ...settings, defaultFamilyBaseRate: parseNumInput(e.target.value) })
+                      }
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                        familyBaseInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
+                      }`}
+                    />
+                    <span className={`text-[11px] block mt-1 ${familyBaseInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                      {familyBaseInvalid ? "Enter ₹1 to ₹1,00,000 per hour." : `Covers up to ${settings.familyBaseGuests || 0} guests per hour`}
+                    </span>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1.5">
+                      Family Included Guests
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={Number.isFinite(settings.maxCapacity) ? settings.maxCapacity : 200}
+                      step={1}
+                      required
+                      value={numVal(settings.familyBaseGuests)}
+                      onChange={(e) =>
+                        setSettings({ ...settings, familyBaseGuests: parseNumInput(e.target.value) })
+                      }
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                        baseGuestsInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
+                      }`}
+                    />
+                    <span className={`text-[11px] block mt-1 ${baseGuestsInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                      {baseGuestsInvalid
+                        ? `Whole number between 1 and ${Number.isFinite(settings.maxCapacity) ? settings.maxCapacity : 200}`
+                        : `Pool capacity limit is ${settings.maxCapacity}`}
+                    </span>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1.5">
+                      Extra Family Guest (₹ per hour)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={10000}
+                      required
+                      value={numVal(settings.familyExtraRate)}
+                      onChange={(e) =>
+                        setSettings({ ...settings, familyExtraRate: parseNumInput(e.target.value) })
+                      }
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                        extraRateInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
+                      }`}
+                    />
+                    <span className={`text-[11px] block mt-1 ${extraRateInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                      {extraRateInvalid
+                        ? "Enter ₹0 to ₹10,000 per hour."
+                        : `Charged per guest above ${settings.familyBaseGuests || 0}`}
+                    </span>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1.5">
+                      Family Online Advance (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={Number.isFinite(settings.defaultFamilyBaseRate) ? settings.defaultFamilyBaseRate : 100000}
+                      required
+                      value={numVal(settings.familyAdvanceAmount)}
+                      onChange={(e) =>
+                        setSettings({ ...settings, familyAdvanceAmount: parseNumInput(e.target.value) })
+                      }
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                        advanceInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
+                      }`}
+                    />
+                    <span className={`text-[11px] block mt-1 ${advanceInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                      {advanceInvalid
+                        ? `Must not exceed 1-hour base rate (₹${Number.isFinite(settings.defaultFamilyBaseRate) ? settings.defaultFamilyBaseRate : 0})`
+                        : `Up to ₹${settings.defaultFamilyBaseRate || 0} base rate`}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Rate & Overstay Summary */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-2">
+                    <div className="font-semibold text-slate-800">Sample Booking Calculations</div>
+                    <div className="flex justify-between text-slate-600">
+                      <span>2 public swimmers for 1 hour</span>
+                      <span className="font-semibold text-slate-900 tabular-nums">
+                        ₹{rateSimulation.publicSample.totalPrice}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-slate-600">
+                      <span>Family ({settings.familyBaseGuests || 0} guests, 1 hour)</span>
+                      <span className="font-semibold text-slate-900 tabular-nums">
+                        ₹{rateSimulation.familyBaseSample.totalPrice} (Advance ₹
+                        {rateSimulation.familyBaseSample.advanceRequired})
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-slate-600">
+                      <span>Family ({(settings.familyBaseGuests || 0) + 3} guests, 1 hour)</span>
+                      <span className="font-semibold text-slate-900 tabular-nums">
+                        ₹{rateSimulation.familyExtraSample.totalPrice} (+₹
+                        {rateSimulation.familyExtraSample.extraGuestPrice} extra)
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-2">
+                    <div className="font-semibold text-slate-800">Overstay Billing Examples</div>
+                    <div className="text-slate-600 leading-relaxed">
+                      <span className="font-medium text-slate-800">Public sessions:</span> 5-minute grace period, then ₹{settings.defaultPublicRate || 0} per guest/hr (2 guests 20 min late ={" "}
+                      <span className="font-semibold text-slate-900 tabular-nums">
+                        ₹{rateSimulation.publicOverstay20m.projectedCharge}
+                      </span>
+                      ).
+                    </div>
+                    <div className="text-slate-600 leading-relaxed">
+                      <span className="font-medium text-slate-800">Family private slots:</span> billed in 15-minute increments at ₹{Math.round((settings.defaultFamilyBaseRate || 0) / 4)} each (20 min late ={" "}
+                      <span className="font-semibold text-slate-900 tabular-nums">
+                        ₹{rateSimulation.privateOverstay20m.projectedCharge}
+                      </span>
+                      ).
                     </div>
                   </div>
                 </div>
               </div>
-            )}
+            );
+          })()}
 
-            {/* 2. Public Gallery Studio Panel */}
-            {activeSection === "gallery" && (
+          {/* 3. Hours & Capacity */}
+          {activeSection === "hours" && (() => {
+            const { openInvalid, publicEndInvalid, closeInvalid, capInvalid } =
+              validationMap.fields;
+
+            return (
               <div className="space-y-5">
-                {/* Header with actions */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                <div className="border-b border-slate-100 pb-4">
+                  <h2 className="font-bold text-base text-slate-900">Hours &amp; Capacity</h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Public sessions run from Opening to Public Shift End. Private family bookings are open across all operating hours.
+                  </p>
+                </div>
+
+                {/* Quick Schedule Presets */}
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-medium text-slate-500">Presets:</span>
+                  {[
+                    { label: "Standard (9 AM to 11 PM)", open: 9, pubEnd: 16, close: 23, cap: 25 },
+                    { label: "Early Morning (6 AM to 11 PM)", open: 6, pubEnd: 15, close: 23, cap: 30 },
+                    { label: "Extended Night (8 AM to 12 AM)", open: 8, pubEnd: 17, close: 24, cap: 25 },
+                  ].map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() =>
+                        setSettings({
+                          ...settings,
+                          openHour: p.open,
+                          publicEndHour: p.pubEnd,
+                          closeHour: p.close,
+                          maxCapacity: Math.max(p.cap, settings.familyBaseGuests || 1),
+                        })
+                      }
+                      className="px-3 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition-colors"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
                   <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="font-extrabold text-sm text-slate-900">Public Gallery Photos</h2>
-                      <span className="bg-sky-50 text-sky-700 border border-sky-100 px-2 py-0.5 rounded-full text-[10px] font-extrabold">
-                        {galleryPhotos.length} Photos Live
+                    <label className="block font-semibold text-slate-700 mb-1.5">Pool Opens</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={23}
+                      step={1}
+                      required
+                      value={numVal(settings.openHour)}
+                      onChange={(e) => setSettings({ ...settings, openHour: parseNumInput(e.target.value) })}
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                        openInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
+                      }`}
+                    />
+                    <span className={`text-[11px] block mt-1 ${openInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                      {openInvalid
+                        ? `Whole hour 0 to ${Number.isFinite(settings.publicEndHour) ? settings.publicEndHour - 1 : 23}`
+                        : formatHour12(settings.openHour)}
+                    </span>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1.5">
+                      Public Shift Ends
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={24}
+                      step={1}
+                      required
+                      value={numVal(settings.publicEndHour)}
+                      onChange={(e) =>
+                        setSettings({ ...settings, publicEndHour: parseNumInput(e.target.value) })
+                      }
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                        publicEndInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
+                      }`}
+                    />
+                    <span className={`text-[11px] block mt-1 ${publicEndInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                      {publicEndInvalid
+                        ? `After opening (${Number.isFinite(settings.openHour) ? settings.openHour : 0}) up to closing (${Number.isFinite(settings.closeHour) ? settings.closeHour : 24})`
+                        : formatHour12(settings.publicEndHour)}
+                    </span>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1.5">
+                      Pool Closes
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={24}
+                      step={1}
+                      required
+                      value={numVal(settings.closeHour)}
+                      onChange={(e) =>
+                        setSettings({ ...settings, closeHour: parseNumInput(e.target.value) })
+                      }
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                        closeInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
+                      }`}
+                    />
+                    <span className={`text-[11px] block mt-1 ${closeInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                      {closeInvalid
+                        ? `From public end (${Number.isFinite(settings.publicEndHour) ? settings.publicEndHour : 1}) up to 24`
+                        : formatHour12(settings.closeHour)}
+                    </span>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1.5">
+                      Max Capacity
+                    </label>
+                    <input
+                      type="number"
+                      min={Math.max(1, Number.isFinite(settings.familyBaseGuests) ? settings.familyBaseGuests : 1)}
+                      max={200}
+                      step={1}
+                      required
+                      value={numVal(settings.maxCapacity)}
+                      onChange={(e) =>
+                        setSettings({ ...settings, maxCapacity: parseNumInput(e.target.value) })
+                      }
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                        capInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
+                      }`}
+                    />
+                    <span className={`text-[11px] block mt-1 ${capInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                      {capInvalid
+                        ? `Whole number between ${Math.max(1, Number.isFinite(settings.familyBaseGuests) ? settings.familyBaseGuests : 1)} and 200`
+                        : "Public swimmers allowed per hour"}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Visual Day Timeline */}
+                <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-slate-800">Daily Operating Split</span>
+                    <span className="text-[11px] text-slate-500 tabular-nums">
+                      {openInvalid || publicEndInvalid || closeInvalid
+                        ? "Fix invalid hours to preview schedule"
+                        : `${publicHours + familyHours} hours open daily`}
+                    </span>
+                  </div>
+                  {openInvalid || publicEndInvalid || closeInvalid ? (
+                    <div className="h-8 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-medium flex items-center justify-center px-3">
+                      Check hours: opening must be earlier than public end, and closing cannot exceed 24.
+                    </div>
+                  ) : (
+                    <div className="h-8 rounded-xl overflow-hidden border border-slate-200 flex bg-white text-[11px] font-semibold">
+                      {publicHours > 0 && (
+                        <div
+                          style={{ width: `${(publicHours / totalOpenHours) * 100}%` }}
+                          className="bg-sky-100 text-sky-900 flex items-center justify-center px-2 border-r border-sky-200 truncate"
+                        >
+                          Public &amp; Family ({publicHours}h): {formatHour12(settings.openHour)} to{" "}
+                          {formatHour12(settings.publicEndHour)}
+                        </div>
+                      )}
+                      {familyHours > 0 && (
+                        <div
+                          style={{ width: `${(familyHours / totalOpenHours) * 100}%` }}
+                          className="bg-indigo-100 text-indigo-900 flex items-center justify-center px-2 truncate"
+                        >
+                          Family Only ({familyHours}h): {formatHour12(settings.publicEndHour)} to{" "}
+                          {formatHour12(settings.closeHour)}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* 4. Booking Rules */}
+          {activeSection === "rules" && (() => {
+            const { holdInvalid, cancelInvalid, rescheduleInvalid } = validationMap.fields;
+
+            return (
+              <div className="space-y-5">
+                <div className="border-b border-slate-100 pb-4">
+                  <h2 className="font-bold text-base text-slate-900">
+                    Booking &amp; Policy Rules
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Checkout hold timeouts and self-service cancellation or reschedule cutoff windows.
+                  </p>
+                </div>
+
+                {/* Quick Rule Presets */}
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-medium text-slate-500">Presets:</span>
+                  {[
+                    { label: "Standard (15m hold, 12h cancel, 6h reschedule)", hold: 15, cancel: 12, resched: 6 },
+                    { label: "Strict (10m hold, 24h cancel, 12h reschedule)", hold: 10, cancel: 24, resched: 12 },
+                    { label: "Flexible (15m hold, 4h cancel, 2h reschedule)", hold: 15, cancel: 4, resched: 2 },
+                  ].map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() =>
+                        setSettings({
+                          ...settings,
+                          holdTtlMinutes: p.hold,
+                          cancellationCutoffHours: p.cancel,
+                          rescheduleCutoffHours: p.resched,
+                        })
+                      }
+                      className="px-3 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition-colors"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1.5">
+                      Slot Hold Timeout (Minutes)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={60}
+                      step={1}
+                      required
+                      value={numVal(settings.holdTtlMinutes)}
+                      onChange={(e) =>
+                        setSettings({ ...settings, holdTtlMinutes: parseNumInput(e.target.value) })
+                      }
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                        holdInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
+                      }`}
+                    />
+                    <span className={`text-[11px] block mt-1 ${holdInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                      {holdInvalid
+                        ? "Whole number between 1 and 60 minutes."
+                        : `Unpaid holds expire after ${settings.holdTtlMinutes} minutes`}
+                    </span>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1.5">
+                      Cancellation Cutoff (Hours)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={168}
+                      step={1}
+                      required
+                      value={numVal(settings.cancellationCutoffHours)}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          cancellationCutoffHours: parseNumInput(e.target.value),
+                        })
+                      }
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                        cancelInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
+                      }`}
+                    />
+                    <span className={`text-[11px] block mt-1 ${cancelInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                      {cancelInvalid
+                        ? "Whole number between 0 and 168 hours."
+                        : settings.cancellationCutoffHours === 0
+                        ? "Allowed anytime before slot start"
+                        : `Closed within ${settings.cancellationCutoffHours} hours of slot start`}
+                    </span>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1.5">
+                      Reschedule Cutoff (Hours)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={Math.min(168, Math.max(0, Number.isFinite(settings.cancellationCutoffHours) ? settings.cancellationCutoffHours : 168))}
+                      step={1}
+                      required
+                      value={numVal(settings.rescheduleCutoffHours)}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          rescheduleCutoffHours: parseNumInput(e.target.value),
+                        })
+                      }
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                        rescheduleInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
+                      }`}
+                    />
+                    <span className={`text-[11px] block mt-1 ${rescheduleInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                      {rescheduleInvalid
+                        ? `Whole number up to ${Math.min(168, Math.max(0, Number.isFinite(settings.cancellationCutoffHours) ? settings.cancellationCutoffHours : 168))} hours (cannot exceed cancellation cutoff).`
+                        : settings.rescheduleCutoffHours === 0
+                        ? "Allowed anytime before slot start"
+                        : `Up to ${settings.cancellationCutoffHours} hours cancellation window`}
+                    </span>
+                  </div>
+                </div>
+
+                <p className="text-xs text-slate-500 pt-1">
+                  Unpaid checkout slots stay reserved for <strong className="text-slate-700">{settings.holdTtlMinutes || 0} minutes</strong>. Customers can self-cancel up to <strong className="text-slate-700">{settings.cancellationCutoffHours || 0} hours</strong> and reschedule up to <strong className="text-slate-700">{settings.rescheduleCutoffHours || 0} hours</strong> before slot start.
+                </p>
+              </div>
+            );
+          })()}
+
+          {/* 5. Counter Add-ons & Inventory */}
+          {activeSection === "addons" && (
+            <AddonCatalogManager
+              addonCatalog={addonCatalog}
+              onReload={reloadAddons}
+              onFeedback={setFeedback}
+            />
+          )}
+
+          {/* 6. Receipts & Gateways */}
+          {activeSection === "receipts" && (
+            <div className="space-y-5">
+              <div className="border-b border-slate-100 pb-4">
+                <h2 className="font-bold text-base text-slate-900">
+                  80mm Thermal Receipts &amp; Notification Gateways
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Customize the printed slip footer note and verify SMS, WhatsApp and email delivery status.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                {/* Left: Receipt Footer + Gateway Diagnostics */}
+                <div className="lg:col-span-7 space-y-4 text-xs">
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="font-semibold text-slate-700">
+                        Receipt Footer Notice
+                      </label>
+                      <span
+                        className={`text-[11px] tabular-nums ${
+                          validationMap.fields.receiptFooterInvalid
+                            ? "text-rose-600 font-semibold"
+                            : "text-slate-400"
+                        }`}
+                      >
+                        {settings.receiptFooter.length} / 240
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      Curate the images, categories, and descriptions shown in the public home page showcase.
+                    <textarea
+                      rows={3}
+                      maxLength={240}
+                      value={settings.receiptFooter}
+                      onChange={(e) =>
+                        setSettings({ ...settings, receiptFooter: e.target.value })
+                      }
+                      placeholder={DEFAULT_RECEIPT_FOOTER}
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-medium text-slate-800 focus:bg-white transition-colors ${
+                        validationMap.fields.receiptFooterInvalid
+                          ? "border-rose-400 bg-rose-50/40"
+                          : "border-slate-200"
+                      }`}
+                    />
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      Leave blank to use default safety and thank-you lines on printed receipts.
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <Link
-                      href="/#gallery"
-                      target="_blank"
-                      className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
-                    >
-                      <Eye className="w-3.5 h-3.5 text-slate-500" />
-                      <span>Live Site</span>
-                      <ExternalLink className="w-3 h-3 text-slate-400" />
-                    </Link>
+                  {/* Notification Gateways Read-only Status */}
+                  <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-800 inline-flex items-center gap-1.5">
+                        <Bell className="w-3.5 h-3.5 text-[#1D68BD]" />
+                        Messaging Gateway Status
+                      </span>
+                      <span className="text-[11px] text-slate-400">Configured via environment</span>
+                    </div>
 
-                    <button
-                      type="button"
-                      onClick={handleResetDefaults}
-                      className="px-3 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
-                      title="Reset gallery photos to 8 authentic pool facility defaults"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5 text-slate-400" />
-                      <span>Reset</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleOpenAddPhoto}
-                      className="px-3.5 py-2 bg-[#1D68BD] hover:bg-[#155299] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm shadow-blue-600/20 transition-all active:scale-[0.98]"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Add Photo</span>
-                    </button>
+                    {gatewayStatus ? (
+                      <div className="space-y-2">
+                        {[
+                          {
+                            label: "WhatsApp",
+                            provider: gatewayStatus.whatsappProvider,
+                            live: gatewayStatus.whatsappConfigured,
+                          },
+                          {
+                            label: "SMS (OTP & Pass)",
+                            provider: gatewayStatus.smsProvider,
+                            live: gatewayStatus.smsConfigured,
+                          },
+                          {
+                            label: "Email",
+                            provider: gatewayStatus.emailProvider,
+                            live: gatewayStatus.emailConfigured,
+                          },
+                        ].map((gw) => (
+                          <div
+                            key={gw.label}
+                            className="flex items-center justify-between bg-white px-3.5 py-2.5 rounded-xl border border-slate-200/80"
+                          >
+                            <div>
+                              <span className="font-semibold text-slate-800">{gw.label}</span>
+                              <span className="ml-2 text-xs text-slate-500">
+                                ({gw.provider})
+                              </span>
+                            </div>
+                            <span
+                              className={`px-2 py-0.5 rounded-lg text-[11px] font-medium border ${
+                                gw.live
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : "bg-amber-50 text-amber-700 border-amber-200"
+                              }`}
+                            >
+                              {gw.live ? "Live" : "Simulated"}
+                            </span>
+                          </div>
+                        ))}
+                        <div className="text-[11px] text-slate-500 pt-1">
+                          Public pass origin:{" "}
+                          <span className="font-medium text-slate-700">{gatewayStatus.appUrl}</span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="text-slate-400">Gateway diagnostics unavailable for this role.</div>
+                    )}
                   </div>
                 </div>
 
-                {/* Category Filter Pills */}
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-                  {GALLERY_CATEGORIES.map((cat) => {
-                    const count =
-                      cat.id === "ALL"
-                        ? galleryPhotos.length
-                        : galleryPhotos.filter((p) => p.category === cat.id).length;
-                    const isSelected = galleryFilter === cat.id;
-                    return (
+                {/* Right: Live 72mm Thermal Preview */}
+                <div className="lg:col-span-5 flex flex-col items-center p-4 rounded-2xl bg-slate-100/80 border border-slate-200/80">
+                  <div className="text-xs font-semibold text-slate-600 mb-3">
+                    Receipt Preview (80mm)
+                  </div>
+                  <div className="w-full overflow-x-auto flex justify-center">
+                    <ThermalReceiptPaper
+                      id="settings-thermal-preview"
+                      slip={SAMPLE_SLIP}
+                      facility={{
+                        poolName: settings.poolName,
+                        address: settings.address,
+                        contactPhone: settings.contactPhone,
+                        receiptFooter: settings.receiptFooter || DEFAULT_RECEIPT_FOOTER,
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 7. Public Gallery */}
+          {activeSection === "gallery" && (
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                  <h2 className="font-bold text-base text-slate-900">
+                    Public Gallery Photos ({galleryPhotos.length})
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Manage photos displayed on the public landing page gallery.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Link
+                    href="/#gallery"
+                    target="_blank"
+                    className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-medium inline-flex items-center gap-1.5"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    View site
+                  </Link>
+
+                  {confirmResetGallery ? (
+                    <div className="inline-flex items-center gap-1.5 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1 text-xs">
+                      <span className="font-medium text-rose-700">Reset to defaults?</span>
                       <button
-                        key={cat.id}
                         type="button"
-                        onClick={() => setGalleryFilter(cat.id)}
-                        className={`px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap text-xs flex items-center gap-1.5 ${
-                          isSelected
-                            ? "bg-[#1D68BD] text-white shadow-sm"
-                            : "bg-slate-100 hover:bg-slate-200/80 text-slate-600"
+                        onClick={handleResetDefaults}
+                        className="px-2 py-0.5 bg-rose-600 text-white rounded-lg font-medium"
+                      >
+                        Yes
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmResetGallery(false)}
+                        className="px-2 py-0.5 text-slate-600 font-medium"
+                      >
+                        No
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmResetGallery(true)}
+                      className="px-3 py-1.5 border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-xl text-xs font-medium inline-flex items-center gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      Reset defaults
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleOpenAddPhoto}
+                    className="px-3.5 py-1.5 bg-[#1D68BD] hover:bg-[#155299] text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add photo
+                  </button>
+                </div>
+              </div>
+
+              {/* Category Filter */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+                {GALLERY_CATEGORIES.map((cat) => {
+                  const count =
+                    cat.id === "ALL"
+                      ? galleryPhotos.length
+                      : galleryPhotos.filter((p) => p.category === cat.id).length;
+                  const isSelected = galleryFilter === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setGalleryFilter(cat.id)}
+                      className={`px-3 py-1.5 rounded-xl font-medium whitespace-nowrap text-xs flex items-center gap-1.5 ${
+                        isSelected
+                          ? "bg-[#1D68BD] text-white"
+                          : "bg-slate-100 hover:bg-slate-200 text-slate-600"
+                      }`}
+                    >
+                      <span>{cat.label}</span>
+                      <span
+                        className={`text-[11px] px-1.5 rounded-md tabular-nums ${
+                          isSelected ? "bg-white/20 text-white" : "bg-white text-slate-500"
                         }`}
                       >
-                        <span>{cat.label}</span>
-                        <span
-                          className={`text-[10px] px-1.5 py-0.2 rounded-md ${
-                            isSelected ? "bg-white/20 text-white" : "bg-white text-slate-500"
-                          }`}
-                        >
-                          {count}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Photo Grid */}
-                {filteredPhotos.length === 0 ? (
-                  <div className="p-12 text-center bg-slate-50 border border-dashed border-slate-200 rounded-3xl space-y-3">
-                    <Images className="w-10 h-10 text-slate-300 mx-auto" />
-                    <div>
-                      <p className="font-extrabold text-sm text-slate-700">No photos found in this category</p>
-                      <p className="text-xs text-slate-400 mt-1">
-                        Add a new photo to showcase this part of the facility on your website.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleOpenAddPhoto}
-                      className="px-4 py-2 bg-[#1D68BD] text-white text-xs font-bold rounded-xl shadow-sm"
-                    >
-                      + Add Photo Now
+                        {count}
+                      </span>
                     </button>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {filteredPhotos.map((photo) => {
-                      const globalIdx = galleryPhotos.findIndex((p) => p.id === photo.id);
-                      const isFirst = globalIdx === 0;
-                      const isLast = globalIdx === galleryPhotos.length - 1;
+                  );
+                })}
+              </div>
 
-                      return (
-                        <div
-                          key={photo.id}
-                          className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between group"
-                        >
-                          {/* Image preview with badges */}
-                          <div className="relative aspect-[16/10] bg-slate-100 overflow-hidden">
-                            <img
-                              src={photo.src}
-                              alt={photo.title}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                              onError={(e) => {
-                                (e.target as HTMLImageElement).src =
-                                  "https://images.unsplash.com/photo-1576013551627-0cc20b96c2a7?auto=format&fit=crop&w=800&q=80";
-                              }}
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-slate-900/60 via-transparent to-black/20" />
-
-                            {/* Top Badges */}
-                            <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between">
-                              <span
-                                className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full border shadow-sm backdrop-blur-md bg-white/95 ${getCategoryBadgeClass(
-                                  photo.category
-                                )}`}
+              {filteredPhotos.length === 0 ? (
+                <div className="p-10 text-center bg-slate-50 border border-dashed border-slate-200 rounded-2xl space-y-2.5">
+                  <Images className="w-8 h-8 text-slate-300 mx-auto" />
+                  <p className="font-medium text-xs text-slate-700">No photos in this category</p>
+                  <button
+                    type="button"
+                    onClick={handleOpenAddPhoto}
+                    className="px-3.5 py-1.5 bg-[#1D68BD] text-white text-xs font-semibold rounded-xl"
+                  >
+                    Add photo
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {filteredPhotos.map((photo) => {
+                    const globalIdx = galleryPhotos.findIndex((p) => p.id === photo.id);
+                    const isConfirmingDelete = confirmDeletePhotoId === photo.id;
+                    return (
+                      <div
+                        key={photo.id}
+                        className="bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col justify-between"
+                      >
+                        <div className="relative aspect-[16/10] bg-slate-100 overflow-hidden">
+                          <img
+                            src={photo.src}
+                            alt={photo.title}
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              (e.target as HTMLImageElement).src =
+                                "https://images.unsplash.com/photo-1576013551627-0cc20b96c2a7?auto=format&fit=crop&w=800&q=80";
+                            }}
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-slate-900/60 via-transparent to-black/20" />
+                          <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between">
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-white/95 text-slate-800">
+                              {photo.categoryLabel || photo.category}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleFeatured(photo.id)}
+                                className={`p-1 rounded-lg ${
+                                  photo.isFeatured
+                                    ? "bg-amber-400 text-slate-900"
+                                    : "bg-black/40 text-white/80 hover:text-white"
+                                }`}
+                                title="Toggle featured highlight"
                               >
-                                {photo.categoryLabel || photo.category}
+                                <Star className="w-3.5 h-3.5 fill-current" />
+                              </button>
+                              <span className="bg-black/50 text-white text-[11px] tabular-nums px-1.5 py-0.5 rounded-lg">
+                                #{globalIdx + 1}
                               </span>
-
-                              <div className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleFeatured(photo.id)}
-                                  className={`p-1.5 rounded-full backdrop-blur-md transition-all ${
-                                    photo.isFeatured
-                                      ? "bg-amber-400 text-slate-900 shadow-sm"
-                                      : "bg-black/40 text-white/80 hover:text-white hover:bg-black/60"
-                                  }`}
-                                  title={photo.isFeatured ? "Featured photo" : "Click to mark as featured"}
-                                >
-                                  <Star className="w-3.5 h-3.5 fill-current" />
-                                </button>
-                                <span className="bg-black/50 text-white text-[10px] font-mono px-2 py-0.5 rounded-full backdrop-blur-md">
-                                  #{globalIdx + 1}
-                                </span>
-                              </div>
-                            </div>
-
-                            {/* Bottom Title on Image */}
-                            <div className="absolute bottom-2.5 left-2.5 right-2.5 text-white">
-                              <h3 className="font-extrabold text-xs drop-shadow-sm line-clamp-1">
-                                {photo.title}
-                              </h3>
                             </div>
                           </div>
+                          <div className="absolute bottom-2.5 left-3 right-3 text-white font-semibold text-xs truncate">
+                            {photo.title}
+                          </div>
+                        </div>
 
-                          {/* Content & Description */}
-                          <div className="p-3.5 space-y-2.5 flex-1 flex flex-col justify-between">
-                            <p className="text-[11px] text-slate-500 line-clamp-2 leading-relaxed">
-                              {photo.desc || "No description provided."}
-                            </p>
+                        <div className="p-3.5 space-y-2.5 flex-1 flex flex-col justify-between">
+                          <p className="text-xs text-slate-500 line-clamp-2">
+                            {photo.desc || "No description provided."}
+                          </p>
+                          <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleMovePhoto(photo.id, "up")}
+                                disabled={globalIdx === 0}
+                                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30"
+                              >
+                                <MoveUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleMovePhoto(photo.id, "down")}
+                                disabled={globalIdx === galleryPhotos.length - 1}
+                                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30"
+                              >
+                                <MoveDown className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
 
-                            {/* Bottom Card Action Bar */}
-                            <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
-                              {/* Reorder Buttons */}
-                              <div className="flex items-center gap-1">
+                            {isConfirmingDelete ? (
+                              <div className="flex items-center gap-1.5 text-xs">
                                 <button
                                   type="button"
-                                  onClick={() => handleMovePhoto(photo.id, "up")}
-                                  disabled={isFirst}
-                                  className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed"
-                                  title="Move earlier on public website"
+                                  onClick={() => handleDeletePhoto(photo.id)}
+                                  className="px-2.5 py-1 bg-rose-600 text-white rounded-lg font-medium"
                                 >
-                                  <MoveUp className="w-3.5 h-3.5" />
+                                  Delete
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => handleMovePhoto(photo.id, "down")}
-                                  disabled={isLast}
-                                  className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed"
-                                  title="Move later on public website"
+                                  onClick={() => setConfirmDeletePhotoId(null)}
+                                  className="px-2 py-1 text-slate-500 font-medium"
                                 >
-                                  <MoveDown className="w-3.5 h-3.5" />
+                                  Cancel
                                 </button>
                               </div>
-
-                              {/* Edit & Delete Buttons */}
+                            ) : (
                               <div className="flex items-center gap-1">
                                 <button
                                   type="button"
                                   onClick={() => handleOpenEditPhoto(photo.id)}
-                                  className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg text-[11px] flex items-center gap-1 transition-all"
+                                  className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-lg text-xs inline-flex items-center gap-1"
                                 >
-                                  <Edit3 className="w-3 h-3 text-slate-500" />
-                                  <span>Edit</span>
+                                  <Edit3 className="w-3 h-3" />
+                                  Edit
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => handleDeletePhoto(photo.id)}
-                                  className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-all"
+                                  onClick={() => setConfirmDeletePhotoId(photo.id)}
+                                  className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg"
                                   title="Delete photo"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               </div>
-                            </div>
+                            )}
                           </div>
                         </div>
-                      );
-                    })}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 8. Maintenance, Backup & Audit */}
+          {activeSection === "system" && (
+            <div className="space-y-6">
+              {/* Maintenance Lockout */}
+              <div className="space-y-3">
+                <div className="border-b border-slate-100 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-bold text-base text-slate-900">
+                      Emergency Maintenance Mode
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Temporarily pauses online booking, slot holds, walk-ins and member check-ins.
+                    </p>
+                  </div>
+                  {settings.maintenanceMode && (
+                    <span className="px-2.5 py-1 rounded-xl text-xs font-semibold border bg-rose-50 text-rose-700 border-rose-200 self-start">
+                      Lockout active
+                    </span>
+                  )}
+                </div>
+
+                <label
+                  className={`flex items-center gap-3 p-3.5 rounded-2xl border cursor-pointer text-xs transition-colors ${
+                    settings.maintenanceMode
+                      ? "bg-rose-50/70 border-rose-200"
+                      : "bg-slate-50/80 border-slate-200"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={settings.maintenanceMode}
+                    onChange={(e) =>
+                      setSettings({ ...settings, maintenanceMode: e.target.checked })
+                    }
+                    className="w-4 h-4 rounded text-rose-600"
+                  />
+                  <span className="font-semibold text-slate-900">
+                    Enable emergency maintenance lockout
+                  </span>
+                </label>
+
+                {settings.maintenanceMode &&
+                  operationalImpact &&
+                  (operationalImpact.activeInPoolCount > 0 ||
+                    operationalImpact.upcomingBookingsCount > 0) && (
+                    <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="font-semibold">Live facility impact</div>
+                        <div className="text-xs text-amber-800 mt-0.5">
+                          Currently{" "}
+                          <strong className="tabular-nums">
+                            {operationalImpact.activeInPoolCount}
+                          </strong>{" "}
+                          active swimmer sessions in pool and{" "}
+                          <strong className="tabular-nums">
+                            {operationalImpact.upcomingBookingsCount}
+                          </strong>{" "}
+                          confirmed or held bookings for upcoming dates. Existing passes remain viewable in Bookings Lookup.
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                <div className="text-xs space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="font-semibold text-slate-700">
+                      Customer Downtime Message{" "}
+                      {settings.maintenanceMode && <span className="text-rose-600">*</span>}
+                    </label>
+                    <span
+                      className={`text-[11px] tabular-nums ${
+                        validationMap.fields.maintenanceMessageInvalid
+                          ? "text-rose-600 font-semibold"
+                          : "text-slate-400"
+                      }`}
+                    >
+                      {settings.maintenanceMessage.length} / 280
+                      {validationMap.fields.maintenanceMessageInvalid && " (minimum 5 characters)"}
+                    </span>
+                  </div>
+
+                  {/* Quick Downtime Notice Templates */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      {
+                        label: "Chlorination & filter service",
+                        text: "Pool is closed today for scheduled chlorination and filtration service.",
+                      },
+                      {
+                        label: "Water treatment",
+                        text: "Temporary maintenance closure for water treatment. Online booking resumes tomorrow.",
+                      },
+                      {
+                        label: "Pump & electrical service",
+                        text: "Facility closed temporarily for electrical and pump servicing. Please call reception.",
+                      },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() =>
+                          setSettings({ ...settings, maintenanceMessage: preset.text })
+                        }
+                        className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-[11px] font-medium text-slate-700 transition-colors"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <textarea
+                    rows={2}
+                    maxLength={280}
+                    value={settings.maintenanceMessage}
+                    onChange={(e) =>
+                      setSettings({ ...settings, maintenanceMessage: e.target.value })
+                    }
+                    placeholder="e.g. Pool is closed today for scheduled chlorination and filter service."
+                    className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-medium text-slate-900 focus:bg-white transition-colors ${
+                      validationMap.fields.maintenanceMessageInvalid
+                        ? "border-rose-400 bg-rose-50/40"
+                        : "border-slate-200"
+                    }`}
+                  />
+                </div>
+
+                {settings.maintenanceMode && (
+                  <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-1.5">
+                    <div className="text-[11px] font-semibold text-slate-500">
+                      Customer booking page preview
+                    </div>
+                    <div className="p-3 rounded-xl bg-white border border-rose-200 text-xs space-y-1">
+                      <div className="font-semibold text-rose-700 flex items-center gap-1.5">
+                        <ShieldAlert className="w-4 h-4 shrink-0" />
+                        <span>{settings.poolName} - Temporarily Closed for Maintenance</span>
+                      </div>
+                      <p className="text-slate-600 text-xs">
+                        {settings.maintenanceMessage.trim() ||
+                          "Enter a customer notice message above (minimum 5 characters)."}
+                      </p>
+                    </div>
                   </div>
                 )}
               </div>
-            )}
 
-            {/* 3. Pricing & Rates Panel */}
-            {activeSection === "pricing" && (
-              <div className="space-y-4">
-                <div className="border-b border-slate-100 pb-3">
-                  <h2 className="font-extrabold text-sm text-slate-900">Pricing & Rates</h2>
-                  <p className="text-[11px] text-slate-400">Authoritative hourly tariffs and advance deposits</p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Public Swimming Rate (₹ / hr / person)
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      required
-                      value={settings.defaultPublicRate}
-                      onChange={(e) => setSettings({ ...settings, defaultPublicRate: Number(e.target.value) })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Family Base Rate (₹ / hr up to 12 persons)
-                    </label>
-                    <input
-                      type="number"
-                      min={100}
-                      required
-                      value={settings.defaultFamilyBaseRate}
-                      onChange={(e) => setSettings({ ...settings, defaultFamilyBaseRate: Number(e.target.value) })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Family Extra Guest Rate (₹ / hr / person above 12)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      required
-                      value={settings.familyExtraRate}
-                      onChange={(e) => setSettings({ ...settings, familyExtraRate: Number(e.target.value) })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Family Online Advance Required (₹)
-                    </label>
-                    <input
-                      type="number"
-                      min={100}
-                      required
-                      value={settings.familyAdvanceAmount}
-                      onChange={(e) => setSettings({ ...settings, familyAdvanceAmount: Number(e.target.value) })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 4. Booking Rules Panel */}
-            {activeSection === "rules" && (
-              <div className="space-y-4">
-                <div className="border-b border-slate-100 pb-3">
-                  <h2 className="font-extrabold text-sm text-slate-900">Booking Rules & Capacity</h2>
-                  <p className="text-[11px] text-slate-400">Enforce maximum swimmer limits and reservation holds</p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Maximum Public Pool Capacity
-                    </label>
-                    <input
-                      type="number"
-                      min={5}
-                      max={100}
-                      required
-                      value={settings.maxCapacity}
-                      onChange={(e) => setSettings({ ...settings, maxCapacity: Number(e.target.value) })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Slot Hold Duration (Minutes)
-                    </label>
-                    <input
-                      type="number"
-                      min={5}
-                      max={60}
-                      required
-                      value={settings.holdTtlMinutes}
-                      onChange={(e) => setSettings({ ...settings, holdTtlMinutes: Number(e.target.value) })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Cancellation Cutoff (Hours before slot)
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      required
-                      value={settings.cancellationCutoffHours}
-                      onChange={(e) => setSettings({ ...settings, cancellationCutoffHours: Number(e.target.value) })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Reschedule Cutoff (Hours before slot)
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      required
-                      value={settings.rescheduleCutoffHours}
-                      onChange={(e) => setSettings({ ...settings, rescheduleCutoffHours: Number(e.target.value) })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 5. Operational Hours Panel */}
-            {activeSection === "hours" && (
-              <div className="space-y-4">
-                <div className="border-b border-slate-100 pb-3">
-                  <h2 className="font-extrabold text-sm text-slate-900">Operational Hours</h2>
-                  <p className="text-[11px] text-slate-400">Daily opening, closing, and session windows</p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Pool Opens (Hour AM)</label>
-                    <input
-                      type="number"
-                      min={6}
-                      max={12}
-                      required
-                      value={settings.openHour}
-                      onChange={(e) => setSettings({ ...settings, openHour: Number(e.target.value) })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                    />
-                    <span className="text-[10px] text-slate-400">Default: 9:00 AM</span>
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Public Shift Ends (24h)</label>
-                    <input
-                      type="number"
-                      min={12}
-                      max={20}
-                      required
-                      value={settings.publicEndHour}
-                      onChange={(e) => setSettings({ ...settings, publicEndHour: Number(e.target.value) })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                    />
-                    <span className="text-[10px] text-slate-400">Default: 16 (4:00 PM)</span>
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Pool Closes (24h)</label>
-                    <input
-                      type="number"
-                      min={18}
-                      max={24}
-                      required
-                      value={settings.closeHour}
-                      onChange={(e) => setSettings({ ...settings, closeHour: Number(e.target.value) })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                    />
-                    <span className="text-[10px] text-slate-400">Default: 23 (11:00 PM)</span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 6. Emergency Maintenance Mode Panel */}
-            {activeSection === "maintenance" && (
-              <div className="space-y-4">
-                <div className="border-b border-slate-100 pb-3">
-                  <h2 className="font-extrabold text-sm text-slate-900">Maintenance Mode</h2>
-                  <p className="text-[11px] text-slate-400">Emergency pool closure and customer notice banner</p>
-                </div>
-
-                <div className="space-y-3 text-xs">
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="checkbox"
-                      id="maintenanceMode"
-                      checked={settings.maintenanceMode}
-                      onChange={(e) => setSettings({ ...settings, maintenanceMode: e.target.checked })}
-                      className="w-5 h-5 rounded-md text-[#1D68BD]"
-                    />
-                    <label htmlFor="maintenanceMode" className="font-bold text-slate-900">
-                      Enable Emergency Maintenance Mode (Pauses all online checkout)
-                    </label>
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Customer Facing Notice Message
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={settings.maintenanceMessage || ""}
-                      onChange={(e) => setSettings({ ...settings, maintenanceMessage: e.target.value })}
-                      placeholder="e.g. Pool is temporarily closed today for routine water treatment."
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Other informational sections */}
-            {(activeSection === "notifications" ||
-              activeSection === "receipts" ||
-              activeSection === "retention" ||
-              activeSection === "backup") && (
-              <div className="space-y-3">
-                <div className="border-b border-slate-100 pb-3">
-                  <h2 className="font-extrabold text-sm text-slate-900 capitalize">
-                    {activeSection} Configuration
-                  </h2>
-                  <p className="text-[11px] text-slate-400">Automated policy settings</p>
-                </div>
-                <div className="p-4 bg-slate-50 rounded-2xl text-xs text-slate-600 border border-slate-100">
-                  <span>
-                    Settings active. Standard automated policy applied according to M.A.K Indoor Pool operational guidelines.
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Counter Add-ons & Locker Deposits Catalog */}
-            {activeSection === "addons" && (
-              <div className="space-y-4">
-                <div className="border-b border-slate-100 pb-3">
-                  <h2 className="font-extrabold text-sm text-slate-900">
-                    Counter Rentals, Sales &amp; Locker Deposits
-                  </h2>
-                  <p className="text-[11px] text-slate-400">
-                    Items shown in Walk-in Admission &amp; QR Check-in counter screens
+              {/* Backup Exports */}
+              <div className="space-y-3 pt-4 border-t border-slate-100">
+                <div>
+                  <h3 className="font-bold text-sm text-slate-900">
+                    Backup &amp; Archive Exports
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Download snapshots of configuration, add-ons, bookings and expenses.
                   </p>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs">
-                  <input
-                    type="text"
-                    placeholder="Item name (e.g. Towel)"
-                    value={newAddon.name}
-                    onChange={(e) => setNewAddon({ ...newAddon, name: e.target.value })}
-                    className="sm:col-span-2 px-3 py-2 bg-white border border-slate-200 rounded-xl font-semibold"
-                  />
-                  <select
-                    value={newAddon.category}
-                    onChange={(e) => setNewAddon({ ...newAddon, category: e.target.value })}
-                    className="px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-bold"
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <button
+                    type="button"
+                    disabled={exportingScope !== null}
+                    onClick={() => handleExportBackup("settings")}
+                    className="p-3.5 rounded-2xl border border-slate-200 hover:border-[#1D68BD] hover:bg-sky-50/40 text-left flex items-center justify-between gap-2 transition-colors"
                   >
-                    <option value="RENTAL">Rental</option>
-                    <option value="SALE">Sale</option>
-                    <option value="DEPOSIT">Deposit</option>
-                  </select>
-                  <input
-                    type="number"
-                    min={0}
-                    placeholder="Fee ₹"
-                    value={newAddon.unitPrice}
-                    onChange={(e) => setNewAddon({ ...newAddon, unitPrice: Number(e.target.value) })}
-                    className="px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono font-bold"
-                    title="Non-refundable fee (₹)"
-                  />
-                  <div className="flex gap-1.5">
-                    <input
-                      type="number"
-                      min={0}
-                      placeholder="Dep ₹"
-                      value={newAddon.depositAmount}
-                      onChange={(e) =>
-                        setNewAddon({ ...newAddon, depositAmount: Number(e.target.value) })
-                      }
-                      className="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-mono font-bold"
-                      title="Refundable deposit (₹)"
-                    />
-                    <button
-                      type="button"
-                      disabled={savingAddon}
-                      onClick={handleCreateAddon}
-                      className="px-3 py-2 bg-[#1D68BD] hover:bg-[#155299] text-white font-bold rounded-xl shrink-0"
-                    >
-                      Add
-                    </button>
-                  </div>
-                </div>
-
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden text-xs">
-                  {addonCatalog.map((item) => (
-                    <div
-                      key={item.id}
-                      className="p-3.5 bg-white flex items-center justify-between gap-3"
-                    >
-                      <div>
-                        <span className="font-bold text-slate-900">{item.name}</span>
-                        <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
-                          {item.category}
-                        </span>
-                        <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
-                          Fee: ₹{item.unitPrice} • Refundable Deposit: ₹{item.depositAmount}
-                        </div>
+                    <div>
+                      <div className="font-semibold text-slate-900 inline-flex items-center gap-1.5">
+                        <FileJson className="w-4 h-4 text-[#1D68BD]" />
+                        Config Backup (JSON)
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleAddon(item.id)}
-                        className={`px-3 py-1.5 rounded-xl font-bold text-[11px] border ${
-                          item.isActive
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                            : "bg-slate-100 text-slate-500 border-slate-200"
-                        }`}
-                      >
-                        {item.isActive ? "Active" : "Disabled"}
-                      </button>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        Settings, add-ons and plans
+                      </div>
                     </div>
-                  ))}
+                    <Download className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={exportingScope !== null}
+                    onClick={() => handleExportBackup("bookings")}
+                    className="p-3.5 rounded-2xl border border-slate-200 hover:border-[#1D68BD] hover:bg-sky-50/40 text-left flex items-center justify-between gap-2 transition-colors"
+                  >
+                    <div>
+                      <div className="font-semibold text-slate-900 inline-flex items-center gap-1.5">
+                        <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                        Bookings Archive (CSV)
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        Up to 5,000 recent records
+                      </div>
+                    </div>
+                    <Download className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={exportingScope !== null}
+                    onClick={() => handleExportBackup("expenses")}
+                    className="p-3.5 rounded-2xl border border-slate-200 hover:border-[#1D68BD] hover:bg-sky-50/40 text-left flex items-center justify-between gap-2 transition-colors"
+                  >
+                    <div>
+                      <div className="font-semibold text-slate-900 inline-flex items-center gap-1.5">
+                        <FileSpreadsheet className="w-4 h-4 text-amber-600" />
+                        Expenses Archive (CSV)
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        Operating costs and bills
+                      </div>
+                    </div>
+                    <Download className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
                 </div>
               </div>
-            )}
 
-            {/* Audit Logs Section */}
-            {activeSection === "audit" && (
-              <div className="space-y-4">
-                <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
+              {/* System Audit Trail */}
+              <div className="space-y-3 pt-4 border-t border-slate-100">
+                <div className="flex items-center justify-between">
                   <div>
-                    <h2 className="font-extrabold text-sm text-slate-900">System Audit Trail</h2>
-                    <p className="text-[11px] text-slate-400">Activity and parameter change logs</p>
+                    <h3 className="font-bold text-sm text-slate-900">Recent Audit Logs</h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Settings updates, catalog edits and backup downloads
+                    </p>
                   </div>
                   <Link
                     href="/admin/audit-logs"
-                    className="inline-flex items-center gap-1 text-xs font-bold text-[#1D68BD] hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#1D68BD] hover:underline"
                   >
-                    <span>Open Full Screen View</span>
+                    Open full audit log
                     <ExternalLink className="w-3.5 h-3.5" />
                   </Link>
                 </div>
                 <AuditLogsView showHeader={false} />
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
-          {/* Blue Save Changes Button (Hidden on Audit & Addons Views) */}
-          {activeSection !== "audit" && activeSection !== "addons" && (
-            <div className="flex items-center justify-between pt-4 border-t border-slate-100">
-              <span className="text-[11px] text-slate-400">
-                {activeSection === "gallery"
-                  ? `Changes sync to homepage gallery immediately upon saving.`
-                  : `Pool settings are applied across client checkout & admin counters.`}
-              </span>
+          {/* Unified Save Footer (Config sections only) */}
+          {showSaveFooter && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-slate-100">
+              <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
+                {liveValidation.error ? (
+                  <>
+                    <span className="text-rose-600 font-medium">{liveValidation.error}</span>
+                    {validationMap.firstInvalidSection &&
+                      validationMap.firstInvalidSection !== activeSection && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveSection(validationMap.firstInvalidSection!)}
+                          className="px-2.5 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-xs"
+                        >
+                          Go to{" "}
+                          {sections.find((s) => s.id === validationMap.firstInvalidSection)?.label}
+                        </button>
+                      )}
+                  </>
+                ) : isDirty ? (
+                  <span className="text-amber-700 font-medium">
+                    You have unsaved configuration changes.
+                  </span>
+                ) : (
+                  <span>Changes apply immediately across booking and counter screens.</span>
+                )}
+              </div>
               <button
                 type="submit"
-                disabled={saving}
-                className="bg-[#1D68BD] hover:bg-[#155299] active:scale-[0.99] text-white font-extrabold px-6 py-3 rounded-2xl shadow-md shadow-blue-700/20 transition-all text-xs flex items-center gap-2"
+                disabled={saving || Boolean(liveValidation.error)}
+                className="bg-[#1D68BD] hover:bg-[#155299] disabled:opacity-50 text-white font-semibold px-5 py-2.5 rounded-xl text-xs inline-flex items-center justify-center gap-2 shrink-0"
               >
                 <Save className="w-4 h-4" />
-                {saving ? "Saving Changes..." : "Save Changes"}
+                {saving ? "Saving..." : "Save Changes"}
               </button>
             </div>
           )}
         </div>
       </form>
 
-      {/* Add / Edit Photo Modal */}
+      {/* Add / Edit Gallery Photo Modal */}
       {isPhotoModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
           <div
-            className="bg-white w-full max-w-xl rounded-3xl p-6 shadow-2xl border border-white space-y-4 max-h-[90vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-200"
+            className="bg-white w-full max-w-xl rounded-2xl p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto"
             role="dialog"
             aria-modal="true"
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center">
-                  <Images className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-sm text-slate-900">
-                    {editingPhotoIndex !== null ? "Edit Gallery Photo" : "Add New Gallery Photo"}
-                  </h3>
-                  <p className="text-[11px] text-slate-400">
-                    Showcase this photo in the &apos;Explore Our Pool&apos; section.
-                  </p>
-                </div>
+              <div>
+                <h3 className="font-bold text-base text-slate-900">
+                  {editingPhotoIndex !== null ? "Edit Gallery Photo" : "Add Gallery Photo"}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Shown in the homepage gallery section.
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsPhotoModalOpen(false)}
-                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-all"
+                className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-400"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Quick Presets Drawer */}
-            <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
-                  <Sparkles className="w-3 h-3 text-sky-600" />
-                  One-Tap Facility Presets
-                </span>
-                <span className="text-[10px] text-slate-400">Click to autofill photo &amp; details</span>
+            {photoError && (
+              <div className="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                {photoError}
               </div>
+            )}
+
+            {/* Sample Photo Templates */}
+            <div className="bg-slate-50/80 p-3.5 rounded-2xl border border-slate-200/80 space-y-2">
+              <span className="text-xs font-semibold text-slate-600 block">
+                Sample templates
+              </span>
               <div className="flex flex-wrap gap-1.5">
                 {DEFAULT_GALLERY_PHOTOS.map((preset) => (
                   <button
                     key={preset.id}
                     type="button"
-                    onClick={() => handleApplyPreset(preset)}
-                    className="px-2.5 py-1 bg-white hover:bg-sky-50 border border-slate-200 hover:border-sky-300 rounded-lg text-[10px] font-bold text-slate-700 hover:text-sky-700 transition-all"
+                    onClick={() =>
+                      setPhotoForm({
+                        ...preset,
+                        id: photoForm.id || `gal-${Date.now()}`,
+                      })
+                    }
+                    className="px-2.5 py-1 bg-white hover:bg-sky-50 border border-slate-200 rounded-lg text-[11px] font-medium text-slate-700"
                   >
-                    {preset.categoryLabel}: {preset.title.split(" ")[0]}...
+                    {preset.categoryLabel}: {preset.title.split(" ")[0]}
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* Modal Form Fields */}
-            <div className="space-y-3.5 text-xs">
+            <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">
+                <label className="block font-semibold text-slate-700 mb-1">
                   Photo Title <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
-                  required
-                  placeholder="e.g. Olympic-standard Main Pool Basin"
                   value={photoForm.title}
                   onChange={(e) => setPhotoForm({ ...photoForm, title: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D68BD]"
+                  placeholder="e.g. Main Swimming Pool"
+                  className="w-full px-3.5 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl font-medium"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Category Filter</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Category</label>
                   <select
                     value={photoForm.category}
                     onChange={(e) => {
-                      const cat = e.target.value as any;
+                      const cat = e.target.value as GalleryPhotoItem["category"];
                       const labelMap: Record<string, string> = {
                         POOL: "Main Pool",
                         KIDS: "Kids Pool",
@@ -1180,7 +2073,7 @@ export default function AdminSettingsPage() {
                         categoryLabel: labelMap[cat] || cat,
                       });
                     }}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D68BD]"
+                    className="w-full px-3.5 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl font-medium"
                   >
                     <option value="POOL">Main Pool (POOL)</option>
                     <option value="KIDS">Kids Pool (KIDS)</option>
@@ -1191,94 +2084,82 @@ export default function AdminSettingsPage() {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Badge Tag Label</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Badge Label</label>
                   <input
                     type="text"
-                    placeholder="e.g. Showers, Lockers, Kids Pool"
                     value={photoForm.categoryLabel}
-                    onChange={(e) => setPhotoForm({ ...photoForm, categoryLabel: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D68BD]"
+                    onChange={(e) =>
+                      setPhotoForm({ ...photoForm, categoryLabel: e.target.value })
+                    }
+                    placeholder="e.g. Lockers, Main Pool"
+                    className="w-full px-3.5 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl font-medium"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">
+                <label className="block font-semibold text-slate-700 mb-1">
                   Image URL <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="url"
-                  required
-                  placeholder="https://images.unsplash.com/... or your CDN link"
                   value={photoForm.src}
                   onChange={(e) => setPhotoForm({ ...photoForm, src: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#1D68BD]"
+                  placeholder="https://... or /images/..."
+                  className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl font-medium ${
+                    photoForm.src && !isValidGalleryImageUrl(photoForm.src)
+                      ? "border-rose-400 bg-rose-50/40"
+                      : "border-slate-200"
+                  }`}
                 />
+                {isValidGalleryImageUrl(photoForm.src) && (
+                  <div className="mt-2 rounded-2xl overflow-hidden border border-slate-200 aspect-[16/9] max-h-40 bg-slate-100">
+                    <img
+                      src={photoForm.src.trim()}
+                      alt={photoForm.title || "Gallery preview"}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Description / Feature Note</label>
+                <label className="block font-semibold text-slate-700 mb-1">Description</label>
                 <textarea
                   rows={2}
-                  placeholder="Brief 1-2 sentence highlight for customers viewing the pool gallery..."
                   value={photoForm.desc}
                   onChange={(e) => setPhotoForm({ ...photoForm, desc: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#1D68BD]"
+                  className="w-full px-3.5 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl"
                 />
               </div>
 
-              {/* Live Preview Box */}
-              {photoForm.src && (
-                <div className="space-y-1.5">
-                  <label className="block font-bold text-slate-700">Live Preview</label>
-                  <div className="relative aspect-[16/9] w-full rounded-2xl overflow-hidden bg-slate-100 border border-slate-200">
-                    <img
-                      src={photoForm.src}
-                      alt={photoForm.title || "Preview"}
-                      className="w-full h-full object-cover"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).src =
-                          "https://images.unsplash.com/photo-1576013551627-0cc20b96c2a7?auto=format&fit=crop&w=800&q=80";
-                      }}
-                    />
-                    <div className="absolute top-2 left-2 bg-black/60 text-white text-[10px] px-2 py-0.5 rounded-full backdrop-blur-sm">
-                      {photoForm.categoryLabel || photoForm.category}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Featured Flag */}
-              <div className="flex items-center gap-2 pt-1">
+              <label className="flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
-                  id="modalIsFeatured"
                   checked={photoForm.isFeatured || false}
-                  onChange={(e) => setPhotoForm({ ...photoForm, isFeatured: e.target.checked })}
+                  onChange={(e) =>
+                    setPhotoForm({ ...photoForm, isFeatured: e.target.checked })
+                  }
                   className="w-4 h-4 rounded text-[#1D68BD]"
                 />
-                <label htmlFor="modalIsFeatured" className="font-bold text-slate-700 flex items-center gap-1.5 cursor-pointer">
-                  <Star className="w-3.5 h-3.5 text-amber-500 fill-current" />
-                  Mark as Highlight / Featured Photo
-                </label>
-              </div>
+                Mark as featured photo
+              </label>
             </div>
 
-            {/* Modal Buttons */}
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
               <button
                 type="button"
                 onClick={() => setIsPhotoModalOpen(false)}
-                className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-all"
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-xl text-xs"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleSavePhotoModal}
-                className="px-5 py-2.5 bg-[#1D68BD] hover:bg-[#155299] text-white font-extrabold rounded-xl text-xs shadow-md shadow-blue-600/20 transition-all"
+                className="px-4 py-2 bg-[#1D68BD] hover:bg-[#155299] text-white font-semibold rounded-xl text-xs"
               >
-                {editingPhotoIndex !== null ? "Save Changes" : "Add to Gallery"}
+                {editingPhotoIndex !== null ? "Apply changes" : "Add to draft"}
               </button>
             </div>
           </div>

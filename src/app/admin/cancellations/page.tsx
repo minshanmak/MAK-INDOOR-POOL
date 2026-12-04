@@ -31,7 +31,8 @@ export default function AdminCancellationsPage() {
   // Refund Decision Modal State
   const [selectedRefund, setSelectedRefund] = useState<any | null>(null);
   const [approvedAmount, setApprovedAmount] = useState<number>(0);
-  const [decisionNotes, setDecisionNotes] = useState("");
+  const [refundChannel, setRefundChannel] = useState<"CASH" | "UPI" | "GATEWAY">("CASH");
+  const [refundRefNote, setRefundRefNote] = useState("");
   const [processing, setProcessing] = useState(false);
 
   const fetchData = async () => {
@@ -39,9 +40,13 @@ export default function AdminCancellationsPage() {
     try {
       const res = await fetch("/api/admin/cancellations");
       const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || "Failed to load cancellations & refunds.");
+      }
       setData(json);
-    } catch (err) {
+    } catch (err: any) {
       console.error("Error fetching cancellations", err);
+      setError(err?.message || "Failed to load cancellations & refunds.");
     } finally {
       setLoading(false);
     }
@@ -94,7 +99,8 @@ export default function AdminCancellationsPage() {
           refundId: selectedRefund.id,
           decision,
           approvedAmount,
-          transactionRef: `REFUND-TXN-${Date.now()}`,
+          refundChannel,
+          transactionRef: refundRefNote.trim() || `REFUND-TXN-${Date.now()}`,
         }),
       });
       const resJson = await res.json();
@@ -140,7 +146,7 @@ export default function AdminCancellationsPage() {
           className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
             activeTab === "REQUESTS"
               ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)]"
+              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
           }`}
         >
           Pending Requests ({pendingRequests.length})
@@ -151,7 +157,7 @@ export default function AdminCancellationsPage() {
           className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
             activeTab === "REFUNDS"
               ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)]"
+              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
           }`}
         >
           Refunds ({refunds.length})
@@ -162,7 +168,7 @@ export default function AdminCancellationsPage() {
           className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
             activeTab === "ALL"
               ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-white shadow-[0_2px_10px_rgba(20,60,110,0.04)]"
+              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
           }`}
         >
           All History ({cancellationRequests.length})
@@ -170,7 +176,7 @@ export default function AdminCancellationsPage() {
       </div>
 
       {/* Main Table Card */}
-      <div className="bg-white rounded-3xl border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)] overflow-hidden">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         {loading ? (
           <div className="p-8 text-center text-slate-400 text-xs">Loading cancellations ledger...</div>
         ) : activeTab === "REQUESTS" || activeTab === "ALL" ? (
@@ -333,6 +339,8 @@ export default function AdminCancellationsPage() {
                               onClick={() => {
                                 setSelectedRefund(r);
                                 setApprovedAmount(r.requestedAmount);
+                                setRefundChannel("CASH");
+                                setRefundRefNote("");
                               }}
                               className="bg-[#1D68BD] hover:bg-[#155299] active:scale-95 text-white text-[11px] font-bold px-3 py-1 rounded-xl shadow-sm transition"
                             >
@@ -348,6 +356,8 @@ export default function AdminCancellationsPage() {
                               onClick={() => {
                                 setSelectedRefund(r);
                                 setApprovedAmount(r.approvedAmount);
+                                setRefundChannel("CASH");
+                                setRefundRefNote("");
                               }}
                               className="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[11px] font-bold px-3 py-1 rounded-xl shadow-sm transition"
                             >
@@ -391,7 +401,7 @@ export default function AdminCancellationsPage() {
       {/* Review Refund Modal */}
       {selectedRefund && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-white space-y-4">
+          <div className="bg-white rounded-xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h3 className="font-bold text-slate-900 text-sm">Owner Refund Decision</h3>
               <button
@@ -419,36 +429,75 @@ export default function AdminCancellationsPage() {
                 type="number"
                 min={0}
                 max={selectedRefund.requestedAmount}
+                disabled={selectedRefund.status === "APPROVED"}
                 value={approvedAmount}
-                onChange={(e) => setApprovedAmount(Number(e.target.value))}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 text-sm"
+                onChange={(e) => {
+                  const parsed = parseFloat(e.target.value);
+                  setApprovedAmount(
+                    Number.isFinite(parsed)
+                      ? Math.max(0, Math.min(selectedRefund.requestedAmount, parsed))
+                      : 0
+                  );
+                }}
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 text-sm disabled:opacity-60"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700">Payout Channel</label>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(["CASH", "UPI", "GATEWAY"] as const).map((ch) => (
+                  <button
+                    key={ch}
+                    type="button"
+                    onClick={() => setRefundChannel(ch)}
+                    className={`py-2 rounded-xl border text-[11px] font-bold transition ${
+                      refundChannel === ch
+                        ? "bg-slate-900 text-white border-slate-900"
+                        : "bg-slate-50 text-slate-700 border-slate-200"
+                    }`}
+                  >
+                    {ch}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                placeholder="Payout ref / UTR (optional)"
+                value={refundRefNote}
+                onChange={(e) => setRefundRefNote(e.target.value)}
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900"
               />
             </div>
 
             <div className="flex items-center gap-2 pt-2">
-              <button
-                type="button"
-                disabled={processing}
-                onClick={() => handleDecideRefund("REJECT")}
-                className="flex-1 py-2.5 rounded-xl bg-rose-50 text-rose-700 font-bold hover:bg-rose-100 text-xs"
-              >
-                Reject
-              </button>
-              <button
-                type="button"
-                disabled={processing}
-                onClick={() => handleDecideRefund("APPROVE")}
-                className="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 text-xs"
-              >
-                Approve
-              </button>
+              {selectedRefund.status === "PENDING" && (
+                <>
+                  <button
+                    type="button"
+                    disabled={processing}
+                    onClick={() => handleDecideRefund("REJECT")}
+                    className="flex-1 py-2.5 rounded-xl bg-rose-50 text-rose-700 font-bold hover:bg-rose-100 text-xs"
+                  >
+                    Reject
+                  </button>
+                  <button
+                    type="button"
+                    disabled={processing}
+                    onClick={() => handleDecideRefund("APPROVE")}
+                    className="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 text-xs"
+                  >
+                    Approve
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 disabled={processing}
                 onClick={() => handleDecideRefund("MARK_PROCESSED")}
                 className="flex-1 py-2.5 rounded-xl bg-[#1D68BD] text-white font-bold hover:bg-[#155299] text-xs"
               >
-                Processed
+                {selectedRefund.status === "APPROVED" ? "Mark Paid / Processed" : "Processed"}
               </button>
             </div>
           </div>

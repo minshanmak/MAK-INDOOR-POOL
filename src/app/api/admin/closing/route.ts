@@ -29,10 +29,18 @@ export async function GET(req: NextRequest) {
 
   const daily = await calculateDailyExpectedFigures(requestedDate);
 
+  const canReviewClosing = hasPermission(
+    user.role,
+    user.permissions,
+    PERMISSIONS.CLOSING_REVIEW
+  );
+
   const closingRecord = await prisma.endOfDayClosing.findUnique({
     where: { date: requestedDate },
     include: { closedByUser: { select: { name: true } } },
   });
+
+  const isBlindCountPending = !canReviewClosing && !closingRecord;
 
   const recentClosings = await prisma.endOfDayClosing.findMany({
     orderBy: { date: "desc" },
@@ -42,16 +50,22 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     date: requestedDate,
-    expectedCollections: {
-      cash: daily.expectedCash,
-      upi: daily.expectedUpi,
-      gateway: daily.expectedGateway,
-      total: daily.totalExpected,
-      cashRefunds: daily.cashRefunds,
-      upiRefunds: daily.upiRefunds,
-      cashDepositRefunds: daily.cashDepositRefunds,
-      upiDepositRefunds: daily.upiDepositRefunds,
-    },
+    isBlindCountPending,
+    expectedCollections: isBlindCountPending
+      ? null
+      : {
+          cash: daily.expectedCash,
+          upi: daily.expectedUpi,
+          gateway: daily.expectedGateway,
+          total: daily.totalExpected,
+          cashRefunds: daily.cashRefunds,
+          upiRefunds: daily.upiRefunds,
+          cashDepositRefunds: daily.cashDepositRefunds,
+          upiDepositRefunds: daily.upiDepositRefunds,
+          cashExpenses: daily.cashExpenses,
+          upiExpenses: daily.upiExpenses,
+          totalDayExpenses: daily.totalDayExpenses,
+        },
     totalGuests: daily.totalGuests,
     bookingsCount: daily.bookingsCount,
     walkInsCount: daily.walkInsCount,
@@ -68,7 +82,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const body = await req.json();
+  let body: any;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
+  }
   const { action, date, actualCash, actualUpi, notes, varianceReason } = body;
 
   const targetDate = date || getPoolDate();

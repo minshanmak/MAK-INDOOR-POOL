@@ -1,14 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { paymentGateway } from "@/lib/payments/payment-gateway";
+import { paymentGateway, verifySimulatedOrderId } from "@/lib/payments/payment-gateway";
 import {
   calculateBookingPrice,
-  DEFAULT_PRICING,
-  type PricingConfig,
+  resolvePricingConfig,
 } from "@/lib/pricing";
 import { timeToMinutes } from "@/lib/booking-engine";
 import { normalizeIndianPhone10 } from "@/lib/phone";
+import { isValidContactEmail } from "@/lib/settings-validation";
 import { verifyOtpProofToken } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/session";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { getPoolDate, getPoolHour } from "@/lib/timezone";
 
 export async function POST(req: NextRequest) {
@@ -68,6 +70,23 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const cleanName = String(customerName ?? "").trim();
+      if (cleanName.length < 2 || cleanName.length > 80) {
+        return NextResponse.json(
+          { error: "Full name must be between 2 and 80 characters." },
+          { status: 400 }
+        );
+      }
+      const cleanEmail = customerEmail ? String(customerEmail).trim() : "";
+      if (cleanEmail && !isValidContactEmail(cleanEmail)) {
+        return NextResponse.json(
+          { error: "Please enter a valid email address." },
+          { status: 400 }
+        );
+      }
+      const cleanPlace = customerPlace ? String(customerPlace).trim().slice(0, 80) : undefined;
+      const cleanNotes = notes ? String(notes).trim().slice(0, 300) : undefined;
+
       // Reject stale dates/times on public checkout
       const now = new Date();
       const todayStr = getPoolDate(now);
@@ -83,17 +102,17 @@ export async function POST(req: NextRequest) {
       const settings = await prisma.poolSetting.findUnique({
         where: { id: "singleton_settings" },
       });
-      const pricingConfig: PricingConfig = {
-        defaultPublicRate:
-          settings?.defaultPublicRate || DEFAULT_PRICING.defaultPublicRate,
-        defaultFamilyBaseRate:
-          settings?.defaultFamilyBaseRate || DEFAULT_PRICING.defaultFamilyBaseRate,
-        familyBaseGuests:
-          settings?.familyBaseGuests || DEFAULT_PRICING.familyBaseGuests,
-        familyExtraRate: settings?.familyExtraRate || DEFAULT_PRICING.familyExtraRate,
-        familyAdvanceAmount:
-          settings?.familyAdvanceAmount || DEFAULT_PRICING.familyAdvanceAmount,
-      };
+      if (settings?.maintenanceMode) {
+        return NextResponse.json(
+          {
+            error:
+              settings.maintenanceMessage ||
+              "Pool is temporarily closed for scheduled maintenance.",
+          },
+          { status: 400 }
+        );
+      }
+      const pricingConfig = resolvePricingConfig(settings);
 
       const startMin = timeToMinutes(startTime);
       const endMin = timeToMinutes(endTime);
@@ -118,6 +137,16 @@ export async function POST(req: NextRequest) {
             : calc.advanceRequired
           : calc.totalPrice;
 
+      if (
+        paymentGateway.isSimulated() &&
+        !verifySimulatedOrderId(String(orderId), String(holdToken), expectedAmount)
+      ) {
+        return NextResponse.json(
+          { error: "Untrusted or expired checkout order reference." },
+          { status: 400 }
+        );
+      }
+
       const result = await paymentGateway.verifyAndRecordPayment({
         orderId: String(orderId),
         paymentId: String(paymentId),
@@ -131,11 +160,11 @@ export async function POST(req: NextRequest) {
           startTime,
           endTime,
           guestCount: Number(guestCount),
-          customerName,
+          customerName: cleanName,
           customerPhone: normPhone,
-          customerEmail,
-          customerPlace,
-          notes,
+          customerEmail: cleanEmail || undefined,
+          customerPlace: cleanPlace,
+          notes: cleanNotes,
           isStaffCreated: false,
         },
       });
@@ -155,10 +184,42 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Existing booking balance payment flow
+    // Existing booking balance payment flow (requires staff permission or customer OTP proof)
     if (!bookingId || !amount) {
       return NextResponse.json(
         { error: "Missing bookingId or payment amount." },
+        { status: 400 }
+      );
+    }
+
+    const existingBooking = await prisma.booking.findUnique({
+      where: { id: String(bookingId) },
+    });
+    if (!existingBooking) {
+      return NextResponse.json({ error: "Booking not found." }, { status: 404 });
+    }
+    const session = await getCurrentUser();
+    const isStaffAllowed =
+      session &&
+      hasPermission(session.role, session.permissions, PERMISSIONS.PAYMENTS_CREATE);
+    const customerNorm = normalizeIndianPhone10(existingBooking.customerPhone);
+    const otpOk = customerNorm
+      ? await verifyOtpProofToken(otpProofToken, customerNorm, "LOOKUP")
+      : false;
+    if (!isStaffAllowed && !otpOk) {
+      return NextResponse.json(
+        { error: "Authentication or verified OTP session required for balance payment." },
+        { status: 401 }
+      );
+    }
+
+    const numericAmount = Number(amount);
+    if (
+      paymentGateway.isSimulated() &&
+      !verifySimulatedOrderId(String(orderId), existingBooking.id, numericAmount)
+    ) {
+      return NextResponse.json(
+        { error: "Untrusted payment order reference." },
         { status: 400 }
       );
     }
@@ -168,7 +229,7 @@ export async function POST(req: NextRequest) {
       paymentId: String(paymentId),
       signature: typeof signature === "string" ? signature : undefined,
       bookingId: String(bookingId),
-      amount: Number(amount),
+      amount: numericAmount,
     });
 
     if (!result.success) {
