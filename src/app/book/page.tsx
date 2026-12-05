@@ -4,6 +4,10 @@ import React, { useState, useEffect, useRef, Suspense, useMemo } from "react";
 import BookingPassCard from "@/components/BookingPassCard";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import PhoneEmailButton, {
+  PHONE_EMAIL_CLIENT_ID,
+  openPhoneEmailPopup,
+} from "@/components/PhoneEmailButton";
 import {
   Calendar,
   Clock,
@@ -105,6 +109,8 @@ function BookingContent() {
   const [otpTimer, setOtpTimer] = useState(0);
   const [debugOtp, setDebugOtp] = useState<string | null>(null);
   const [otpError, setOtpError] = useState<string | null>(null);
+  const proceedAfterOtpRef = useRef(false);
+  const usePhoneEmail = Boolean(PHONE_EMAIL_CLIENT_ID);
 
   // Timer countdown for resending OTP
   useEffect(() => {
@@ -565,14 +571,17 @@ function BookingContent() {
     goToStep(2);
   };
 
-  const validateStep2Details = (): boolean => {
+  const validateStep2Details = (options?: {
+    phoneOverride?: string;
+  }): boolean => {
     const errors: { name?: string; phone?: string; place?: string } = {};
 
     if (!customerName.trim() || customerName.trim().length < 2) {
       errors.name = "Please enter your Full Name (at least 2 characters).";
     }
-    const cleanPhone = customerPhone.replace(/\D/g, "");
-    if (!customerPhone.trim()) {
+    const effectivePhone = options?.phoneOverride ?? customerPhone;
+    const cleanPhone = effectivePhone.replace(/\D/g, "");
+    if (!effectivePhone.trim()) {
       errors.phone = "Please enter your 10-digit Mobile Number.";
     } else if (cleanPhone.length < 10) {
       errors.phone = "Please enter a valid 10-digit Indian mobile number.";
@@ -610,6 +619,17 @@ function BookingContent() {
 
     // Check if phone number is verified with OTP
     if (!isPhoneVerified || verifiedPhone !== customerPhone) {
+      if (usePhoneEmail) {
+        const clean10 = customerPhone.replace(/\D/g, "").slice(-10);
+        proceedAfterOtpRef.current = true;
+        setProceedAfterOtp(true);
+        if (!openPhoneEmailPopup(clean10)) {
+          proceedAfterOtpRef.current = false;
+          setProceedAfterOtp(false);
+          setError("Please allow the verification popup window in your browser to verify your mobile number.");
+        }
+        return;
+      }
       await sendBookingOtp(true);
       return;
     }
@@ -622,6 +642,19 @@ function BookingContent() {
     const cleanPhone = customerPhone.replace(/\D/g, "");
     if (cleanPhone.length < 10) {
       setFieldErrors((prev) => ({ ...prev, phone: "Please enter a valid 10-digit mobile number." }));
+      return;
+    }
+
+    if (usePhoneEmail) {
+      setError(null);
+      setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+      proceedAfterOtpRef.current = autoProceed;
+      setProceedAfterOtp(autoProceed);
+      if (!openPhoneEmailPopup(cleanPhone.slice(-10))) {
+        proceedAfterOtpRef.current = false;
+        setProceedAfterOtp(false);
+        setError("Please allow the verification popup window in your browser to verify your mobile number.");
+      }
       return;
     }
 
@@ -706,8 +739,8 @@ function BookingContent() {
     }
   };
 
-  const executeSlotHold = async () => {
-    if (!validateStep2Details()) return;
+  const executeSlotHold = async (phoneOverride?: string) => {
+    if (!validateStep2Details({ phoneOverride })) return;
     setLoading(true);
     setError(null);
 
@@ -1734,6 +1767,33 @@ function BookingContent() {
                       />
                       <Phone className={`w-4 h-4 absolute left-3 top-3.5 sm:top-3 pointer-events-none ${fieldErrors.phone ? "text-rose-500" : isPhoneVerified && customerPhone === verifiedPhone ? "text-emerald-600" : "text-slate-400"}`} />
                     </div>
+                    {usePhoneEmail && (
+                      <PhoneEmailButton
+                        purpose="NEW_BOOKING"
+                        phoneNumber={customerPhone}
+                        hiddenTrigger
+                        onVerified={async (res) => {
+                          setCustomerPhone(res.phone);
+                          setVerifiedPhone(res.phone);
+                          setIsPhoneVerified(true);
+                          setOtpProofToken(res.otpProofToken || null);
+                          setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+                          setError(null);
+
+                          if (proceedAfterOtpRef.current) {
+                            proceedAfterOtpRef.current = false;
+                            setProceedAfterOtp(false);
+                            await executeSlotHold(res.phone);
+                          }
+                        }}
+                        onError={(msg) => {
+                          proceedAfterOtpRef.current = false;
+                          setProceedAfterOtp(false);
+                          setFieldErrors((prev) => ({ ...prev, phone: msg }));
+                          setError(msg);
+                        }}
+                      />
+                    )}
                     {fieldErrors.phone && (
                       <p className="text-[11px] font-medium text-rose-600 mt-1 flex items-center gap-1">
                         <AlertCircle className="w-3.5 h-3.5 shrink-0" />
@@ -2014,7 +2074,7 @@ function BookingContent() {
                   <button
                     type="button"
                     disabled={loading}
-                    onClick={executeSlotHold}
+                    onClick={() => executeSlotHold()}
                     className="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold py-3.5 rounded-xl text-sm shadow-md transition flex items-center justify-center gap-2"
                   >
                     <RefreshCw className="w-4 h-4" />

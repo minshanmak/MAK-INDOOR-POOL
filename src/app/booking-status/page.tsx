@@ -20,6 +20,10 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import BookingPassCard from "@/components/BookingPassCard";
+import PhoneEmailButton, {
+  PHONE_EMAIL_CLIENT_ID,
+  openPhoneEmailPopup,
+} from "@/components/PhoneEmailButton";
 
 function BookingStatusContent() {
   const searchParams = useSearchParams();
@@ -33,6 +37,7 @@ function BookingStatusContent() {
   const [otpCode, setOtpCode] = useState("");
   const [otpTimer, setOtpTimer] = useState(0);
   const [debugOtp, setDebugOtp] = useState<string | null>(null);
+  const usePhoneEmail = Boolean(PHONE_EMAIL_CLIENT_ID);
 
   // Manual Reference ID search states
   const [bookingId, setBookingId] = useState("");
@@ -135,6 +140,14 @@ function BookingStatusContent() {
     const cleanPhone = mobileNumber.replace(/\D/g, "");
     if (cleanPhone.length < 10) {
       setError("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+
+    if (usePhoneEmail) {
+      setError(null);
+      if (!openPhoneEmailPopup(cleanPhone.slice(-10))) {
+        setError("Please allow the verification popup window in your browser to verify your mobile number.");
+      }
       return;
     }
 
@@ -383,6 +396,25 @@ function BookingStatusContent() {
             {/* MODE 1: Mobile Number + OTP */}
             {searchMode === "OTP" && (
               <div className="space-y-4">
+                {usePhoneEmail && (
+                  <PhoneEmailButton
+                    purpose="LOOKUP"
+                    phoneNumber={mobileNumber}
+                    hiddenTrigger
+                    onVerified={(res) => {
+                      setError(null);
+                      setMobileNumber(res.phone);
+                      const list = res.bookings || [];
+                      setVerifiedBookingsList(list);
+                      if (list.length === 1) {
+                        setBookingData(list[0]);
+                      } else {
+                        setBookingData(null);
+                      }
+                    }}
+                    onError={(msg) => setError(msg)}
+                  />
+                )}
                 {!otpSent ? (
                   /* Step 1: Phone input */
                   <form onSubmit={handleSendOtp} className="space-y-4">
@@ -406,7 +438,9 @@ function BookingStatusContent() {
                         />
                       </div>
                       <p className="text-[11px] text-slate-500">
-                        A 4-digit verification code will be sent to WhatsApp and SMS.
+                        {usePhoneEmail
+                          ? "Clicking Send Verification Code opens a quick OTP popup for this number."
+                          : "A 4-digit verification code will be sent to WhatsApp and SMS."}
                       </p>
                     </div>
 

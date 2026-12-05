@@ -24,6 +24,7 @@ import { POST as staffBookingCreatePost } from "@/app/api/bookings/create/route"
 import { POST as staffAdminPost } from "@/app/api/admin/staff/route";
 import { POST as walkInsAdminPost } from "@/app/api/admin/walkins/route";
 import { POST as scanAdminPost } from "@/app/api/admin/bookings/scan/route";
+import { POST as verifyOtpPost } from "@/app/api/bookings/verify-otp/route";
 import {
   GET as holdGet,
   POST as holdPost,
@@ -750,6 +751,67 @@ describe("System Remediation Regressions", () => {
       await prisma.notificationLog.deleteMany({
         where: { recipient: { in: [testPhone, `+91${testPhone}`] } },
       });
+    }
+  });
+
+  it("verifies Phone.Email userJsonUrl securely and blocks SSRF or non-Indian numbers", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    try {
+      // 1. Reject untrusted host (SSRF protection)
+      const ssrfReq = new NextRequest("http://localhost:3000/api/bookings/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userJsonUrl: "https://evil.example.com/user_123.json",
+          purpose: "NEW_BOOKING",
+        }),
+      });
+      const ssrfRes = await verifyOtpPost(ssrfReq);
+      expect(ssrfRes.status).toBe(400);
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      // 2. Reject non-Indian (+1) Phone.Email verification
+      fetchSpy.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ user_country_code: "+1", user_phone_number: "4155551234" }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+      const foreignReq = new NextRequest("http://localhost:3000/api/bookings/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userJsonUrl: "https://user.phone.email/user_foreign.json",
+          purpose: "NEW_BOOKING",
+        }),
+      });
+      const foreignRes = await verifyOtpPost(foreignReq);
+      expect(foreignRes.status).toBe(400);
+
+      // 3. Accept valid +91 Phone.Email JSON URL and issue otpProofToken
+      fetchSpy.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ user_country_code: "+91", user_phone_number: "9800012345" }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+      const okReq = new NextRequest("http://localhost:3000/api/bookings/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userJsonUrl: "https://user.phone.email/user_valid_in.json",
+          purpose: "NEW_BOOKING",
+        }),
+      });
+      const okRes = await verifyOtpPost(okReq);
+      const okJson = await okRes.json();
+      expect(okRes.status).toBe(200);
+      expect(okJson.verified).toBe(true);
+      expect(okJson.phone).toBe("9800012345");
+      expect(typeof okJson.otpProofToken).toBe("string");
+      expect(okJson.otpProofToken.length).toBeGreaterThan(20);
+    } finally {
+      fetchSpy.mockRestore();
     }
   });
 });

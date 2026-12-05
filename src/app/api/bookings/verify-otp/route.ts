@@ -10,72 +10,97 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { phone, otp, purpose = "LOOKUP" } = body;
+    const { phone, otp, userJsonUrl, purpose = "LOOKUP" } = body;
 
-    if (!phone || !otp) {
-      return NextResponse.json(
-        { error: "Both mobile number and verification code are required." },
-        { status: 400 }
-      );
-    }
+    let last10: string | null = null;
 
-    const last10 = normalizeIndianPhone10(phone);
-    if (!last10) {
-      return NextResponse.json(
-        { error: "Please enter a valid 10-digit mobile number." },
-        { status: 400 }
-      );
-    }
-    const cleanOtp = String(otp).trim();
-    const now = new Date();
+    if (userJsonUrl) {
+      let parsedUrl: URL;
+      try {
+        parsedUrl = new URL(String(userJsonUrl).trim());
+      } catch {
+        return NextResponse.json(
+          { error: "Invalid Phone.Email verification URL." },
+          { status: 400 }
+        );
+      }
 
-    const otpRecord = await prisma.otpVerification.findUnique({
-      where: { phone: last10 },
-    });
+      if (
+        parsedUrl.protocol !== "https:" ||
+        parsedUrl.hostname !== "user.phone.email" ||
+        parsedUrl.pathname.length <= 1
+      ) {
+        return NextResponse.json(
+          { error: "Untrusted verification host." },
+          { status: 400 }
+        );
+      }
 
-    if (!otpRecord) {
-      return NextResponse.json(
-        {
-          error:
-            "No verification code requested for this number. Please request an OTP first.",
-        },
-        { status: 400 }
-      );
-    }
+      const peRes = await fetch(parsedUrl.toString(), { cache: "no-store" });
+      if (!peRes.ok) {
+        return NextResponse.json(
+          { error: "Failed to verify phone token with Phone.Email." },
+          { status: 502 }
+        );
+      }
 
-    if (now > otpRecord.expiresAt) {
-      return NextResponse.json(
-        { error: "Verification code has expired. Please request a new code." },
-        { status: 400 }
-      );
-    }
+      const peData = await peRes.json();
+      const rawCountry = String(peData?.user_country_code || "").replace(/\D/g, "");
+      if (rawCountry && rawCountry !== "91") {
+        return NextResponse.json(
+          { error: "Only Indian (+91) mobile numbers are supported." },
+          { status: 400 }
+        );
+      }
 
-    if (otpRecord.attempts >= 5) {
-      return NextResponse.json(
-        {
-          error:
-            "Too many incorrect attempts. Please request a new verification code.",
-        },
-        { status: 429 }
-      );
-    }
+      const rawPhone = peData?.user_phone_number ?? peData?.phone_no;
+      last10 = normalizeIndianPhone10(rawPhone ? String(rawPhone) : "");
+      if (!last10) {
+        return NextResponse.json(
+          { error: "Phone.Email did not return a valid 10-digit Indian mobile number." },
+          { status: 400 }
+        );
+      }
+    } else {
+      if (!phone || !otp) {
+        return NextResponse.json(
+          { error: "Both mobile number and verification code are required." },
+          { status: 400 }
+        );
+      }
 
-    // Atomic conditional match + delete avoids concurrent OTP brute-force race conditions
-    const consumed = await prisma.otpVerification.deleteMany({
-      where: {
-        phone: last10,
-        code: cleanOtp,
-        attempts: { lt: 5 },
-        expiresAt: { gt: now },
-      },
-    });
+      last10 = normalizeIndianPhone10(phone);
+      if (!last10) {
+        return NextResponse.json(
+          { error: "Please enter a valid 10-digit mobile number." },
+          { status: 400 }
+        );
+      }
+      const cleanOtp = String(otp).trim();
+      const now = new Date();
 
-    if (consumed.count !== 1) {
-      const inc = await prisma.otpVerification.updateMany({
-        where: { phone: last10, attempts: { lt: 5 } },
-        data: { attempts: { increment: 1 } },
+      const otpRecord = await prisma.otpVerification.findUnique({
+        where: { phone: last10 },
       });
-      if (inc.count === 0) {
+
+      if (!otpRecord) {
+        return NextResponse.json(
+          {
+            error:
+              "No verification code requested for this number. Please request an OTP first.",
+          },
+          { status: 400 }
+        );
+      }
+
+      if (now > otpRecord.expiresAt) {
+        return NextResponse.json(
+          { error: "Verification code has expired. Please request a new code." },
+          { status: 400 }
+        );
+      }
+
+      if (otpRecord.attempts >= 5) {
         return NextResponse.json(
           {
             error:
@@ -85,10 +110,36 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      return NextResponse.json(
-        { error: "Invalid verification code. Please check and try again." },
-        { status: 400 }
-      );
+      // Atomic conditional match + delete avoids concurrent OTP brute-force race conditions
+      const consumed = await prisma.otpVerification.deleteMany({
+        where: {
+          phone: last10,
+          code: cleanOtp,
+          attempts: { lt: 5 },
+          expiresAt: { gt: now },
+        },
+      });
+
+      if (consumed.count !== 1) {
+        const inc = await prisma.otpVerification.updateMany({
+          where: { phone: last10, attempts: { lt: 5 } },
+          data: { attempts: { increment: 1 } },
+        });
+        if (inc.count === 0) {
+          return NextResponse.json(
+            {
+              error:
+                "Too many incorrect attempts. Please request a new verification code.",
+            },
+            { status: 429 }
+          );
+        }
+
+        return NextResponse.json(
+          { error: "Invalid verification code. Please check and try again." },
+          { status: 400 }
+        );
+      }
     }
 
     const normalizedPurpose = purpose === "NEW_BOOKING" ? "NEW_BOOKING" : "LOOKUP";
