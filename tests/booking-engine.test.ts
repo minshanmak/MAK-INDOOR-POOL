@@ -293,7 +293,7 @@ describe("Booking Engine & Concurrency Safety", () => {
         });
       }
     });
-  });
+
     it("prevents public swimming booking when a family booking is confirmed for that slot", async () => {
       const testDate = "2099-11-18";
 
@@ -389,7 +389,8 @@ describe("Booking Engine & Concurrency Safety", () => {
       expect(daySlots["16:00"].status).toBe("AVAILABLE");
       expect(daySlots["19:00"].status).toBe("AVAILABLE");
     });
-  
+  });
+
   describe("Physical Walk-in Overstay & Occupancy Engine", () => {
     it("preserves same-day overdue walk-ins for physical checkout while closing prior-day stale walk-ins", async () => {
       // 1. Stale walk-in from 28 hours ago (yesterday)

@@ -83,11 +83,11 @@ export default function HeldDepositsModal({
           <div className="flex items-center gap-2">
             <KeyRound className="w-4 h-4 text-amber-600" />
             <div>
-              <h3 className="text-sm font-extrabold text-slate-900">
+              <h3 className="text-sm font-bold text-slate-900">
                 Active Held Deposits ({deposits.length})
               </h3>
-              <p className="text-[11px] text-slate-500">
-                Total held across rentals &amp; lockers: <span className="font-mono font-bold text-slate-900">₹{totalHeld}</span>
+              <p className="text-xs text-slate-500">
+                Total held across rentals &amp; lockers: <span className="tabular-nums font-bold text-slate-900">₹{totalHeld}</span>
               </p>
             </div>
           </div>
@@ -132,15 +132,15 @@ export default function HeldDepositsModal({
                         {dep.itemName} ×{dep.quantity}
                       </span>
                       {dep.lockerNumber && (
-                        <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 font-mono text-[10px] font-bold">
+                        <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 tabular-nums text-xs font-bold">
                           #{dep.lockerNumber}
                         </span>
                       )}
-                      <span className="font-mono font-bold text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 text-[10px]">
+                      <span className="tabular-nums font-bold text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 text-xs">
                         ₹{dep.depositTotal} HELD
                       </span>
                     </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">
+                    <div className="text-xs text-slate-500 mt-0.5">
                       Guest: <span className="font-semibold text-slate-700">{guest}</span> · Paid {dep.paymentMethod}
                     </div>
                   </div>
@@ -150,7 +150,7 @@ export default function HeldDepositsModal({
                       type="button"
                       disabled={actingId === dep.id}
                       onClick={() => handleAction(dep.id, "RETURN_DEPOSIT", "CASH")}
-                      className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]"
+                      className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
                     >
                       Return Cash
                     </button>
@@ -158,7 +158,7 @@ export default function HeldDepositsModal({
                       type="button"
                       disabled={actingId === dep.id}
                       onClick={() => handleAction(dep.id, "RETURN_DEPOSIT", "UPI")}
-                      className="px-2.5 py-1.5 rounded-lg border border-emerald-200 text-emerald-700 hover:bg-emerald-50 font-bold text-[11px]"
+                      className="px-2.5 py-1.5 rounded-lg border border-emerald-200 text-emerald-700 hover:bg-emerald-50 font-bold text-xs"
                     >
                       UPI
                     </button>
@@ -166,7 +166,7 @@ export default function HeldDepositsModal({
                       type="button"
                       disabled={actingId === dep.id}
                       onClick={() => handleAction(dep.id, "FORFEIT_DEPOSIT")}
-                      className="px-2.5 py-1.5 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 font-bold text-[11px]"
+                      className="px-2.5 py-1.5 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 font-bold text-xs"
                     >
                       Forfeit
                     </button>

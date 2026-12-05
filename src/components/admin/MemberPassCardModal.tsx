@@ -71,7 +71,7 @@ export default function MemberPassCardModal({
             <Ticket className="w-5 h-5 text-cyan-300" />
             <div>
               <h3 className="text-sm font-bold tracking-tight">{pass.id}</h3>
-              <p className="text-[11px] text-sky-200">{pass.plan?.name}</p>
+              <p className="text-xs text-sky-200">{pass.plan?.name}</p>
             </div>
           </div>
           <button
@@ -92,17 +92,17 @@ export default function MemberPassCardModal({
 
           <div>
             <h4 className="text-base font-bold text-slate-900">{pass.customerName}</h4>
-            <p className="text-xs text-slate-500 font-mono">{pass.customerPhone}</p>
+            <p className="text-xs text-slate-500 tabular-nums">{pass.customerPhone}</p>
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-2xl border border-slate-100 text-left">
             <div>
-              <span className="text-[10px] font-bold uppercase text-slate-400 block">Valid Until</span>
-              <span className="font-mono font-bold text-slate-900">{pass.expiryDate}</span>
+              <span className="text-xs font-bold uppercase text-slate-400 block">Valid Until</span>
+              <span className="tabular-nums font-bold text-slate-900">{pass.expiryDate}</span>
             </div>
             <div className="text-right">
-              <span className="text-[10px] font-bold uppercase text-slate-400 block">Sessions</span>
-              <span className="font-mono font-bold text-[#1D68BD]">
+              <span className="text-xs font-bold uppercase text-slate-400 block">Sessions</span>
+              <span className="tabular-nums font-bold text-[#1D68BD]">
                 {pass.totalSessions !== null && pass.totalSessions !== undefined
                   ? `${pass.remainingSessions} / ${pass.totalSessions} left`
                   : "Unlimited"}
@@ -110,7 +110,7 @@ export default function MemberPassCardModal({
             </div>
           </div>
 
-          <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold text-emerald-700">
+          <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-emerald-700">
             <CheckCircle2 className="w-3.5 h-3.5" />
             <span>Status: {pass.status}</span>
           </div>

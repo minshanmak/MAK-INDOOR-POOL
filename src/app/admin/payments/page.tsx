@@ -89,177 +89,164 @@ export default function AdminPaymentsPage() {
   }, [data, activeTab, selectedMethod, selectedDate, search]);
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto pb-12">
+    <div className="admin-page space-y-5">
+      <header className="admin-page-head">
+        <div>
+          <p className="admin-eyebrow">All transactions and counter balance tracking</p>
+          <h1 className="admin-title">Payments &amp; revenue</h1>
+        </div>
+        <button
+          type="button"
+          onClick={fetchPayments}
+          className="admin-btn-secondary"
+        >
+          Refresh ledger
+        </button>
+      </header>
+
       {error && (
         <div className="px-4 py-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-2">
           <span>{error}</span>
           <button
             type="button"
             onClick={fetchPayments}
-            className="px-3 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold hover:bg-rose-700"
+            className="px-3 py-1 rounded-lg bg-rose-600 text-white text-xs font-bold hover:bg-rose-700"
           >
             Retry
           </button>
         </div>
       )}
-      {/* 4 Top KPI Cards (Exact Mockup Match) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1: Today's Collection */}
-        <div className="bg-[#F0FDF4] p-5 rounded-xl border border-emerald-100 shadow-sm flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-[#DCFCE7] text-emerald-600 flex items-center justify-center font-bold text-lg shrink-0">
-            ₹
-          </div>
-          <div>
-            <span className="text-xs font-semibold text-slate-600 block">Today's Collection</span>
-            <span className="text-2xl font-bold text-slate-900 tracking-tight">
-              ₹{metrics.todayCollection.toLocaleString("en-IN")}
+
+      {/* 4 Unified KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="admin-kpi">
+          <div className="flex items-center justify-between gap-2">
+            <span className="admin-kpi-icon mint">
+              <IndianRupee className="w-4 h-4" />
             </span>
           </div>
+          <p className="mt-3.5 text-sm font-semibold text-[#55657a]">Today&apos;s collection</p>
+          <strong className="mt-0.5 text-2xl font-bold tracking-tight text-[#182638] tabular-nums">
+            ₹{metrics.todayCollection.toLocaleString("en-IN")}
+          </strong>
+          <small className="mt-auto pt-3 text-xs text-[#55657a]">Counter and online receipts</small>
         </div>
 
-        {/* Card 2: Monthly Revenue */}
-        <div className="bg-[#EFF6FF] p-5 rounded-xl border border-blue-100 shadow-sm flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-[#DBEAFE] text-[#1D68BD] flex items-center justify-center font-bold text-lg shrink-0">
-            <TrendingUp className="w-6 h-6" />
-          </div>
-          <div>
-            <span className="text-xs font-semibold text-slate-600 block">Monthly Revenue</span>
-            <span className="text-2xl font-bold text-slate-900 tracking-tight">
-              ₹{metrics.monthlyRevenue.toLocaleString("en-IN")}
+        <div className="admin-kpi">
+          <div className="flex items-center justify-between gap-2">
+            <span className="admin-kpi-icon blue">
+              <TrendingUp className="w-4 h-4" />
             </span>
           </div>
+          <p className="mt-3.5 text-sm font-semibold text-[#55657a]">Monthly revenue</p>
+          <strong className="mt-0.5 text-2xl font-bold tracking-tight text-[#182638] tabular-nums">
+            ₹{metrics.monthlyRevenue.toLocaleString("en-IN")}
+          </strong>
+          <small className="mt-auto pt-3 text-xs text-[#55657a]">Month-to-date total</small>
         </div>
 
-        {/* Card 3: Outstanding */}
-        <div className="bg-[#FEF2F2] p-5 rounded-xl border border-red-100 shadow-sm flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-[#FEE2E2] text-rose-600 flex items-center justify-center font-bold text-lg shrink-0">
-            <CreditCard className="w-6 h-6" />
-          </div>
-          <div>
-            <span className="text-xs font-semibold text-slate-600 block">Outstanding</span>
-            <span className="text-2xl font-bold text-rose-600 tracking-tight">
-              ₹{metrics.outstanding.toLocaleString("en-IN")}
+        <div className="admin-kpi">
+          <div className="flex items-center justify-between gap-2">
+            <span className="admin-kpi-icon apricot">
+              <CreditCard className="w-4 h-4" />
             </span>
           </div>
+          <p className="mt-3.5 text-sm font-semibold text-[#55657a]">Pending balance</p>
+          <strong
+            className={`mt-0.5 text-2xl font-bold tracking-tight tabular-nums ${
+              metrics.outstanding > 0 ? "text-amber-700" : "text-[#182638]"
+            }`}
+          >
+            ₹{metrics.outstanding.toLocaleString("en-IN")}
+          </strong>
+          <small className="mt-auto pt-3 text-xs text-[#55657a]">Due at front counter</small>
         </div>
 
-        {/* Card 4: Refunds (MTD) */}
-        <div className="bg-[#FAF5FF] p-5 rounded-xl border border-purple-100 shadow-sm flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-[#F3E8FF] text-purple-600 flex items-center justify-center font-bold text-lg shrink-0">
-            <RotateCcw className="w-6 h-6" />
-          </div>
-          <div>
-            <span className="text-xs font-semibold text-slate-600 block">Refunds (MTD)</span>
-            <span className="text-2xl font-bold text-purple-700 tracking-tight">
-              ₹{metrics.refundsMtd.toLocaleString("en-IN")}
+        <div className="admin-kpi">
+          <div className="flex items-center justify-between gap-2">
+            <span className="admin-kpi-icon violet">
+              <RotateCcw className="w-4 h-4" />
             </span>
           </div>
+          <p className="mt-3.5 text-sm font-semibold text-[#55657a]">Refunds (MTD)</p>
+          <strong className="mt-0.5 text-2xl font-bold tracking-tight text-[#182638] tabular-nums">
+            ₹{metrics.refundsMtd.toLocaleString("en-IN")}
+          </strong>
+          <small className="mt-auto pt-3 text-xs text-[#55657a]">Processed this month</small>
         </div>
       </div>
 
-      {/* Filter Tabs: All Payments, Received, Pending, Refunds */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        <button
-          type="button"
-          onClick={() => setActiveTab("ALL")}
-          className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
-            activeTab === "ALL"
-              ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
-          }`}
-        >
-          All Payments
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("RECEIVED")}
-          className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
-            activeTab === "RECEIVED"
-              ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
-          }`}
-        >
-          Received
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("PENDING")}
-          className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
-            activeTab === "PENDING"
-              ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
-          }`}
-        >
-          Pending
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("REFUNDS")}
-          className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
-            activeTab === "REFUNDS"
-              ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
-          }`}
-        >
-          Refunds
-        </button>
-      </div>
+      {/* Filter Bar & Tabs */}
+      <div className="admin-card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="admin-tabs">
+          {[
+            { id: "ALL", label: "All payments" },
+            { id: "RECEIVED", label: "Received" },
+            { id: "PENDING", label: "Pending" },
+            { id: "REFUNDS", label: "Refunds" },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              data-active={activeTab === tab.id}
+              onClick={() => setActiveTab(tab.id as any)}
+              className="admin-tab"
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
 
-      {/* Filter Bar (Date, Method, Search) */}
-      <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row items-center justify-between gap-3 text-xs">
-        <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
-          {/* Date Picker */}
+        <div className="flex flex-wrap items-center gap-2.5 flex-1 lg:justify-end">
           <div className="relative">
             <input
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="pl-8 pr-3 py-2 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-[#1D68BD]/20 transition"
+              className="pl-8 pr-3 h-9 bg-slate-50 border border-[#dfe6ed] rounded-[10px] text-xs font-semibold text-[#182638] tabular-nums focus:bg-white transition"
             />
-            <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" />
+            <Calendar className="w-3.5 h-3.5 text-[#55657a] absolute left-2.5 top-2.5 pointer-events-none" />
           </div>
 
-          {/* Methods Dropdown */}
           <select
             value={selectedMethod}
             onChange={(e) => setSelectedMethod(e.target.value)}
-            className="px-3.5 py-2 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-[#1D68BD]/20 transition"
+            className="px-3 h-9 bg-slate-50 border border-[#dfe6ed] rounded-[10px] text-xs font-semibold text-[#182638] focus:bg-white transition"
           >
-            <option value="ALL">All Methods</option>
+            <option value="ALL">All methods</option>
             <option value="UPI">UPI</option>
             <option value="CASH">Cash</option>
-            <option value="ONLINE">Online Gateway</option>
-            <option value="COUNTER">Counter Pending</option>
+            <option value="ONLINE">Online gateway</option>
+            <option value="COUNTER">Counter pending</option>
           </select>
-        </div>
 
-        {/* Search Input */}
-        <div className="relative flex-1 w-full md:max-w-md">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by booking ID or customer..."
-            className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs text-slate-900 focus:bg-white focus:ring-2 focus:ring-[#1D68BD]/20 transition-all font-medium"
-          />
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+          <div className="relative w-full sm:w-64">
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search ID or customer..."
+              className="w-full h-9 pl-8 pr-3 bg-slate-50 border border-[#dfe6ed] rounded-[10px] text-xs text-[#182638] focus:bg-white transition"
+            />
+            <Search className="w-3.5 h-3.5 text-[#55657a] absolute left-2.5 top-2.5 pointer-events-none" />
+          </div>
         </div>
       </div>
 
-      {/* Transactions Table (Exact Mockup Match) */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      {/* Transactions Table */}
+      <div className="admin-card overflow-hidden">
         {loading ? (
-          <div className="p-8 text-center text-slate-400 text-xs">Loading transactions ledger...</div>
+          <div className="p-8 text-center text-[#55657a] text-xs">Loading transactions ledger...</div>
         ) : filteredTransactions.length > 0 ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-700">
-              <thead className="bg-slate-50/70 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+            <table className="w-full text-left text-xs text-[#182638]">
+              <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
                 <tr>
-                  <th className="px-5 py-3.5">Transaction</th>
-                  <th className="px-5 py-3.5">Customer</th>
-                  <th className="px-5 py-3.5">Amount</th>
-                  <th className="px-5 py-3.5">Method</th>
-                  <th className="px-5 py-3.5">Status</th>
+                  <th className="px-5 py-3">Transaction</th>
+                  <th className="px-5 py-3">Customer</th>
+                  <th className="px-5 py-3">Amount</th>
+                  <th className="px-5 py-3">Method</th>
+                  <th className="px-5 py-3">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -268,46 +255,37 @@ export default function AdminPaymentsPage() {
                   const isCash = t.method?.toLowerCase().includes("cash");
                   return (
                     <tr key={t.id + idx} className="hover:bg-slate-50/70 transition-colors">
-                      {/* Transaction ID */}
-                      <td className="px-5 py-3.5 font-mono font-extrabold text-[#1D68BD]">
+                      <td className="px-5 py-3 tabular-nums font-semibold text-[#245bcb]">
                         {t.id}
                       </td>
-
-                      {/* Customer */}
-                      <td className="px-5 py-3.5 font-bold text-slate-900">
-                        <div>{t.customer}</div>
-                        <div className="text-[10px] text-slate-400 font-mono font-medium">{t.phone}</div>
+                      <td className="px-5 py-3">
+                        <div className="font-semibold text-[#182638]">{t.customer}</div>
+                        <div className="text-xs text-[#55657a] tabular-nums">{t.phone}</div>
                       </td>
-
-                      {/* Amount */}
-                      <td className="px-5 py-3.5 font-bold text-slate-900 tabular-nums">
+                      <td className="px-5 py-3 font-bold text-[#182638] tabular-nums">
                         ₹{t.amount?.toLocaleString("en-IN")}
                       </td>
-
-                      {/* Method Badge */}
-                      <td className="px-5 py-3.5">
+                      <td className="px-5 py-3">
                         <span
-                          className={`px-3 py-1 rounded-full text-[10px] font-extrabold tracking-wide ${
+                          className={`px-2.5 py-0.5 rounded-md text-xs font-semibold ${
                             isUPI
-                              ? "bg-purple-50 text-purple-700 border border-purple-200/80"
+                              ? "bg-purple-50 text-purple-700"
                               : isCash
-                              ? "bg-blue-50 text-blue-700 border border-blue-200/80"
-                              : "bg-sky-50 text-sky-700 border border-sky-200/80"
+                              ? "bg-blue-50 text-[#245bcb]"
+                              : "bg-sky-50 text-sky-700"
                           }`}
                         >
                           {t.method}
                         </span>
                       </td>
-
-                      {/* Status Badge */}
-                      <td className="px-5 py-3.5">
+                      <td className="px-5 py-3">
                         <span
-                          className={`px-3 py-1 rounded-full text-[10px] font-extrabold tracking-wide ${
+                          className={`px-2.5 py-0.5 rounded-md text-xs font-semibold ${
                             t.status === "Paid"
-                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
+                              ? "bg-emerald-50 text-emerald-700"
                               : t.status === "Refunded"
-                              ? "bg-rose-50 text-rose-700 border border-rose-200/80"
-                              : "bg-amber-50 text-amber-700 border border-amber-200/80"
+                              ? "bg-rose-50 text-rose-700"
+                              : "bg-amber-50 text-amber-800"
                           }`}
                         >
                           {t.status}
@@ -320,7 +298,7 @@ export default function AdminPaymentsPage() {
             </table>
           </div>
         ) : (
-          <div className="p-8 text-center text-slate-400 text-xs">No transactions found.</div>
+          <div className="p-8 text-center text-[#55657a] text-xs">No transactions found.</div>
         )}
       </div>
     </div>

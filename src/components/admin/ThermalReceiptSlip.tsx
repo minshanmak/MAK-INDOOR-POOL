@@ -87,18 +87,18 @@ export function ThermalReceiptPaper({
   return (
     <div
       id={id}
-      className="w-[72mm] bg-white text-black p-3 shadow-sm font-mono text-[11px] leading-snug border border-dashed border-slate-300"
+      className="w-[72mm] bg-white text-black p-3 shadow-sm tabular-nums text-xs leading-snug border border-dashed border-slate-300"
     >
       <div className="text-center border-b border-dashed border-black pb-2 mb-2">
-        <div className="text-sm font-black tracking-tight">{poolName}</div>
-        <div className="text-[10px]">{address}</div>
-        <div className="text-[10px]">Ph: {contactPhone}</div>
-        <div className="mt-1 font-bold uppercase text-[10px] tracking-wider">
+        <div className="text-sm font-bold tracking-tight">{poolName}</div>
+        <div className="text-xs">{address}</div>
+        <div className="text-xs">Ph: {contactPhone}</div>
+        <div className="mt-1 font-bold uppercase text-xs tracking-wider">
           {slip.title}
         </div>
       </div>
 
-      <div className="space-y-0.5 text-[10px] border-b border-dashed border-black pb-2 mb-2">
+      <div className="space-y-0.5 text-xs border-b border-dashed border-black pb-2 mb-2">
         {slip.receiptNumber && (
           <div className="flex justify-between">
             <span>Receipt:</span>
@@ -147,7 +147,7 @@ export function ThermalReceiptPaper({
         )}
       </div>
 
-      <div className="space-y-1 border-b border-dashed border-black pb-2 mb-2 text-[10px]">
+      <div className="space-y-1 border-b border-dashed border-black pb-2 mb-2 text-xs">
         {slip.lineItems.map((item, idx) => (
           <div key={idx} className="flex justify-between gap-2">
             <span className="truncate">{item.label}</span>
@@ -156,12 +156,12 @@ export function ThermalReceiptPaper({
         ))}
       </div>
 
-      <div className="space-y-1 text-[11px] border-b border-dashed border-black pb-2 mb-2">
+      <div className="space-y-1 text-xs border-b border-dashed border-black pb-2 mb-2">
         <div className="flex justify-between font-bold">
           <span>TOTAL BILL</span>
           <span>₹{slip.totalAmount}</span>
         </div>
-        <div className="flex justify-between font-black text-xs">
+        <div className="flex justify-between font-bold text-xs">
           <span>PAID ({slip.paymentMethod})</span>
           <span>₹{slip.paidAmount}</span>
         </div>
@@ -180,10 +180,10 @@ export function ThermalReceiptPaper({
       </div>
 
       {slip.notes && (
-        <div className="text-[9px] text-center mb-2">{slip.notes}</div>
+        <div className="text-xs text-center mb-2">{slip.notes}</div>
       )}
 
-      <div className="text-center text-[9px] space-y-0.5 pt-1">
+      <div className="text-center text-xs space-y-0.5 pt-1">
         {footerLines.map((line, i) => (
           <div key={i} className={i === 0 ? "font-bold" : ""}>
             {line}
@@ -247,7 +247,7 @@ export default function ThermalReceiptSlipModal({
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm">
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-          <div className="flex items-center gap-2 text-xs font-extrabold text-slate-900">
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
             <Printer className="w-4 h-4 text-[#1D68BD]" />
             <span>80mm Thermal POS Slip</span>
           </div>

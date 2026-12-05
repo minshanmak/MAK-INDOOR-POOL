@@ -63,55 +63,63 @@ export default function AdminCustomersPage() {
   ];
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto pb-12">
+    <div className="admin-page space-y-5">
+      <header className="admin-page-head">
+        <div>
+          <p className="admin-eyebrow">Customer profiles and booking history</p>
+          <h1 className="admin-title">Customers</h1>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowAddModal(true)}
+          className="admin-btn-primary"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Add customer</span>
+        </button>
+      </header>
+
       {listError && (
         <div className="px-4 py-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-2">
           <span>{listError}</span>
           <button
             type="button"
             onClick={fetchCustomers}
-            className="px-3 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold"
+            className="px-3 py-1 rounded-lg bg-rose-600 text-white text-xs font-bold"
           >
             Retry
           </button>
         </div>
       )}
-      {/* Top Search & Add Customer Action Bar (Exact Mockup Match) */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-        <form onSubmit={handleSearch} className="relative flex-1 w-full max-w-md">
+
+      {/* Search Bar */}
+      <div className="admin-card p-4">
+        <form onSubmit={handleSearch} className="relative w-full max-w-md">
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by name or phone..."
-            className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 shadow-sm rounded-2xl text-xs text-slate-900 focus:ring-2 focus:ring-[#1D68BD]/20 transition-all font-medium"
+            className="w-full h-9 pl-9 pr-4 bg-slate-50 border border-[#dfe6ed] rounded-[10px] text-xs text-[#182638] focus:bg-white transition-all font-medium"
           />
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
+          <Search className="w-4 h-4 text-[#55657a] absolute left-3 top-2.5 pointer-events-none" />
         </form>
-
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="bg-[#1D68BD] hover:bg-[#155299] active:scale-95 text-white font-extrabold px-4 py-2.5 rounded-2xl text-xs shadow-md shadow-blue-700/20 transition flex items-center gap-2 shrink-0 self-stretch sm:self-auto justify-center"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add Customer</span>
-        </button>
       </div>
 
-      {/* Customers Table (Exact Mockup Match) */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      {/* Customers Table */}
+      <div className="admin-card overflow-hidden">
         {loading ? (
-          <div className="p-8 text-center text-slate-400 text-xs">Loading customer directory...</div>
+          <div className="p-8 text-center text-[#55657a] text-xs">Loading customer directory...</div>
         ) : customers.length > 0 ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-700">
-              <thead className="bg-slate-50/70 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+            <table className="w-full text-left text-xs text-[#182638]">
+              <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
                 <tr>
-                  <th className="px-5 py-3.5">Customer</th>
-                  <th className="px-5 py-3.5">Phone</th>
-                  <th className="px-5 py-3.5">Total Bookings</th>
-                  <th className="px-5 py-3.5">Last Booking</th>
-                  <th className="px-5 py-3.5 text-right">Actions</th>
+                  <th className="px-5 py-3">Customer</th>
+                  <th className="px-5 py-3">Phone</th>
+                  <th className="px-5 py-3">Total bookings</th>
+                  <th className="px-5 py-3">Last booking</th>
+                  <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -128,10 +136,10 @@ export default function AdminCustomersPage() {
                             {getInitials(c.name)}
                           </div>
                           <div>
-                            <span className="font-extrabold text-slate-900 block text-xs">
+                            <span className="font-bold text-slate-900 block text-xs">
                               {c.name}
                             </span>
-                            <span className="text-[10px] text-slate-400 block font-mono">
+                            <span className="text-xs text-slate-400 block tabular-nums">
                               Total Spent: ₹{c.totalSpent?.toLocaleString("en-IN")}
                             </span>
                           </div>
@@ -139,7 +147,7 @@ export default function AdminCustomersPage() {
                       </td>
 
                       {/* Phone */}
-                      <td className="px-5 py-3.5 font-mono text-slate-600 font-medium">
+                      <td className="px-5 py-3.5 tabular-nums text-slate-600 font-medium">
                         {c.phone}
                       </td>
 
@@ -157,7 +165,7 @@ export default function AdminCustomersPage() {
                       <td className="px-5 py-3.5 text-right">
                         <Link
                           href={`/admin/bookings?search=${encodeURIComponent(c.phone)}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-[#1D68BD] bg-sky-50 hover:bg-sky-100 transition"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold text-[#245bcb] bg-sky-50 hover:bg-sky-100 transition"
                         >
                           View History
                         </Link>
@@ -274,7 +282,7 @@ export default function AdminCustomersPage() {
                 <button
                   type="submit"
                   disabled={savingCustomer}
-                  className="px-5 py-2 rounded-xl bg-[#1D68BD] text-white font-bold disabled:opacity-50"
+                  className="px-5 py-2 rounded-xl bg-[#245bcb] text-white font-bold disabled:opacity-50"
                 >
                   {savingCustomer ? "Saving..." : "Save Profile"}
                 </button>

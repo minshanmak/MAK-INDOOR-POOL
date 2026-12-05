@@ -55,7 +55,7 @@ class ScanErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState
             <AlertTriangle className="w-6 h-6" />
           </div>
           <div>
-            <h3 className="text-base font-extrabold text-slate-900">Scanner Encountered an Issue</h3>
+            <h3 className="text-base font-bold text-slate-900">Scanner Encountered an Issue</h3>
             <p className="text-xs text-slate-500 mt-1">
               Your device camera or browser may have restricted scanner access. You can still look up passes manually.
             </p>
@@ -65,7 +65,7 @@ class ScanErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState
               this.setState({ hasError: false, error: null });
               window.location.reload();
             }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#1D68BD] hover:bg-[#155299] text-white rounded-xl text-xs font-bold transition shadow-sm"
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#245bcb] hover:bg-[#184ba9] text-white rounded-xl text-xs font-bold transition shadow-sm"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reload Scanner</span>
@@ -498,67 +498,53 @@ function AdminScanContent() {
   };
 
   return (
-    <div className="max-w-xl mx-auto space-y-4 pb-16">
-      {/* Top Header Card */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-sky-50 text-[#1D68BD] flex items-center justify-center">
-              <Camera className="w-6 h-6" />
-            </div>
-            <div>
-              <h2 className="font-extrabold text-sm text-slate-900">QR Admission Scanner</h2>
-              <p className="text-xs text-slate-500 mt-0.5">Scan customer booking pass on arrival</p>
-            </div>
+    <div className="admin-page space-y-5">
+      <header className="admin-page-head">
+        <div>
+          <p className="admin-eyebrow">Scan customer booking passes and member QR badges on arrival</p>
+          <h1 className="admin-title">QR admission scanner</h1>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="admin-tabs">
+            <button
+              type="button"
+              data-active={activeTab === "CAMERA"}
+              onClick={() => {
+                setActiveTab("CAMERA");
+                handleResetScanner();
+              }}
+              className="admin-tab inline-flex items-center gap-1.5"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              <span>Camera scanner</span>
+            </button>
+            <button
+              type="button"
+              data-active={activeTab === "MANUAL"}
+              onClick={() => {
+                setActiveTab("MANUAL");
+                handleResetScanner();
+              }}
+              className="admin-tab inline-flex items-center gap-1.5"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>Manual lookup</span>
+            </button>
           </div>
 
           <button
+            type="button"
             onClick={() => setSoundEnabled(!soundEnabled)}
-            className={`p-2.5 rounded-xl border transition ${
-              soundEnabled
-                ? "bg-slate-50 text-slate-700 border-slate-200"
-                : "bg-slate-100 text-slate-400 border-slate-200"
-            }`}
+            className="admin-btn-secondary px-3"
             title={soundEnabled ? "Mute audio beep" : "Enable audio beep"}
           >
-            {soundEnabled ? <Volume2 className="w-4 h-4 text-[#1D68BD]" /> : <VolumeX className="w-4 h-4" />}
+            {soundEnabled ? <Volume2 className="w-4 h-4 text-[#245bcb]" /> : <VolumeX className="w-4 h-4 text-[#55657a]" />}
           </button>
         </div>
+      </header>
 
-        {/* Tab Switcher: Camera Scan vs Manual Lookup */}
-        <div className="grid grid-cols-2 gap-2 mt-4 p-1 bg-slate-100 rounded-2xl">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab("CAMERA");
-              handleResetScanner();
-            }}
-            className={`py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 ${
-              activeTab === "CAMERA"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <Camera className="w-3.5 h-3.5" />
-            <span>Camera Scanner</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab("MANUAL");
-              handleResetScanner();
-            }}
-            className={`py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 ${
-              activeTab === "MANUAL"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <Search className="w-3.5 h-3.5" />
-            <span>Manual Lookup</span>
-          </button>
-        </div>
-      </div>
+      <div className="max-w-xl mx-auto space-y-4">
 
       {/* CAMERA VIEWPORT CONTAINER:
           Kept persistently in DOM to prevent html5-qrcode crashes on unmount.
@@ -568,7 +554,7 @@ function AdminScanContent() {
           activeTab === "CAMERA" && !scanResult ? "block" : "hidden"
         }`}
       >
-        <div className="text-[11px] font-bold text-slate-400 mb-2 flex items-center justify-center gap-1.5">
+        <div className="text-xs font-bold text-slate-400 mb-2 flex items-center justify-center gap-1.5">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
           <span>Point camera at customer's Booking Pass QR</span>
         </div>
@@ -596,24 +582,24 @@ function AdminScanContent() {
             <button
               type="button"
               onClick={() => setActiveTab("MANUAL")}
-              className="px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-900 font-extrabold rounded-lg text-xs transition"
+              className="px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-900 font-bold rounded-lg text-xs transition"
             >
               Switch to Manual Lookup
             </button>
           </div>
         )}
 
-        <p className="text-[10px] text-slate-400 mt-3">
+        <p className="text-xs text-slate-400 mt-3">
           Supports mobile phone camera, tablet, or webcams.
         </p>
       </div>
 
       {/* Manual Lookup Form (Shown when tab is MANUAL and no active result) */}
       {activeTab === "MANUAL" && !scanResult && (
-        <div className="bg-white rounded-xl p-6 border border-slate-200 shadow-sm space-y-4">
-          <h3 className="font-extrabold text-sm text-slate-900">Enter Booking ID or Phone Number</h3>
-          <p className="text-xs text-slate-500">
-            If customer's phone battery is drained or camera is unavailable, enter their Pass ID (e.g. MAK-20261109-001) or mobile number.
+        <div className="admin-card p-6 space-y-4">
+          <h2 className="font-bold text-base text-[#182638]">Enter booking ID or phone number</h2>
+          <p className="text-xs text-[#55657a]">
+            Enter the customer Pass ID (e.g. MAK-20261109-001) or 10-digit mobile number.
           </p>
 
           <form onSubmit={handleManualSubmit} className="space-y-3">
@@ -623,18 +609,18 @@ function AdminScanContent() {
                 placeholder="e.g. MAK-20261109-001 or 9876543210"
                 value={manualCode}
                 onChange={(e) => setManualCode(e.target.value)}
-                className="w-full pl-4 pr-10 py-3.5 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-[#1D68BD]/20 transition"
+                className="w-full h-11 pl-4 pr-10 bg-slate-50 border border-[#dfe6ed] rounded-[10px] text-sm font-semibold text-[#182638] focus:bg-white transition"
               />
-              <Search className="w-4 h-4 text-slate-400 absolute right-4 top-4 pointer-events-none" />
+              <Search className="w-4 h-4 text-[#55657a] absolute right-3.5 top-3.5 pointer-events-none" />
             </div>
 
             <button
               type="submit"
               disabled={loading || !manualCode.trim()}
-              className="w-full bg-[#1D68BD] hover:bg-[#155299] active:scale-[0.98] text-white font-bold py-3 rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-2"
+              className="w-full admin-btn-primary disabled:opacity-50"
             >
               {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-              <span>Verify &amp; Load Pass</span>
+              <span>Verify &amp; load pass</span>
             </button>
           </form>
         </div>
@@ -668,50 +654,50 @@ function AdminScanContent() {
 
       {/* Member Pass Verification Card */}
       {scanResult && scanResult.kind === "MEMBER_PASS" && scanResult.memberPass && (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden space-y-4">
-          <div className="p-5 bg-gradient-to-r from-[#0F172A] to-[#1D68BD] text-white">
+        <div className="admin-card overflow-hidden space-y-4">
+          <div className="p-5 bg-[#f7f9fc] border-b border-[#dfe6ed]">
             <div className="flex items-center justify-between">
               <div>
-                <span className="text-[10px] uppercase font-mono tracking-wider font-extrabold text-cyan-300 flex items-center gap-1">
-                  <Ticket className="w-3 h-3" />
-                  Member Pass
+                <span className="text-xs font-semibold text-[#245bcb] inline-flex items-center gap-1">
+                  <Ticket className="w-3.5 h-3.5" />
+                  <span>Member pass</span>
                 </span>
-                <h3 className="text-xl font-bold font-mono mt-0.5">{scanResult.memberPass.id}</h3>
+                <h3 className="text-base font-bold text-[#182638] tabular-nums mt-0.5">{scanResult.memberPass.id}</h3>
               </div>
               <span
-                className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase ${
+                className={`px-2.5 py-0.5 rounded-md text-xs font-semibold ${
                   scanResult.valid
-                    ? "bg-emerald-500/20 text-emerald-200 border border-emerald-400/40"
-                    : "bg-rose-500/30 text-rose-100 border border-rose-300/40"
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "bg-rose-50 text-rose-700"
                 }`}
               >
                 {scanResult.alreadyAdmitted
-                  ? "In Pool"
+                  ? "In pool"
                   : scanResult.valid
                   ? "Eligible"
                   : scanResult.memberPass.status}
               </span>
             </div>
-            <p className="text-xs text-sky-100 mt-2">{scanResult.timingMessage}</p>
+            <p className="text-xs text-[#55657a] mt-2">{scanResult.timingMessage}</p>
           </div>
 
           <div className="p-6 space-y-4 text-xs">
             <div className="grid grid-cols-2 gap-3 pb-3 border-b border-slate-100">
               <div>
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Member</span>
-                <span className="font-extrabold text-sm text-slate-900">
+                <span className="text-xs text-slate-400 uppercase font-bold block">Member</span>
+                <span className="font-bold text-sm text-slate-900">
                   {scanResult.memberPass.customerName}
                 </span>
-                <span className="block text-[11px] text-slate-500 font-mono">
+                <span className="block text-xs text-slate-500 tabular-nums">
                   {scanResult.memberPass.customerPhone}
                 </span>
               </div>
               <div className="text-right">
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Plan &amp; Quota</span>
+                <span className="text-xs text-slate-400 uppercase font-bold block">Plan &amp; Quota</span>
                 <span className="font-bold text-slate-900 block">
                   {scanResult.memberPass.plan?.name}
                 </span>
-                <span className="font-mono font-bold text-[#1D68BD]">
+                <span className="tabular-nums font-bold text-[#245bcb]">
                   {scanResult.memberPass.totalSessions !== null &&
                   scanResult.memberPass.totalSessions !== undefined
                     ? `${scanResult.memberPass.remainingSessions}/${scanResult.memberPass.totalSessions} sessions left`
@@ -722,8 +708,8 @@ function AdminScanContent() {
 
             {!scanResult.alreadyAdmitted && scanResult.valid && addonCatalog.length > 0 && (
               <div className="space-y-2">
-                <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
-                  <ShoppingBag className="w-3.5 h-3.5 text-[#1D68BD]" />
+                <label className="text-xs font-bold text-slate-700 flex items-center gap-1">
+                  <ShoppingBag className="w-3.5 h-3.5 text-[#245bcb]" />
                   <span>Optional Counter Rentals / Locker Deposit:</span>
                 </label>
                 <AddonPickerGrid
@@ -737,7 +723,7 @@ function AdminScanContent() {
                   placeholder="Locker / Band # (optional)"
                   value={lockerNumber}
                   onChange={(e) => setLockerNumber(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono text-xs"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl tabular-nums text-xs"
                 />
               </div>
             )}
@@ -751,7 +737,7 @@ function AdminScanContent() {
                     onClick={() => setCollectPaymentMethod(m)}
                     className={`py-2 rounded-xl text-xs font-bold border ${
                       collectPaymentMethod === m
-                        ? "bg-[#1D68BD] text-white border-[#1D68BD]"
+                        ? "bg-[#245bcb] text-white border-[#245bcb]"
                         : "bg-slate-50 text-slate-700 border-slate-200"
                     }`}
                   >
@@ -767,7 +753,7 @@ function AdminScanContent() {
                   type="button"
                   onClick={handleAdmit}
                   disabled={admitting}
-                  className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3.5 rounded-2xl text-xs flex items-center justify-center gap-2"
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 rounded-2xl text-xs flex items-center justify-center gap-2"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>
@@ -832,52 +818,39 @@ function AdminScanContent() {
       {scanResult && scanResult.kind !== "MEMBER_PASS" && scanResult.booking && (
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden space-y-4">
           {/* Card Header Status */}
-          <div
-            className={`p-5 text-white ${
-              scanResult.booking.status === "CANCELLED"
-                ? "bg-rose-800"
-                : scanResult.alreadyAdmitted
-                ? "bg-slate-800"
-                : scanResult.timingStatus === "DIFFERENT_DATE"
-                ? "bg-amber-600"
-                : scanResult.booking.type === "FAMILY"
-                ? "bg-purple-900"
-                : "bg-[#0F172A]"
-            }`}
-          >
+          <div className="p-5 bg-[#f7f9fc] border-b border-[#dfe6ed]">
             <div className="flex items-center justify-between">
               <div>
-                <span className="text-[10px] uppercase font-mono tracking-wider font-extrabold text-sky-300 block">
-                  {scanResult.booking.status === "CANCELLED" ? "Cancelled Pass" : "Verified Booking Pass"}
+                <span className="text-xs font-semibold text-[#245bcb] block">
+                  {scanResult.booking.status === "CANCELLED" ? "Cancelled pass" : "Verified booking pass"}
                 </span>
-                <h3 className="text-xl font-bold font-mono tracking-tight mt-0.5">
+                <h3 className="text-base font-bold text-[#182638] tabular-nums tracking-tight mt-0.5">
                   {scanResult.booking.id}
                 </h3>
               </div>
               <span
-                className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase ${
+                className={`px-2.5 py-0.5 rounded-md text-xs font-semibold ${
                   scanResult.booking.status === "CANCELLED"
-                    ? "bg-rose-950/60 text-rose-200 border border-rose-300/40"
+                    ? "bg-rose-50 text-rose-700"
                     : scanResult.alreadyAdmitted
-                    ? "bg-slate-700 text-slate-300 border border-slate-600"
-                    : "bg-emerald-500/20 text-emerald-300 border border-emerald-400/40"
+                    ? "bg-slate-200 text-[#182638]"
+                    : "bg-emerald-50 text-emerald-700"
                 }`}
               >
                 {scanResult.booking.status === "CANCELLED"
                   ? "Cancelled"
                   : scanResult.alreadyAdmitted
-                  ? "Already Admitted"
-                  : "Valid Pass"}
+                  ? "Already admitted"
+                  : "Valid pass"}
               </span>
             </div>
 
-            {/* Timing Pill */}
-            <div className="mt-3 pt-3 border-t border-white/10 flex items-center justify-between text-xs font-semibold">
-              <span className="flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-sky-400" />
+            <div className="mt-3 pt-3 border-t border-slate-200/80 flex items-center justify-between text-xs font-semibold text-[#55657a]">
+              <span className="flex items-center gap-1.5 text-[#182638]">
+                <Clock className="w-3.5 h-3.5 text-[#245bcb]" />
                 <span>{scanResult.timingMessage}</span>
               </span>
-              <span className="font-mono text-[11px] text-slate-300">{scanResult.booking.bookingDate}</span>
+              <span className="tabular-nums text-xs text-[#55657a]">{scanResult.booking.bookingDate}</span>
             </div>
           </div>
 
@@ -886,18 +859,18 @@ function AdminScanContent() {
             {/* Customer & Swimmers Grid */}
             <div className="grid grid-cols-2 gap-3 pb-3 border-b border-slate-100">
               <div>
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Customer</span>
-                <span className="font-extrabold text-sm text-slate-900 block mt-0.5">
+                <span className="text-xs text-slate-400 uppercase font-bold block">Customer</span>
+                <span className="font-bold text-sm text-slate-900 block mt-0.5">
                   {scanResult.booking.customerName}
                 </span>
-                <span className="text-[11px] text-slate-500 font-mono">{scanResult.booking.customerPhone}</span>
+                <span className="text-xs text-slate-500 tabular-nums">{scanResult.booking.customerPhone}</span>
               </div>
               <div className="text-right">
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Swimmers</span>
-                <span className="font-bold text-lg text-slate-900 block mt-0.5">
+                <span className="text-xs text-slate-400 uppercase font-bold block">Swimmers</span>
+                <span className="font-bold text-base text-slate-900 block mt-0.5">
                   {scanResult.booking.guestCount} Guests
                 </span>
-                <span className="text-[10px] text-purple-700 font-bold uppercase">
+                <span className="text-xs text-purple-700 font-bold uppercase">
                   {scanResult.booking.type === "FAMILY" ? "Exclusive Family" : "Public Session"}
                 </span>
               </div>
@@ -906,16 +879,16 @@ function AdminScanContent() {
             {/* Session Time & Location */}
             <div className="grid grid-cols-2 gap-3 pb-3 border-b border-slate-100">
               <div>
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Session Time</span>
-                <span className="font-extrabold font-mono text-slate-900 block mt-0.5">
+                <span className="text-xs text-slate-400 uppercase font-bold block">Session Time</span>
+                <span className="font-bold tabular-nums text-slate-900 block mt-0.5">
                   {formatSlotTime(scanResult.booking.startTime)} – {formatSlotTime(scanResult.booking.endTime)}
                 </span>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-xs text-slate-500">
                   {scanResult.booking.durationHours} Hour{scanResult.booking.durationHours > 1 ? "s" : ""}
                 </span>
               </div>
               <div className="text-right">
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Customer Town</span>
+                <span className="text-xs text-slate-400 uppercase font-bold block">Customer Town</span>
                 <span className="font-semibold text-slate-800 block mt-0.5">
                   {scanResult.booking.customerPlace || "Not specified"}
                 </span>
@@ -925,21 +898,21 @@ function AdminScanContent() {
             {/* Financial & Balance Details */}
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-slate-600">Total Booking Price:</span>
-                <span className="font-bold text-slate-900 font-mono">₹{scanResult.booking.totalAmount}</span>
+                <span className="text-xs font-bold text-slate-600">Total Booking Price:</span>
+                <span className="font-bold text-slate-900 tabular-nums">₹{scanResult.booking.totalAmount}</span>
               </div>
               <div className="flex items-center justify-between text-emerald-700">
-                <span className="text-[11px] font-bold">Paid Online:</span>
-                <span className="font-bold font-mono">₹{scanResult.booking.totalPaid}</span>
+                <span className="text-xs font-bold">Paid Online:</span>
+                <span className="font-bold tabular-nums">₹{scanResult.booking.totalPaid}</span>
               </div>
 
               <div className="pt-2 border-t border-slate-200 flex items-center justify-between">
                 <div>
                   <span className="text-xs font-bold text-slate-900 block">Balance on Arrival:</span>
-                  <span className="text-[10px] text-slate-400">Due before entering pool</span>
+                  <span className="text-xs text-slate-400">Due before entering pool</span>
                 </div>
                 <span
-                  className={`text-lg font-bold font-mono ${
+                  className={`text-base font-bold tabular-nums ${
                     scanResult.booking.balanceAmount > 0 ? "text-rose-600" : "text-emerald-700"
                   }`}
                 >
@@ -953,8 +926,8 @@ function AdminScanContent() {
               <div className="space-y-2.5 pt-1">
                 {addonCatalog.length > 0 && (
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
-                      <ShoppingBag className="w-3.5 h-3.5 text-[#1D68BD]" />
+                    <label className="text-xs font-bold text-slate-700 flex items-center gap-1">
+                      <ShoppingBag className="w-3.5 h-3.5 text-[#245bcb]" />
                       <span>Counter Rentals / Locker Deposit (Optional):</span>
                     </label>
                     <AddonPickerGrid
@@ -972,7 +945,7 @@ function AdminScanContent() {
                     placeholder="Assign Locker / Band # (optional)"
                     value={lockerNumber}
                     onChange={(e) => setLockerNumber(e.target.value)}
-                    className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono text-xs font-bold"
+                    className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl tabular-nums text-xs font-bold"
                   />
                   <KeyRound className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" />
                 </div>
@@ -988,7 +961,7 @@ function AdminScanContent() {
                         onClick={() => setCollectPaymentMethod("CASH")}
                         className={`py-2.5 rounded-xl text-xs font-bold border transition ${
                           collectPaymentMethod === "CASH"
-                            ? "bg-[#1D68BD] text-white border-[#1D68BD] shadow-sm"
+                            ? "bg-[#245bcb] text-white border-[#245bcb] shadow-sm"
                             : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
                         }`}
                       >
@@ -1014,7 +987,7 @@ function AdminScanContent() {
             {/* Action Buttons */}
             <div className="pt-2 space-y-2">
               {scanResult.booking.status === "CANCELLED" ? (
-                <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl text-center text-xs font-extrabold">
+                <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl text-center text-xs font-bold">
                   DO NOT ADMIT — This reservation was cancelled.
                 </div>
               ) : !scanResult.alreadyAdmitted ? (
@@ -1090,6 +1063,7 @@ function AdminScanContent() {
         </div>
       )}
       <ThermalReceiptSlipModal slip={thermalSlip} onClose={() => setThermalSlip(null)} />
+      </div>
     </div>
   );
 }
@@ -1097,9 +1071,11 @@ function AdminScanContent() {
 // Fallback skeleton while Suspense resolves
 function ScanPageSkeleton() {
   return (
-    <div className="max-w-xl mx-auto space-y-4 pb-16 animate-pulse">
-      <div className="bg-white rounded-2xl p-5 h-32 border border-slate-100" />
-      <div className="bg-slate-900 rounded-xl p-4 h-80 border border-slate-800" />
+    <div className="admin-page space-y-4 animate-pulse">
+      <div className="max-w-xl mx-auto space-y-4">
+        <div className="admin-card p-5 h-32" />
+        <div className="admin-card p-4 h-80" />
+      </div>
     </div>
   );
 }

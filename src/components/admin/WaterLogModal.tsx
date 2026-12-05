@@ -89,7 +89,7 @@ export default function WaterLogModal({
               <Droplets className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-extrabold text-slate-900 tracking-tight">
+              <h3 className="text-base font-bold text-slate-900 tracking-tight">
                 Log Water Safety
               </h3>
               <p className="text-xs text-slate-500 font-medium">
@@ -133,7 +133,7 @@ export default function WaterLogModal({
           {/* Chlorine & pH Inputs */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-bold text-slate-700 mb-1">
                 Chlorine (ppm)
                 <span className="text-slate-400 font-normal ml-1">(1.5–3.0)</span>
               </label>
@@ -145,7 +145,7 @@ export default function WaterLogModal({
                 required
                 value={chlorinePpm}
                 onChange={(e) => setChlorinePpm(e.target.value)}
-                className={`w-full min-h-[44px] px-3.5 border rounded-2xl text-sm font-mono font-bold focus:outline-none transition ${
+                className={`w-full min-h-[44px] px-3.5 border rounded-2xl text-sm tabular-nums font-bold focus:outline-none transition ${
                   isChlorineOptimal
                     ? "bg-slate-50 border-slate-200 text-slate-900 focus:ring-2 focus:ring-sky-500"
                     : "bg-rose-50 border-rose-300 text-rose-900 focus:ring-2 focus:ring-rose-500"
@@ -154,7 +154,7 @@ export default function WaterLogModal({
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-bold text-slate-700 mb-1">
                 pH Level
                 <span className="text-slate-400 font-normal ml-1">(7.2–7.6)</span>
               </label>
@@ -166,7 +166,7 @@ export default function WaterLogModal({
                 required
                 value={phLevel}
                 onChange={(e) => setPhLevel(e.target.value)}
-                className={`w-full min-h-[44px] px-3.5 border rounded-2xl text-sm font-mono font-bold focus:outline-none transition ${
+                className={`w-full min-h-[44px] px-3.5 border rounded-2xl text-sm tabular-nums font-bold focus:outline-none transition ${
                   isPhOptimal
                     ? "bg-slate-50 border-slate-200 text-slate-900 focus:ring-2 focus:ring-sky-500"
                     : "bg-rose-50 border-rose-300 text-rose-900 focus:ring-2 focus:ring-rose-500"
@@ -177,7 +177,7 @@ export default function WaterLogModal({
 
           {/* Filter Status Selector */}
           <div>
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+            <label className="block text-xs font-bold text-slate-700 mb-1">
               Dual Sand Filtration Status
             </label>
             <div className="grid grid-cols-2 gap-2">
@@ -208,7 +208,7 @@ export default function WaterLogModal({
           </div>
 
           <div>
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+            <label className="block text-xs font-bold text-slate-700 mb-1">
               Remarks / Chemical Dosing (Optional)
             </label>
             <input

@@ -373,7 +373,34 @@ export default function AdminMembershipsPage() {
   });
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto pb-12">
+    <div className="admin-page space-y-5">
+      <header className="admin-page-head">
+        <div>
+          <p className="admin-eyebrow">Monthly plans, session passes, and member admissions</p>
+          <h1 className="admin-title">Members &amp; passes</h1>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          {isOwner && (
+            <button
+              type="button"
+              onClick={() => openCreatePlanModal()}
+              className="admin-btn-secondary"
+            >
+              <Plus className="w-4 h-4 text-[#245bcb]" />
+              <span>Add plan</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowIssueModal(true)}
+            className="admin-btn-primary"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Issue pass</span>
+          </button>
+        </div>
+      </header>
+
       {toast && (
         <div
           className={`p-3.5 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2 ${
@@ -386,73 +413,70 @@ export default function AdminMembershipsPage() {
             {toast.type === "success" ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
             {toast.msg}
           </span>
-          <button type="button" onClick={() => setToast(null)} className="underline text-[11px]">
+          <button type="button" onClick={() => setToast(null)} className="underline text-xs">
             Dismiss
           </button>
         </div>
       )}
 
       {/* Top KPI Ribbon */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-          <span className="text-[10px] font-bold uppercase text-slate-400 block">Active Passes</span>
-          <span className="text-2xl font-bold text-slate-900 font-mono">{stats.activeCount}</span>
-        </div>
-        <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-          <span className="text-[10px] font-bold uppercase text-amber-600 block">Expiring Soon / Low</span>
-          <span className="text-2xl font-bold text-amber-700 font-mono">{stats.expiringSoonCount}</span>
-        </div>
-        <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-          <span className="text-[10px] font-bold uppercase text-emerald-600 block">Members In Pool Now</span>
-          <span className="text-2xl font-bold text-emerald-700 font-mono">{stats.inPoolNow}</span>
-        </div>
-        <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <span className="text-[10px] font-bold uppercase text-slate-400 block">Quick Actions</span>
-            <span className="text-xs font-bold text-slate-700">Passes &amp; Plans</span>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div className="admin-kpi">
+          <div className="flex items-center justify-between gap-2">
+            <span className="admin-kpi-icon blue">
+              <Ticket className="w-4 h-4" />
+            </span>
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            {isOwner && (
-              <button
-                type="button"
-                onClick={() => openCreatePlanModal()}
-                className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-semibold flex items-center gap-1.5 border border-slate-200 transition"
-              >
-                <Plus className="w-3.5 h-3.5 text-[#1D68BD]" />
-                <span>Add Plan</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setShowIssueModal(true)}
-              className="px-3.5 py-2.5 bg-[#1D68BD] hover:bg-[#155299] text-white rounded-2xl text-xs font-bold flex items-center gap-1.5 shadow-sm"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Issue Pass</span>
-            </button>
+          <p className="mt-3.5 text-sm font-semibold text-[#55657a]">Active passes</p>
+          <strong className="mt-0.5 text-2xl font-bold tracking-tight text-[#182638] tabular-nums">
+            {stats.activeCount}
+          </strong>
+          <small className="mt-auto pt-3 text-xs text-[#55657a]">Currently valid</small>
+        </div>
+
+        <div className="admin-kpi">
+          <div className="flex items-center justify-between gap-2">
+            <span className="admin-kpi-icon apricot">
+              <AlertTriangle className="w-4 h-4" />
+            </span>
           </div>
+          <p className="mt-3.5 text-sm font-semibold text-[#55657a]">Expiring soon / low</p>
+          <strong className="mt-0.5 text-2xl font-bold tracking-tight text-amber-700 tabular-nums">
+            {stats.expiringSoonCount}
+          </strong>
+          <small className="mt-auto pt-3 text-xs text-[#55657a]">Needs renewal soon</small>
+        </div>
+
+        <div className="admin-kpi">
+          <div className="flex items-center justify-between gap-2">
+            <span className="admin-kpi-icon mint">
+              <CheckCircle2 className="w-4 h-4" />
+            </span>
+          </div>
+          <p className="mt-3.5 text-sm font-semibold text-[#55657a]">Members in pool now</p>
+          <strong className="mt-0.5 text-2xl font-bold tracking-tight text-emerald-700 tabular-nums">
+            {stats.inPoolNow}
+          </strong>
+          <small className="mt-auto pt-3 text-xs text-[#55657a]">Checked in right now</small>
         </div>
       </div>
 
       {/* Sub-navigation + Search */}
-      <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5 text-xs">
+      <div className="admin-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="admin-tabs">
           {[
-            { id: "ALL", label: `All Passes (${passes.length})` },
+            { id: "ALL", label: `All passes (${passes.length})` },
             { id: "ACTIVE", label: `Active (${stats.activeCount})` },
             { id: "EXPIRING", label: `Expiring (${stats.expiringSoonCount})` },
-            { id: "IN_POOL", label: `In Pool (${activeCheckIns.length})` },
+            { id: "IN_POOL", label: `In pool (${activeCheckIns.length})` },
             { id: "PLANS", label: `Plans (${plans.length})` },
           ].map((t) => (
             <button
               key={t.id}
               type="button"
+              data-active={tab === t.id}
               onClick={() => setTab(t.id as any)}
-              className={`px-3 py-1.5 rounded-xl font-bold transition ${
-                tab === t.id
-                  ? "bg-[#1D68BD] text-white"
-                  : "bg-slate-100 text-slate-600 hover:text-slate-900"
-              }`}
+              className="admin-tab"
             >
               {t.label}
             </button>
@@ -461,22 +485,22 @@ export default function AdminMembershipsPage() {
 
         <div className="flex items-center gap-2">
           <div className="relative flex-1 sm:w-64">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#55657a]" />
             <input
               type="text"
               placeholder="Search Pass ID, Name, Phone..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"
+              className="w-full h-9 pl-8 pr-3 bg-slate-50 border border-[#dfe6ed] rounded-[10px] text-xs"
             />
           </div>
           <button
             type="button"
             onClick={fetchData}
-            className="p-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-slate-600"
+            className="h-9 px-3 bg-white border border-[#dfe6ed] hover:border-[#8ca7c6] rounded-[10px] text-[#55657a]"
             title="Refresh"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin text-[#245bcb]" : ""}`} />
           </button>
         </div>
       </div>
@@ -484,7 +508,7 @@ export default function AdminMembershipsPage() {
       {/* Tab Content */}
       {tab === "IN_POOL" ? (
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="p-4 border-b border-slate-100 font-extrabold text-sm text-slate-900">
+          <div className="p-4 border-b border-slate-100 font-bold text-sm text-slate-900">
             Active Members Currently In Pool ({activeCheckIns.length})
           </div>
           {activeCheckIns.length === 0 ? (
@@ -499,7 +523,7 @@ export default function AdminMembershipsPage() {
                     <div className="font-bold text-slate-900">
                       {ci.memberPass?.customerName} ({ci.memberPass?.id})
                     </div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-xs text-slate-500">
                       {ci.memberPass?.plan?.name} • Entered {formatPoolTime(new Date(ci.checkInTime), true)}
                       {ci.lockerNumber ? ` • Locker #${ci.lockerNumber}` : ""}
                     </div>
@@ -522,7 +546,7 @@ export default function AdminMembershipsPage() {
           <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-sm space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-extrabold text-slate-900">Membership Plans</h3>
+                <h3 className="text-sm font-bold text-slate-900">Membership Plans</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Configure unlimited day passes or multi-session punch packs valid during public hours.{" "}
                   <span className="font-semibold text-slate-700">
@@ -535,13 +559,13 @@ export default function AdminMembershipsPage() {
                 <button
                   type="button"
                   onClick={() => openCreatePlanModal()}
-                  className="px-4 py-2.5 bg-[#1D68BD] hover:bg-[#155299] text-white text-xs font-bold rounded-2xl flex items-center gap-1.5 shadow-sm self-start sm:self-auto"
+                  className="px-4 py-2.5 bg-[#245bcb] hover:bg-[#184ba9] text-white text-xs font-bold rounded-2xl flex items-center gap-1.5 shadow-sm self-start sm:self-auto"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Add New Plan</span>
                 </button>
               ) : (
-                <span className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
+                <span className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
                   View-only: Pool Owner role required to add or edit plans
                 </span>
               )}
@@ -549,7 +573,7 @@ export default function AdminMembershipsPage() {
 
             {isOwner && (
               <div className="pt-3 border-t border-slate-100">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-2">
+                <span className="text-xs font-bold text-slate-400 block mb-2">
                   Quick Templates
                 </span>
                 <div className="flex flex-wrap gap-2">
@@ -563,15 +587,15 @@ export default function AdminMembershipsPage() {
                         type="button"
                         disabled={exists}
                         onClick={() => openCreatePlanModal(preset)}
-                        className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition flex items-center gap-1.5 ${
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 ${
                           exists
                             ? "bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed"
-                            : "bg-sky-50/70 hover:bg-sky-100 text-[#1D68BD] border-sky-200"
+                            : "bg-sky-50/70 hover:bg-sky-100 text-[#245bcb] border-sky-200"
                         }`}
                       >
                         <Plus className="w-3 h-3" />
                         <span>{preset.name}</span>
-                        <span className="text-[10px] opacity-75">
+                        <span className="text-xs opacity-75">
                           ({exists ? "Added" : `₹${preset.price}`})
                         </span>
                       </button>
@@ -597,9 +621,9 @@ export default function AdminMembershipsPage() {
                   >
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-extrabold text-slate-900 text-sm">{pl.name}</span>
+                        <span className="font-bold text-slate-900 text-sm">{pl.name}</span>
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                             pl.planType === "SESSION_PACK"
                               ? "bg-violet-50 text-violet-700 border border-violet-200"
                               : "bg-sky-50 text-sky-700 border border-sky-200"
@@ -608,7 +632,7 @@ export default function AdminMembershipsPage() {
                           {pl.planType === "SESSION_PACK" ? "SESSION PACK" : "UNLIMITED"}
                         </span>
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                             pl.isActive
                               ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                               : "bg-slate-100 text-slate-500 border border-slate-200"
@@ -616,12 +640,12 @@ export default function AdminMembershipsPage() {
                         >
                           {pl.isActive ? "Active" : "Disabled"}
                         </span>
-                        <span className="text-[10px] font-semibold text-slate-400">
+                        <span className="text-xs font-semibold text-slate-400">
                           {issuedCount} {issuedCount === 1 ? "pass" : "passes"} issued
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-2">
-                        <span className="font-mono font-bold text-slate-800">₹{pl.price}</span>
+                      <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
+                        <span className="tabular-nums font-bold text-slate-800">₹{pl.price}</span>
                         <span>•</span>
                         <span>{pl.validityDays} Days validity</span>
                         <span>•</span>
@@ -646,7 +670,7 @@ export default function AdminMembershipsPage() {
                             setIssueForm((f) => ({ ...f, planId: pl.id }));
                             setShowIssueModal(true);
                           }}
-                          className="px-3 py-1.5 rounded-xl font-bold bg-sky-50 hover:bg-sky-100 text-[#1D68BD] border border-sky-200"
+                          className="px-3 py-1.5 rounded-xl font-bold bg-sky-50 hover:bg-sky-100 text-[#245bcb] border border-sky-200"
                         >
                           Issue Pass
                         </button>
@@ -685,7 +709,7 @@ export default function AdminMembershipsPage() {
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-700">
-              <thead className="bg-slate-50/70 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+              <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] text-xs font-semibold text-[#55657a]">
                 <tr>
                   <th className="px-5 py-3.5">Pass ID</th>
                   <th className="px-5 py-3.5">Member</th>
@@ -708,23 +732,23 @@ export default function AdminMembershipsPage() {
                     const isInPool = activeCheckIns.some((ci) => ci.memberPassId === p.id);
                     return (
                       <tr key={p.id} className="hover:bg-slate-50/70">
-                        <td className="px-5 py-3.5 font-mono font-bold text-[#1D68BD]">{p.id}</td>
+                        <td className="px-5 py-3.5 tabular-nums font-bold text-[#245bcb]">{p.id}</td>
                         <td className="px-5 py-3.5">
                           <div className="font-bold text-slate-900">{p.customerName}</div>
-                          <div className="text-[11px] text-slate-500 font-mono">{p.customerPhone}</div>
+                          <div className="text-xs text-slate-500 tabular-nums">{p.customerPhone}</div>
                         </td>
                         <td className="px-5 py-3.5 font-semibold">{p.plan?.name}</td>
-                        <td className="px-5 py-3.5 font-mono text-xs text-slate-600">
+                        <td className="px-5 py-3.5 tabular-nums text-xs text-slate-600">
                           {p.startDate} to {p.expiryDate}
                         </td>
-                        <td className="px-5 py-3.5 font-mono font-bold">
+                        <td className="px-5 py-3.5 tabular-nums font-bold">
                           {p.totalSessions !== null && p.totalSessions !== undefined
                             ? `${p.remainingSessions} / ${p.totalSessions}`
                             : "Unlimited"}
                         </td>
                         <td className="px-5 py-3.5">
                           <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                            className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
                               isInPool
                                 ? "bg-sky-100 text-sky-800"
                                 : p.status === "ACTIVE"
@@ -759,7 +783,7 @@ export default function AdminMembershipsPage() {
                               <button
                                 type="button"
                                 onClick={() => handleCheckInMember(p.id)}
-                                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-[11px] flex items-center gap-1"
+                                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs flex items-center gap-1"
                               >
                                 <LogIn className="w-3 h-3" />
                                 <span>Admit</span>
@@ -782,7 +806,7 @@ export default function AdminMembershipsPage() {
                                   ? "Reactivate suspended pass before renewing"
                                   : "Renew pass"
                               }
-                              className="px-2.5 py-1 bg-[#1D68BD] hover:bg-[#155299] disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg font-bold text-[11px]"
+                              className="px-2.5 py-1 bg-[#245bcb] hover:bg-[#184ba9] disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg font-bold text-xs"
                             >
                               Renew
                             </button>
@@ -813,8 +837,8 @@ export default function AdminMembershipsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
           <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-sky-50/50">
-              <div className="flex items-center gap-2 font-extrabold text-sm text-slate-900">
-                <Ticket className="w-4 h-4 text-[#1D68BD]" />
+              <div className="flex items-center gap-2 font-bold text-sm text-slate-900">
+                <Ticket className="w-4 h-4 text-[#245bcb]" />
                 <span>Issue New Member Pass</span>
               </div>
               <button type="button" onClick={() => setShowIssueModal(false)}>
@@ -829,7 +853,7 @@ export default function AdminMembershipsPage() {
                     <button
                       type="button"
                       onClick={() => openCreatePlanModal()}
-                      className="text-[11px] font-bold text-[#1D68BD] hover:underline inline-flex items-center gap-1"
+                      className="text-xs font-bold text-[#245bcb] hover:underline inline-flex items-center gap-1"
                     >
                       <Plus className="w-3 h-3" />
                       <span>Add New Plan</span>
@@ -837,13 +861,13 @@ export default function AdminMembershipsPage() {
                   )}
                 </div>
                 {plans.filter((p) => p.isActive).length === 0 ? (
-                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold flex items-center justify-between gap-2">
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center justify-between gap-2">
                     <span>No active membership plans available.</span>
                     {isOwner && (
                       <button
                         type="button"
                         onClick={() => openCreatePlanModal()}
-                        className="px-2.5 py-1 rounded-lg bg-[#1D68BD] text-white font-bold shrink-0"
+                        className="px-2.5 py-1 rounded-lg bg-[#245bcb] text-white font-bold shrink-0"
                       >
                         + Add Plan
                       </button>
@@ -886,7 +910,7 @@ export default function AdminMembershipsPage() {
                     placeholder="10-digit mobile"
                     value={issueForm.customerPhone}
                     onChange={(e) => setIssueForm({ ...issueForm, customerPhone: e.target.value })}
-                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold"
+                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl tabular-nums font-bold"
                   />
                 </div>
                 <div>
@@ -914,34 +938,34 @@ export default function AdminMembershipsPage() {
                 </select>
               </div>
               {existingActiveForPhone && (
-                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold">
-                  Active pass <span className="font-mono">{existingActiveForPhone.id}</span> already
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
+                  Active pass <span className="tabular-nums">{existingActiveForPhone.id}</span> already
                   exists for {issuePhone10} ({existingActiveForPhone.plan?.name}). Use{" "}
                   <strong>Renew</strong> to extend it, or continue to issue an additional pass.
                 </div>
               )}
               {selectedIssuePlan && (
-                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-[11px] flex items-center justify-between">
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-xs flex items-center justify-between">
                   <span>
                     {selectedIssuePlan.validityDays}d validity •{" "}
                     {selectedIssuePlan.totalSessions
                       ? `${selectedIssuePlan.totalSessions} visits`
                       : "Unlimited"}
                   </span>
-                  <span className="font-mono font-extrabold text-slate-900">
+                  <span className="tabular-nums font-bold text-slate-900">
                     Due ₹{selectedIssuePlan.price}
                   </span>
                 </div>
               )}
               {(issueForm.customerName || issueForm.customerPhone) && issueValidation.error && (
-                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold">
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
                   {issueValidation.error}
                 </div>
               )}
               <button
                 type="submit"
                 disabled={submitting || !selectedIssuePlan || Boolean(issueValidation.error)}
-                className="w-full py-3 bg-[#1D68BD] hover:bg-[#155299] disabled:opacity-50 text-white font-bold rounded-2xl mt-2"
+                className="w-full py-3 bg-[#245bcb] hover:bg-[#184ba9] disabled:opacity-50 text-white font-bold rounded-2xl mt-2"
               >
                 {submitting
                   ? "Issuing Pass..."
@@ -959,7 +983,7 @@ export default function AdminMembershipsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
           <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-              <div className="font-extrabold text-sm text-slate-900">
+              <div className="font-bold text-sm text-slate-900">
                 Renew {renewTarget.id} ({renewTarget.customerName})
               </div>
               <button type="button" onClick={() => setRenewTarget(null)}>
@@ -968,7 +992,7 @@ export default function AdminMembershipsPage() {
             </div>
             <form onSubmit={handleRenewPass} className="p-6 space-y-3 text-xs">
               {renewTarget.status === "SUSPENDED" && (
-                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold">
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
                   This pass is suspended. An owner must reactivate it before renewal.
                 </div>
               )}
@@ -1004,7 +1028,7 @@ export default function AdminMembershipsPage() {
               <button
                 type="submit"
                 disabled={submitting || !renewPlanId || renewTarget.status === "SUSPENDED"}
-                className="w-full py-3 bg-[#1D68BD] hover:bg-[#155299] disabled:opacity-50 text-white font-bold rounded-2xl"
+                className="w-full py-3 bg-[#245bcb] hover:bg-[#184ba9] disabled:opacity-50 text-white font-bold rounded-2xl"
               >
                 {submitting ? "Renewing..." : "Confirm Renewal & Print Slip"}
               </button>
@@ -1019,7 +1043,7 @@ export default function AdminMembershipsPage() {
           <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-sky-50/50">
               <div className="flex items-center gap-2 font-bold text-sm text-slate-900">
-                <Ticket className="w-4 h-4 text-[#1D68BD]" />
+                <Ticket className="w-4 h-4 text-[#245bcb]" />
                 <span>{editingPlanId ? "Edit Membership Plan" : "Add New Membership Plan"}</span>
               </div>
               <button
@@ -1035,7 +1059,7 @@ export default function AdminMembershipsPage() {
             <form onSubmit={handleSavePlan} className="p-6 space-y-4 text-xs">
               {!editingPlanId && (
                 <div>
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                  <span className="block text-xs font-bold text-slate-400 mb-1.5">
                     Quick Fill Template
                   </span>
                   <div className="flex flex-wrap gap-1.5">
@@ -1044,7 +1068,7 @@ export default function AdminMembershipsPage() {
                         key={preset.name}
                         type="button"
                         onClick={() => setPlanForm({ ...preset })}
-                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-sky-50 text-slate-700 hover:text-[#1D68BD] border border-slate-200 font-semibold text-[11px]"
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-sky-50 text-slate-700 hover:text-[#245bcb] border border-slate-200 font-semibold text-xs"
                       >
                         {preset.name}
                       </button>
@@ -1096,7 +1120,7 @@ export default function AdminMembershipsPage() {
                     required
                     value={planForm.price || ""}
                     onChange={(e) => setPlanForm({ ...planForm, price: Number(e.target.value) })}
-                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold"
+                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl tabular-nums font-bold"
                   />
                 </div>
               </div>
@@ -1113,7 +1137,7 @@ export default function AdminMembershipsPage() {
                     onChange={(e) =>
                       setPlanForm({ ...planForm, validityDays: Number(e.target.value) })
                     }
-                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold"
+                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl tabular-nums font-bold"
                   />
                 </div>
                 <div>
@@ -1130,7 +1154,7 @@ export default function AdminMembershipsPage() {
                       onChange={(e) =>
                         setPlanForm({ ...planForm, totalSessions: Number(e.target.value) })
                       }
-                      className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold"
+                      className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl tabular-nums font-bold"
                     />
                   ) : (
                     <div className="px-3 py-2.5 bg-slate-100 border border-slate-200 rounded-xl font-bold text-slate-500">
@@ -1150,13 +1174,13 @@ export default function AdminMembershipsPage() {
                     onChange={(e) =>
                       setPlanForm({ ...planForm, sessionDurationHours: Number(e.target.value) })
                     }
-                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold"
+                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl tabular-nums font-bold"
                   />
                 </div>
               </div>
 
               <div
-                className={`p-3 rounded-2xl border text-[11px] ${
+                className={`p-3 rounded-2xl border text-xs ${
                   planValidation.error
                     ? "bg-rose-50 border-rose-200 text-rose-700 font-semibold"
                     : "bg-slate-50 border-slate-200 text-slate-600"
@@ -1170,7 +1194,7 @@ export default function AdminMembershipsPage() {
                       Valid during <strong>Public Swimming Hours</strong> •{" "}
                       <strong>{planForm.sessionDurationHours}h</strong> per check-in
                     </span>
-                    <span className="font-mono font-bold text-slate-900">
+                    <span className="tabular-nums font-bold text-slate-900">
                       {planForm.planType === "SESSION_PACK" && (planForm.totalSessions || 0) > 0
                         ? `~₹${Math.round(planForm.price / (planForm.totalSessions || 1))}/visit`
                         : `~₹${Math.round(planForm.price / Math.max(1, planForm.validityDays))}/day`}
@@ -1182,7 +1206,7 @@ export default function AdminMembershipsPage() {
               <button
                 type="submit"
                 disabled={submitting || Boolean(planValidation.error)}
-                className="w-full py-3 bg-[#1D68BD] hover:bg-[#155299] disabled:opacity-50 text-white font-bold rounded-2xl"
+                className="w-full py-3 bg-[#245bcb] hover:bg-[#184ba9] disabled:opacity-50 text-white font-bold rounded-2xl"
               >
                 {submitting
                   ? "Saving Plan..."

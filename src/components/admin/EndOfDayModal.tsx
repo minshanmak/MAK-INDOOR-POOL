@@ -181,7 +181,7 @@ export default function EndOfDayModal({
               <FileCheck2 className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-extrabold text-slate-900 tracking-tight">
+              <h3 className="text-base font-bold text-slate-900 tracking-tight">
                 Daily Register Closing
               </h3>
               <p className="text-xs text-slate-500 font-medium">
@@ -205,7 +205,7 @@ export default function EndOfDayModal({
               <CheckCircle2 className="w-8 h-8" />
             </div>
             <div>
-              <h4 className="text-lg font-extrabold text-slate-900">
+              <h4 className="text-base font-bold text-slate-900">
                 Register Closed Successfully
               </h4>
               <p className="text-xs text-slate-500 mt-1">
@@ -254,7 +254,7 @@ export default function EndOfDayModal({
                     placeholder="Enter total counted notes & coins"
                     value={actualCashInput}
                     onChange={(e) => setActualCashInput(e.target.value)}
-                    className="w-full min-h-[48px] px-4 bg-slate-50 border border-slate-200 rounded-2xl text-base font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    className="w-full min-h-[48px] px-4 bg-slate-50 border border-slate-200 rounded-2xl text-base tabular-nums font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
                   />
                 </div>
 
@@ -269,7 +269,7 @@ export default function EndOfDayModal({
                     placeholder="Total UPI payment receipts"
                     value={actualUpiInput}
                     onChange={(e) => setActualUpiInput(e.target.value)}
-                    className="w-full min-h-[48px] px-4 bg-slate-50 border border-slate-200 rounded-2xl text-base font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    className="w-full min-h-[48px] px-4 bg-slate-50 border border-slate-200 rounded-2xl text-base tabular-nums font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
                   />
                 </div>
 
@@ -287,19 +287,19 @@ export default function EndOfDayModal({
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
                     <span className="text-slate-500 block">Expected Cash (Net)</span>
-                    <span className="font-mono font-bold text-slate-900 text-sm">
+                    <span className="tabular-nums font-bold text-slate-900 text-sm">
                       ₹{resolvedExpectedCash.toLocaleString("en-IN")}
                     </span>
                     {resolvedCashOutflows > 0 && (
-                      <span className="text-[10px] text-amber-700 block">
+                      <span className="text-xs text-amber-700 block">
                         After -₹{resolvedCashOutflows} refunds/dep.
                       </span>
                     )}
-                    <div className="text-[11px] mt-1 pt-1 border-t border-slate-200/60 flex justify-between">
+                    <div className="text-xs mt-1 pt-1 border-t border-slate-200/60 flex justify-between">
                       <span className="text-slate-500">Counted:</span>
                       <span className="font-bold">₹{actualCash}</span>
                     </div>
-                    <div className="text-[11px] flex justify-between">
+                    <div className="text-xs flex justify-between">
                       <span className="text-slate-500">Variance:</span>
                       <span
                         className={`font-bold ${
@@ -317,19 +317,19 @@ export default function EndOfDayModal({
 
                   <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
                     <span className="text-slate-500 block">Expected UPI (Net)</span>
-                    <span className="font-mono font-bold text-slate-900 text-sm">
+                    <span className="tabular-nums font-bold text-slate-900 text-sm">
                       ₹{resolvedExpectedUpi.toLocaleString("en-IN")}
                     </span>
                     {resolvedUpiOutflows > 0 && (
-                      <span className="text-[10px] text-amber-700 block">
+                      <span className="text-xs text-amber-700 block">
                         After -₹{resolvedUpiOutflows} refunds/dep.
                       </span>
                     )}
-                    <div className="text-[11px] mt-1 pt-1 border-t border-slate-200/60 flex justify-between">
+                    <div className="text-xs mt-1 pt-1 border-t border-slate-200/60 flex justify-between">
                       <span className="text-slate-500">Counted:</span>
                       <span className="font-bold">₹{actualUpi}</span>
                     </div>
-                    <div className="text-[11px] flex justify-between">
+                    <div className="text-xs flex justify-between">
                       <span className="text-slate-500">Variance:</span>
                       <span
                         className={`font-bold ${
@@ -364,7 +364,7 @@ export default function EndOfDayModal({
                           ? "Balanced Register (Zero Variance)"
                           : `Variance Detected: ${totalVariance > 0 ? `+₹${totalVariance}` : `₹${totalVariance}`}`}
                       </strong>
-                      <span className="text-[11px]">
+                      <span className="text-xs">
                         {totalVariance === 0
                           ? "Cash drawer and UPI match expected figures."
                           : "Non-zero variance requires explanation note & manager signature."}
@@ -383,13 +383,13 @@ export default function EndOfDayModal({
                       {expectedData.pendingBalances.map((b) => (
                         <div
                           key={b.bookingId}
-                          className="flex items-center justify-between p-2 rounded-xl bg-white/80 border border-amber-200/60 text-[11px]"
+                          className="flex items-center justify-between p-2 rounded-xl bg-white/80 border border-amber-200/60 text-xs"
                         >
                           <div>
                             <span className="font-bold text-slate-900">{b.customerName}</span>
                             <span className="text-slate-500 ml-1">({b.bookingId})</span>
                           </div>
-                          <span className="font-mono font-bold text-rose-600">
+                          <span className="tabular-nums font-bold text-rose-600">
                             ₹{b.unpaidBalance} due
                           </span>
                         </div>
@@ -402,7 +402,7 @@ export default function EndOfDayModal({
                 {hasVariance && (
                   <div className="space-y-3 p-4 bg-slate-50 rounded-2xl border border-slate-200">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-800 mb-1">
+                      <label className="block text-xs font-bold text-slate-800 mb-1">
                         Variance Note / Explanation <span className="text-rose-500">*</span>
                       </label>
                       <input
@@ -416,7 +416,7 @@ export default function EndOfDayModal({
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-800 mb-1">
+                      <label className="block text-xs font-bold text-slate-800 mb-1">
                         Manager Approval Signature / PIN <span className="text-rose-500">*</span>
                       </label>
                       <input

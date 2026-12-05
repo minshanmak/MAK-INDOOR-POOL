@@ -123,7 +123,40 @@ export default function AdminCancellationsPage() {
   const isOwnerOrAdmin = userRole === "POOL_OWNER" || userRole === "SUPER_ADMIN";
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto pb-12">
+    <div className="admin-page space-y-5">
+      <header className="admin-page-head">
+        <div>
+          <p className="admin-eyebrow">Cancellation review and refund settlements</p>
+          <h1 className="admin-title">Cancellations &amp; refunds</h1>
+        </div>
+        <div className="admin-tabs">
+          <button
+            type="button"
+            data-active={activeTab === "REQUESTS"}
+            onClick={() => setActiveTab("REQUESTS")}
+            className="admin-tab"
+          >
+            Pending requests ({pendingRequests.length})
+          </button>
+          <button
+            type="button"
+            data-active={activeTab === "REFUNDS"}
+            onClick={() => setActiveTab("REFUNDS")}
+            className="admin-tab"
+          >
+            Refunds ({refunds.length})
+          </button>
+          <button
+            type="button"
+            data-active={activeTab === "ALL"}
+            onClick={() => setActiveTab("ALL")}
+            className="admin-tab"
+          >
+            All history ({cancellationRequests.length})
+          </button>
+        </div>
+      </header>
+
       {actionSuccess && (
         <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-xs flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -138,83 +171,46 @@ export default function AdminCancellationsPage() {
         </div>
       )}
 
-      {/* Filter Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        <button
-          type="button"
-          onClick={() => setActiveTab("REQUESTS")}
-          className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
-            activeTab === "REQUESTS"
-              ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
-          }`}
-        >
-          Pending Requests ({pendingRequests.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("REFUNDS")}
-          className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
-            activeTab === "REFUNDS"
-              ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
-          }`}
-        >
-          Refunds ({refunds.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("ALL")}
-          className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${
-            activeTab === "ALL"
-              ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
-          }`}
-        >
-          All History ({cancellationRequests.length})
-        </button>
-      </div>
-
       {/* Main Table Card */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="admin-card overflow-hidden">
         {loading ? (
-          <div className="p-8 text-center text-slate-400 text-xs">Loading cancellations ledger...</div>
+          <div className="p-8 text-center text-[#55657a] text-xs">Loading cancellations ledger...</div>
         ) : activeTab === "REQUESTS" || activeTab === "ALL" ? (
           <div className="overflow-x-auto">
-            <div className="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-              <span className="font-extrabold text-xs text-slate-800">
-                {activeTab === "ALL" ? "All Cancellation Records" : "Pending Requests Queue"}
+            <div className="p-4 border-b border-slate-100 flex justify-between items-center bg-[#f7f9fc]">
+              <span className="font-bold text-xs text-[#182638]">
+                {activeTab === "ALL" ? "All cancellation records" : "Pending requests queue"}
               </span>
-              <span className="text-[11px] text-slate-400">
-                Authorized review releases slot &amp; determines refund
+              <span className="text-xs text-[#55657a]">
+                Authorized review releases slot and determines refund
               </span>
             </div>
             {visibleRequests.length > 0 ? (
-              <table className="w-full text-left text-xs text-slate-700">
-                <thead className="bg-slate-50/70 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+              <table className="w-full text-left text-xs text-[#182638]">
+                <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
                   <tr>
-                    <th className="px-5 py-3.5">Request ID</th>
-                    <th className="px-5 py-3.5">Booking</th>
-                    <th className="px-5 py-3.5">Customer</th>
-                    <th className="px-5 py-3.5">Reason</th>
-                    <th className="px-5 py-3.5">Date &amp; Time</th>
-                    <th className="px-5 py-3.5">Paid Online</th>
-                    <th className="px-5 py-3.5">Status</th>
-                    <th className="px-5 py-3.5 text-right">Action</th>
+                    <th className="px-5 py-3">Request ID</th>
+                    <th className="px-5 py-3">Booking</th>
+                    <th className="px-5 py-3">Customer</th>
+                    <th className="px-5 py-3">Reason</th>
+                    <th className="px-5 py-3">Date &amp; time</th>
+                    <th className="px-5 py-3">Paid online</th>
+                    <th className="px-5 py-3">Status</th>
+                    <th className="px-5 py-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {visibleRequests.map((b: any, idx: number) => (
                     <tr key={b.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="px-5 py-3.5 font-mono font-bold text-slate-700">
+                      <td className="px-5 py-3.5 tabular-nums font-bold text-slate-700">
                         CR-{1008 + idx}
                       </td>
-                      <td className="px-5 py-3.5 font-mono font-extrabold text-[#1D68BD]">
+                      <td className="px-5 py-3.5 tabular-nums font-bold text-[#245bcb]">
                         {b.id}
                       </td>
                       <td className="px-5 py-3.5 font-bold text-slate-900">
                         {b.customerName}
-                        <span className="block text-[11px] font-normal text-slate-500 tabular-nums">
+                        <span className="block text-xs font-normal text-slate-500 tabular-nums">
                           {b.customerPhone}
                         </span>
                       </td>
@@ -225,16 +221,16 @@ export default function AdminCancellationsPage() {
                       </td>
                       <td className="px-5 py-3.5 text-slate-600 font-medium">
                         <div>{b.bookingDate}</div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-xs text-slate-400">
                           {formatSlotTime(b.startTime)} – {formatSlotTime(b.endTime)}
                         </div>
                       </td>
-                      <td className="px-5 py-3.5 font-extrabold text-emerald-700 tabular-nums">
+                      <td className="px-5 py-3.5 font-bold text-emerald-700 tabular-nums">
                         ₹{b.totalPaid || 0}
                       </td>
                       <td className="px-5 py-3.5">
                         <span
-                          className={`px-3 py-1 rounded-full text-[10px] font-extrabold ${
+                          className={`px-3 py-1 rounded-full text-xs font-bold ${
                             b.status === "CONFIRMED"
                               ? "bg-amber-50 text-amber-700 border border-amber-200/80"
                               : "bg-slate-100 text-slate-600 border border-slate-200"
@@ -249,7 +245,7 @@ export default function AdminCancellationsPage() {
                             <button
                               type="button"
                               onClick={() => setSelectedBookingForCancel(b)}
-                              className="bg-rose-600 hover:bg-rose-700 active:scale-95 text-white text-[11px] font-bold px-3 py-1.5 rounded-xl shadow-sm transition"
+                              className="bg-rose-600 hover:bg-rose-700 active:scale-95 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-sm transition"
                             >
                               Review &amp; Release
                             </button>
@@ -257,13 +253,13 @@ export default function AdminCancellationsPage() {
                               type="button"
                               onClick={() => handleDismissRequest(b.id)}
                               title="Dismiss request and keep booking active"
-                              className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl border border-slate-200 transition"
+                              className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-2.5 py-1.5 rounded-xl border border-slate-200 transition"
                             >
                               Dismiss
                             </button>
                           </div>
                         ) : (
-                          <span className="text-slate-400 text-[10px] font-semibold">Slot Released</span>
+                          <span className="text-slate-400 text-xs font-semibold">Slot Released</span>
                         )}
                       </td>
                     </tr>
@@ -281,30 +277,30 @@ export default function AdminCancellationsPage() {
         {/* Refunds Sub-Table */}
         {(activeTab === "REFUNDS" || activeTab === "ALL") && (
           <div className="overflow-x-auto border-t border-slate-100">
-            <div className="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-              <span className="font-extrabold text-xs text-slate-800">
-                Refund Requests &amp; Settlements
+            <div className="p-4 border-b border-slate-100 flex justify-between items-center bg-[#f7f9fc]">
+              <span className="font-bold text-xs text-[#182638]">
+                Refund requests &amp; settlements
               </span>
-              <span className="text-[11px] text-slate-400">
-                Owner approval strictly enforced
+              <span className="text-xs text-[#55657a]">
+                Owner approval required
               </span>
             </div>
             {refunds.length > 0 ? (
-              <table className="w-full text-left text-xs text-slate-700">
-                <thead className="bg-slate-50/70 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+              <table className="w-full text-left text-xs text-[#182638]">
+                <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
                   <tr>
-                    <th className="px-5 py-3.5">Booking ID</th>
-                    <th className="px-5 py-3.5">Requested Amount</th>
-                    <th className="px-5 py-3.5">Approved Amount</th>
-                    <th className="px-5 py-3.5">Refund Status</th>
-                    <th className="px-5 py-3.5">Reason</th>
-                    <th className="px-5 py-3.5 text-right">Action</th>
+                    <th className="px-5 py-3">Booking ID</th>
+                    <th className="px-5 py-3">Requested</th>
+                    <th className="px-5 py-3">Approved</th>
+                    <th className="px-5 py-3">Refund status</th>
+                    <th className="px-5 py-3">Reason</th>
+                    <th className="px-5 py-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {refunds.map((r: any) => (
                     <tr key={r.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="px-5 py-3.5 font-mono font-bold text-[#1D68BD]">
+                      <td className="px-5 py-3.5 tabular-nums font-bold text-[#245bcb]">
                         {r.bookingId}
                       </td>
                       <td className="px-5 py-3.5 font-bold text-slate-900 tabular-nums">
@@ -315,7 +311,7 @@ export default function AdminCancellationsPage() {
                       </td>
                       <td className="px-5 py-3.5">
                         <span
-                          className={`px-3 py-1 rounded-full text-[10px] font-extrabold ${
+                          className={`px-3 py-1 rounded-full text-xs font-bold ${
                             r.status === "APPROVED"
                               ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                               : r.status === "PROCESSED"
@@ -342,12 +338,12 @@ export default function AdminCancellationsPage() {
                                 setRefundChannel("CASH");
                                 setRefundRefNote("");
                               }}
-                              className="bg-[#1D68BD] hover:bg-[#155299] active:scale-95 text-white text-[11px] font-bold px-3 py-1 rounded-xl shadow-sm transition"
+                              className="bg-[#245bcb] hover:bg-[#184ba9] active:scale-95 text-white text-xs font-bold px-3 py-1 rounded-xl shadow-sm transition"
                             >
                               Review Refund
                             </button>
                           ) : (
-                            <span className="text-amber-700 text-[10px] font-semibold">Owner Review Only</span>
+                            <span className="text-amber-700 text-xs font-semibold">Owner Review Only</span>
                           )
                         ) : r.status === "APPROVED" ? (
                           isOwnerOrAdmin ? (
@@ -359,17 +355,17 @@ export default function AdminCancellationsPage() {
                                 setRefundChannel("CASH");
                                 setRefundRefNote("");
                               }}
-                              className="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[11px] font-bold px-3 py-1 rounded-xl shadow-sm transition"
+                              className="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold px-3 py-1 rounded-xl shadow-sm transition"
                             >
                               Settle / Mark Paid
                             </button>
                           ) : (
-                            <span className="text-emerald-700 text-[10px] font-semibold">Approved</span>
+                            <span className="text-emerald-700 text-xs font-semibold">Approved</span>
                           )
                         ) : r.status === "REJECTED" ? (
-                          <span className="text-rose-600 text-[10px] font-semibold">Rejected</span>
+                          <span className="text-rose-600 text-xs font-semibold">Rejected</span>
                         ) : (
-                          <span className="text-slate-400 text-[10px]">Processed</span>
+                          <span className="text-slate-400 text-xs">Processed</span>
                         )}
                       </td>
                     </tr>
@@ -415,7 +411,7 @@ export default function AdminCancellationsPage() {
             <div className="bg-slate-50 p-3 rounded-2xl space-y-1.5 text-xs text-slate-600 border border-slate-100">
               <div className="flex justify-between font-semibold">
                 <span>Booking ID:</span>
-                <span className="font-mono text-[#1D68BD]">{selectedRefund.bookingId}</span>
+                <span className="tabular-nums text-[#245bcb]">{selectedRefund.bookingId}</span>
               </div>
               <div className="flex justify-between font-semibold">
                 <span>Requested:</span>
@@ -451,7 +447,7 @@ export default function AdminCancellationsPage() {
                     key={ch}
                     type="button"
                     onClick={() => setRefundChannel(ch)}
-                    className={`py-2 rounded-xl border text-[11px] font-bold transition ${
+                    className={`py-2 rounded-xl border text-xs font-bold transition ${
                       refundChannel === ch
                         ? "bg-slate-900 text-white border-slate-900"
                         : "bg-slate-50 text-slate-700 border-slate-200"
@@ -495,7 +491,7 @@ export default function AdminCancellationsPage() {
                 type="button"
                 disabled={processing}
                 onClick={() => handleDecideRefund("MARK_PROCESSED")}
-                className="flex-1 py-2.5 rounded-xl bg-[#1D68BD] text-white font-bold hover:bg-[#155299] text-xs"
+                className="flex-1 py-2.5 rounded-xl bg-[#245bcb] text-white font-bold hover:bg-[#184ba9] text-xs"
               >
                 {selectedRefund.status === "APPROVED" ? "Mark Paid / Processed" : "Processed"}
               </button>

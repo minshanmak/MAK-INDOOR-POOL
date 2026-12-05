@@ -51,7 +51,7 @@ function AdminLoginForm() {
           <MakLogo light={true} size="xl" />
         </div>
         <div>
-          <h2 className="text-xl font-bold text-white tracking-tight">Staff &amp; Ops Portal</h2>
+          <h2 className="text-base font-bold text-white tracking-tight">Staff &amp; Ops Portal</h2>
           <p className="text-xs text-slate-400 mt-1">
             M.A.K Indoor Pool Operational Access Control
           </p>
@@ -69,7 +69,7 @@ function AdminLoginForm() {
 
           <form onSubmit={handleSubmit} className="space-y-4 text-xs">
             <div>
-              <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1 text-[11px]">
+              <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1 text-xs">
                 Registered Phone or Email
               </label>
               <div className="relative">
@@ -86,7 +86,7 @@ function AdminLoginForm() {
             </div>
 
             <div>
-              <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1 text-[11px]">
+              <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1 text-xs">
                 Password
               </label>
               <div className="relative">
@@ -114,10 +114,10 @@ function AdminLoginForm() {
           {/* Demonstration Accounts Shortcut (Development Only) */}
           {process.env.NODE_ENV !== "production" && (
             <div className="mt-6 pt-5 border-t border-slate-100 space-y-2">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block text-center">
+              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block text-center">
                 Quick Demonstration Accounts
               </span>
-              <div className="grid grid-cols-3 gap-2 text-[11px]">
+              <div className="grid grid-cols-3 gap-2 text-xs">
                 <button
                   type="button"
                   onClick={() => fillDemoAccount("+919999900002", "Password@123")}
@@ -140,7 +140,7 @@ function AdminLoginForm() {
                   Super Admin
                 </button>
               </div>
-              <p className="text-[10px] text-slate-400 text-center mt-1">
+              <p className="text-xs text-slate-400 text-center mt-1">
                 (Dev seed password: <code>Password@123</code>)
               </p>
             </div>

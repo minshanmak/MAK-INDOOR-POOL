@@ -171,27 +171,30 @@ export function buildWhatsAppDirectUrl(phone: string, message: string): string {
 }
 
 export class NotificationService {
-  private whatsappProvider: string;
-  private smsProvider: string;
-  private emailProvider: string;
-
-  constructor() {
-    this.whatsappProvider = process.env.WHATSAPP_PROVIDER || "SIMULATED";
-    this.smsProvider = process.env.SMS_PROVIDER || "SIMULATED";
-    this.emailProvider = process.env.EMAIL_PROVIDER || "SIMULATED";
+  private getProvider(channel: NotificationChannel): string {
+    if (channel === "WHATSAPP") return (process.env.WHATSAPP_PROVIDER || "SIMULATED").toUpperCase();
+    if (channel === "SMS") return (process.env.SMS_PROVIDER || "SIMULATED").toUpperCase();
+    return (process.env.EMAIL_PROVIDER || "SIMULATED").toUpperCase();
   }
 
   /**
    * Dispatches a notification across the configured channel with delivery logging.
    */
   async send(params: SendNotificationParams): Promise<NotificationResult> {
-    const isSimulated =
-      (params.channel === "WHATSAPP" && this.whatsappProvider === "SIMULATED") ||
-      (params.channel === "SMS" && this.smsProvider === "SIMULATED") ||
-      (params.channel === "EMAIL" && this.emailProvider === "SIMULATED");
+    const provider = this.getProvider(params.channel);
+    if (provider === "DISABLED" || provider === "NONE" || provider === "OFF") {
+      return {
+        success: true,
+        messageId: `disabled_${params.channel.toLowerCase()}_${Date.now()}`,
+        isSimulated: true,
+      };
+    }
+
+    const isSimulated = provider === "SIMULATED";
 
     try {
       let messageId: string | undefined = undefined;
+      let logStatus = "SENT";
 
       if (isSimulated) {
         messageId = `sim_msg_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
@@ -199,9 +202,15 @@ export class NotificationService {
       } else {
         // Real Gateway Dispatches
         if (params.channel === "SMS") {
-          messageId = await this.dispatchSms(params.recipient, params.payload.message || params.payload.text || "");
+          messageId = await this.dispatchSms(params);
+          if (messageId.startsWith("skipped_dlt_")) {
+            logStatus = "SKIPPED";
+          }
         } else if (params.channel === "WHATSAPP") {
-          messageId = await this.dispatchWhatsApp(params.recipient, params.payload.message || params.payload.text || "");
+          messageId = await this.dispatchWhatsApp(
+            params.recipient,
+            params.payload.message || params.payload.text || ""
+          );
         } else {
           messageId = `prod_${Date.now()}`;
         }
@@ -214,7 +223,7 @@ export class NotificationService {
           channel: params.channel,
           templateName: params.templateName,
           payload: JSON.stringify(params.payload),
-          status: "SENT",
+          status: logStatus,
           attempts: 1,
         },
       });
@@ -249,49 +258,118 @@ export class NotificationService {
   /**
    * Real SMS Gateway Dispatcher (Fast2SMS or Twilio)
    */
-  private async dispatchSms(recipientPhone: string, messageText: string): Promise<string> {
-    const cleanPhone = recipientPhone.replace(/\D/g, "").slice(-10);
+  private async dispatchSms(params: SendNotificationParams): Promise<string> {
+    const smsProvider = this.getProvider("SMS");
+    const cleanPhone = params.recipient.replace(/\D/g, "").slice(-10);
+    const messageText = params.payload.message || params.payload.text || "";
 
-    // 1. Fast2SMS (India Quick SMS route)
-    if (this.smsProvider === "FAST2SMS" && process.env.FAST2SMS_API_KEY) {
-      const res = await fetch("https://www.fast2sms.com/dev/bulkV2", {
-        method: "POST",
-        headers: {
-          "authorization": process.env.FAST2SMS_API_KEY,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
+    // 1. Fast2SMS (India: Quick SMS 'q' by default, or DLT 'dlt' when DLT template IDs are set)
+    if (smsProvider === "FAST2SMS") {
+      const apiKey = (process.env.FAST2SMS_API_KEY || "").trim();
+      if (!apiKey) {
+        throw new Error("FAST2SMS_API_KEY environment variable is not set.");
+      }
+
+      const route = (process.env.FAST2SMS_ROUTE || "q").trim().toLowerCase();
+      let requestBody: Record<string, any>;
+
+      if (route === "dlt") {
+        const senderId = (process.env.FAST2SMS_SENDER_ID || "").trim();
+        if (!senderId) {
+          throw new Error("FAST2SMS_SENDER_ID environment variable is required when FAST2SMS_ROUTE=dlt.");
+        }
+
+        const dltSpecs: Record<string, { envVar: string; required: boolean; vars: string }> = {
+          PASS_VERIFICATION_OTP: {
+            envVar: "FAST2SMS_OTP_TEMPLATE_ID",
+            required: true,
+            vars: String(params.payload.code || ""),
+          },
+          BOOKING_CONFIRMATION_SMS: {
+            envVar: "FAST2SMS_CONFIRMATION_TEMPLATE_ID",
+            required: false,
+            vars: [params.payload.bookingId, params.payload.bookingDate, params.payload.slotLabel]
+              .filter(Boolean)
+              .join("|"),
+          },
+          BOOKING_CANCELLATION_SMS: {
+            envVar: "FAST2SMS_CANCELLATION_TEMPLATE_ID",
+            required: false,
+            vars: [params.payload.bookingId, params.payload.bookingDate]
+              .filter(Boolean)
+              .join("|"),
+          },
+        };
+
+        const spec = dltSpecs[params.templateName];
+        if (!spec) {
+          console.warn(`[FAST2SMS DLT] Skipping ${params.templateName}: no DLT template mapping configured.`);
+          return `skipped_dlt_${params.templateName.toLowerCase()}_${Date.now()}`;
+        }
+
+        const templateId = (process.env[spec.envVar] || "").trim();
+        if (!templateId) {
+          if (spec.required) {
+            throw new Error(`${spec.envVar} environment variable is required when FAST2SMS_ROUTE=dlt.`);
+          }
+          // Avoid silent fallback to expensive ₹7 route=q when optional DLT templates aren't registered yet
+          console.warn(`[FAST2SMS DLT] Skipping ${params.templateName}: ${spec.envVar} is not configured.`);
+          return `skipped_dlt_${params.templateName.toLowerCase()}_${Date.now()}`;
+        }
+
+        requestBody = {
+          route: "dlt",
+          sender_id: senderId,
+          message: templateId,
+          variables_values: spec.vars,
+          numbers: cleanPhone,
+        };
+      } else {
+        requestBody = {
           route: "q",
           message: messageText,
           numbers: cleanPhone,
-        }),
+        };
+      }
+
+      const res = await fetch("https://www.fast2sms.com/dev/bulkV2", {
+        method: "POST",
+        headers: {
+          authorization: apiKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(requestBody),
       });
       const data = await res.json();
       if (!res.ok || data.return === false) {
-        throw new Error(data.message || "Fast2SMS dispatch failed");
+        const errText = Array.isArray(data.message) ? data.message.join(", ") : data.message;
+        throw new Error(errText || "Fast2SMS dispatch failed");
       }
       return data.request_id || `fast2sms_${Date.now()}`;
     }
 
-    // 2. Twilio SMS
-    if (this.smsProvider === "TWILIO" && process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN) {
-      const accountSid = process.env.TWILIO_ACCOUNT_SID;
-      const authToken = process.env.TWILIO_AUTH_TOKEN;
-      const fromPhone = process.env.TWILIO_FROM_PHONE;
+    // 2. Twilio SMS (Optional alternative)
+    if (smsProvider === "TWILIO") {
+      const accountSid = (process.env.TWILIO_ACCOUNT_SID || "").trim();
+      const authToken = (process.env.TWILIO_AUTH_TOKEN || "").trim();
+      const fromPhone = (process.env.TWILIO_FROM_PHONE || "").trim();
+      if (!accountSid || !authToken || !fromPhone) {
+        throw new Error("Twilio SMS credentials (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_PHONE) are incomplete.");
+      }
       const url = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`;
 
-      const params = new URLSearchParams();
-      params.append("To", recipientPhone.startsWith("+") ? recipientPhone : `+91${cleanPhone}`);
-      params.append("From", fromPhone || "");
-      params.append("Body", messageText);
+      const urlParams = new URLSearchParams();
+      urlParams.append("To", params.recipient.startsWith("+") ? params.recipient : `+91${cleanPhone}`);
+      urlParams.append("From", fromPhone);
+      urlParams.append("Body", messageText);
 
       const res = await fetch(url, {
         method: "POST",
         headers: {
-          "Authorization": `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString("base64")}`,
+          Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString("base64")}`,
           "Content-Type": "application/x-www-form-urlencoded",
         },
-        body: params.toString(),
+        body: urlParams.toString(),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -300,24 +378,27 @@ export class NotificationService {
       return data.sid || `twilio_${Date.now()}`;
     }
 
-    // Default fallback
-    return `sms_${Date.now()}`;
+    throw new Error(`Unsupported SMS_PROVIDER: ${smsProvider}`);
   }
 
   /**
    * Real WhatsApp Gateway Dispatcher (Meta Cloud API or Twilio)
    */
   private async dispatchWhatsApp(recipientPhone: string, messageText: string): Promise<string> {
+    const whatsappProvider = this.getProvider("WHATSAPP");
     const cleanPhone = recipientPhone.replace(/\D/g, "").slice(-10);
 
     // 1. Meta WhatsApp Cloud API
-    if (this.whatsappProvider === "META_CLOUD" && process.env.WHATSAPP_API_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) {
-      const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
-      const token = process.env.WHATSAPP_API_TOKEN;
+    if (whatsappProvider === "META_CLOUD") {
+      const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || "").trim();
+      const token = (process.env.WHATSAPP_API_TOKEN || "").trim();
+      if (!phoneNumberId || !token) {
+        throw new Error("Meta WhatsApp credentials (WHATSAPP_API_TOKEN, WHATSAPP_PHONE_NUMBER_ID) are incomplete.");
+      }
       const res = await fetch(`https://graph.facebook.com/v19.0/${phoneNumberId}/messages`, {
         method: "POST",
         headers: {
-          "Authorization": `Bearer ${token}`,
+          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -336,24 +417,27 @@ export class NotificationService {
     }
 
     // 2. Twilio WhatsApp
-    if (this.whatsappProvider === "TWILIO" && process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN) {
-      const accountSid = process.env.TWILIO_ACCOUNT_SID;
-      const authToken = process.env.TWILIO_AUTH_TOKEN;
-      const fromWa = process.env.TWILIO_WHATSAPP_FROM || "whatsapp:+14155238886";
+    if (whatsappProvider === "TWILIO") {
+      const accountSid = (process.env.TWILIO_ACCOUNT_SID || "").trim();
+      const authToken = (process.env.TWILIO_AUTH_TOKEN || "").trim();
+      const fromWa = (process.env.TWILIO_WHATSAPP_FROM || "whatsapp:+14155238886").trim();
+      if (!accountSid || !authToken) {
+        throw new Error("Twilio WhatsApp credentials (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN) are incomplete.");
+      }
       const url = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`;
 
-      const params = new URLSearchParams();
-      params.append("To", `whatsapp:+91${cleanPhone}`);
-      params.append("From", fromWa);
-      params.append("Body", messageText);
+      const urlParams = new URLSearchParams();
+      urlParams.append("To", `whatsapp:+91${cleanPhone}`);
+      urlParams.append("From", fromWa);
+      urlParams.append("Body", messageText);
 
       const res = await fetch(url, {
         method: "POST",
         headers: {
-          "Authorization": `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString("base64")}`,
+          Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString("base64")}`,
           "Content-Type": "application/x-www-form-urlencoded",
         },
-        body: params.toString(),
+        body: urlParams.toString(),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -362,7 +446,7 @@ export class NotificationService {
       return data.sid || `twilio_wa_${Date.now()}`;
     }
 
-    return `wa_${Date.now()}`;
+    throw new Error(`Unsupported WHATSAPP_PROVIDER: ${whatsappProvider}`);
   }
 
   /**
@@ -417,6 +501,8 @@ export class NotificationService {
         templateName: "BOOKING_CONFIRMATION_SMS",
         payload: {
           bookingId: booking.id,
+          bookingDate: booking.bookingDate,
+          slotLabel: `${formatSlotTime(booking.startTime)}-${formatSlotTime(booking.endTime)}`,
           message: smsText,
           customerName: booking.customerName,
         },
@@ -537,6 +623,7 @@ export class NotificationService {
         templateName: "BOOKING_CANCELLATION_SMS",
         payload: {
           bookingId: booking.id,
+          bookingDate: booking.bookingDate,
           message: smsText,
           customerName: booking.customerName,
         },

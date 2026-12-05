@@ -209,22 +209,10 @@ export default function AuditLogsView({
   return (
     <div className="space-y-4 font-sans text-slate-800">
       {showHeader && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-100 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-[#1D68BD] shrink-0">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                <span>System Audit Trail</span>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                  Immutable Log
-                </span>
-              </h2>
-              <p className="text-xs text-slate-500">
-                Tamper-evident record of all staff edits, financial transactions, overrides, and cancellations.
-              </p>
-            </div>
+        <header className="admin-page-head">
+          <div>
+            <p className="admin-eyebrow">Tamper-evident record of staff edits, financial actions, and overrides</p>
+            <h1 className="admin-title">System audit trail</h1>
           </div>
 
           <div className="flex items-center gap-2">
@@ -232,9 +220,9 @@ export default function AuditLogsView({
               type="button"
               onClick={exportCsv}
               disabled={logs.length === 0}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-sm transition active:scale-95 disabled:opacity-40"
+              className="admin-btn-secondary disabled:opacity-40"
             >
-              <Download className="w-3.5 h-3.5" />
+              <Download className="w-4 h-4 text-[#55657a]" />
               <span>Export CSV</span>
             </button>
 
@@ -242,13 +230,13 @@ export default function AuditLogsView({
               type="button"
               onClick={fetchLogs}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[#1D68BD] hover:bg-[#155299] text-white shadow-sm transition active:scale-95 disabled:opacity-50"
+              className="admin-btn-primary disabled:opacity-50"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
               <span>Refresh</span>
             </button>
           </div>
-        </div>
+        </header>
       )}
 
       {/* Entity Type Filter Tabs */}
@@ -265,14 +253,14 @@ export default function AuditLogsView({
               }}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${
                 isActive
-                  ? "bg-[#1D68BD] text-white shadow-sm"
+                  ? "bg-[#245bcb] text-white shadow-sm"
                   : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200/80 hover:bg-slate-50"
               }`}
             >
               <span>{tab.label}</span>
               {tab.count !== undefined && (
                 <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold tabular-nums ${
+                  className={`text-xs px-1.5 py-0.5 rounded-full font-bold tabular-nums ${
                     isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
                   }`}
                 >
@@ -297,7 +285,7 @@ export default function AuditLogsView({
                 setPage(1);
               }}
               placeholder="Search by details, actor name, booking ID, or IP..."
-              className="w-full pl-9 pr-8 py-2 rounded-xl text-xs bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#1D68BD] focus:outline-none focus:ring-1 focus:ring-[#1D68BD] transition"
+              className="w-full pl-9 pr-8 py-2 rounded-xl text-xs bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#245bcb] focus:outline-none focus:ring-1 focus:ring-[#245bcb] transition"
             />
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
             {search && (
@@ -322,7 +310,7 @@ export default function AuditLogsView({
                 setAction(e.target.value);
                 setPage(1);
               }}
-              className="w-full py-2 px-3 rounded-xl text-xs bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#1D68BD] focus:outline-none focus:ring-1 focus:ring-[#1D68BD] font-medium text-slate-700"
+              className="w-full py-2 px-3 rounded-xl text-xs bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#245bcb] focus:outline-none focus:ring-1 focus:ring-[#245bcb] font-medium text-slate-700"
             >
               <option value="ALL">All Actions</option>
               <option value="CREATE">CREATE</option>
@@ -344,7 +332,7 @@ export default function AuditLogsView({
                 setPage(1);
               }}
               title="From Date"
-              className="w-1/2 py-2 px-2 rounded-xl text-[11px] bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#1D68BD] focus:outline-none text-slate-700 tabular-nums"
+              className="w-1/2 py-2 px-2 rounded-xl text-xs bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#245bcb] focus:outline-none text-slate-700 tabular-nums"
             />
             <span className="text-slate-400 text-xs">to</span>
             <input
@@ -355,20 +343,20 @@ export default function AuditLogsView({
                 setPage(1);
               }}
               title="To Date"
-              className="w-1/2 py-2 px-2 rounded-xl text-[11px] bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#1D68BD] focus:outline-none text-slate-700 tabular-nums"
+              className="w-1/2 py-2 px-2 rounded-xl text-xs bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#245bcb] focus:outline-none text-slate-700 tabular-nums"
             />
           </div>
         </div>
 
         {(search || action !== "ALL" || dateFrom || dateTo) && (
           <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-xs">
-            <span className="text-slate-500 text-[11px]">
+            <span className="text-slate-500 text-xs">
               Filtered by: {search && `"${search}" `} {action !== "ALL" && `[${action}] `} {dateFrom && `from ${dateFrom} `} {dateTo && `to ${dateTo}`}
             </span>
             <button
               type="button"
               onClick={handleResetFilters}
-              className="text-[#1D68BD] hover:underline font-semibold text-[11px]"
+              className="text-[#245bcb] hover:underline font-semibold text-xs"
             >
               Reset Filters
             </button>
@@ -388,19 +376,19 @@ export default function AuditLogsView({
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
         {loading && logs.length === 0 ? (
           <div className="p-12 text-center text-slate-400 text-xs flex flex-col items-center justify-center gap-2">
-            <div className="w-6 h-6 border-2 border-[#1D68BD] border-t-transparent rounded-full animate-spin" />
+            <div className="w-6 h-6 border-2 border-[#245bcb] border-t-transparent rounded-full animate-spin" />
             <span>Loading audit log records...</span>
           </div>
         ) : logs.length === 0 ? (
           <div className="p-12 text-center text-slate-400 text-xs space-y-1">
             <p className="font-semibold text-slate-600">No audit logs found matching your filters.</p>
-            <p className="text-[11px] text-slate-400">Try clearing filters or search criteria.</p>
+            <p className="text-xs text-slate-400">Try clearing filters or search criteria.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/70 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                <tr className="border-b border-slate-100 bg-[#f7f9fc] text-[#55657a] font-semibold text-xs">
                   <th className="px-4 py-3 min-w-[150px] whitespace-nowrap">Timestamp</th>
                   <th className="px-4 py-3 min-w-[120px] whitespace-nowrap">Entity</th>
                   <th className="px-4 py-3 min-w-[100px] whitespace-nowrap">Action</th>
@@ -418,7 +406,7 @@ export default function AuditLogsView({
                         <div className="font-semibold text-slate-800 text-xs">
                           {formatTimestamp(log.createdAt)}
                         </div>
-                        <div className="text-[10px] text-slate-400 font-mono">
+                        <div className="text-xs text-slate-400 tabular-nums">
                           {log.ipAddress ? `IP: ${log.ipAddress}` : "Internal / System"}
                         </div>
                       </td>
@@ -427,10 +415,10 @@ export default function AuditLogsView({
                       <td className="px-4 py-3 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
                           {getEntityIcon(log.entityType)}
-                          <span className="font-bold text-slate-800 text-[11px]">{log.entityType}</span>
+                          <span className="font-bold text-slate-800 text-xs">{log.entityType}</span>
                         </div>
                         <div className="flex items-center gap-1 mt-0.5">
-                          <span className="font-mono text-[10px] text-slate-500 truncate max-w-[110px]" title={log.entityId}>
+                          <span className="tabular-nums text-xs text-slate-500 truncate max-w-[110px]" title={log.entityId}>
                             {log.entityId}
                           </span>
                           <button
@@ -451,7 +439,7 @@ export default function AuditLogsView({
                       {/* Action */}
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span
-                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border tracking-wide uppercase ${getActionBadge(
+                          className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold border tracking-wide uppercase ${getActionBadge(
                             log.action
                           )}`}
                         >
@@ -465,7 +453,7 @@ export default function AuditLogsView({
                           {log.performedByUser?.name || "Customer / Public"}
                         </div>
                         <div className="mt-0.5">
-                          <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600">
+                          <span className="inline-block px-1.5 py-0.5 rounded text-xs font-semibold bg-slate-100 text-slate-600">
                             {log.userRole || log.performedByUser?.role || "GUEST"}
                           </span>
                         </div>
@@ -483,7 +471,7 @@ export default function AuditLogsView({
                         <button
                           type="button"
                           onClick={() => setSelectedLog(log)}
-                          className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[#1D68BD] hover:bg-blue-50 transition active:scale-95"
+                          className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[#245bcb] hover:bg-blue-50 transition active:scale-95"
                         >
                           Inspect
                         </button>
@@ -540,7 +528,7 @@ export default function AuditLogsView({
           <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-100 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#1D68BD]" />
+                <ShieldCheck className="w-4 h-4 text-[#245bcb]" />
                 <h3 className="text-sm font-bold text-slate-900 tracking-tight">Audit Record Inspection</h3>
               </div>
               <button
@@ -555,48 +543,48 @@ export default function AuditLogsView({
             <div className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
                 <div>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Timestamp</span>
+                  <span className="text-xs font-bold text-slate-400 block">Timestamp</span>
                   <span className="font-semibold text-slate-800 tabular-nums">{formatTimestamp(selectedLog.createdAt)}</span>
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Action</span>
-                  <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border tracking-wide uppercase ${getActionBadge(selectedLog.action)}`}>
+                  <span className="text-xs font-bold text-slate-400 block">Action</span>
+                  <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold border tracking-wide uppercase ${getActionBadge(selectedLog.action)}`}>
                     {selectedLog.action}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Entity</span>
+                  <span className="text-xs font-bold text-slate-400 block">Entity</span>
                   <span className="font-bold text-slate-800">{selectedLog.entityType}</span>
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Entity ID</span>
-                  <span className="font-mono text-[11px] text-slate-700 block truncate" title={selectedLog.entityId}>
+                  <span className="text-xs font-bold text-slate-400 block">Entity ID</span>
+                  <span className="tabular-nums text-xs text-slate-700 block truncate" title={selectedLog.entityId}>
                     {selectedLog.entityId}
                   </span>
                 </div>
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Actor Information</span>
+                <span className="text-xs font-bold text-slate-400 block mb-1">Actor Information</span>
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 flex items-center justify-between">
                   <div>
                     <span className="font-bold text-slate-900 block">{selectedLog.performedByUser?.name || "Customer / Guest"}</span>
-                    <span className="text-[11px] text-slate-500 font-mono">{selectedLog.performedByUser?.email || "No email"}</span>
+                    <span className="text-xs text-slate-500 tabular-nums">{selectedLog.performedByUser?.email || "No email"}</span>
                   </div>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800">
+                  <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800">
                     {selectedLog.userRole || selectedLog.performedByUser?.role || "GUEST"}
                   </span>
                 </div>
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Audit Details</span>
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 text-slate-800 leading-relaxed max-h-48 overflow-y-auto whitespace-pre-wrap font-mono text-[11px]">
+                <span className="text-xs font-bold text-slate-400 block mb-1">Audit Details</span>
+                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 text-slate-800 leading-relaxed max-h-48 overflow-y-auto whitespace-pre-wrap tabular-nums text-xs">
                   {selectedLog.details}
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
+              <div className="flex items-center justify-between text-xs text-slate-400 pt-1">
                 <span>Record ID: <code className="text-slate-600">{selectedLog.id}</code></span>
                 <span>IP: <code className="text-slate-600">{selectedLog.ipAddress || "Internal"}</code></span>
               </div>

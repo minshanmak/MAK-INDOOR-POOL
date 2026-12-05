@@ -238,7 +238,7 @@ export default function WalkInSheetModal({
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-sky-50/50">
           <div>
-            <h3 className="text-base font-extrabold text-slate-900 tracking-tight">
+            <h3 className="text-base font-bold text-slate-900 tracking-tight">
               Walk-in Admission
             </h3>
             <p className="text-xs text-slate-500 font-medium">
@@ -307,7 +307,7 @@ export default function WalkInSheetModal({
                   <div className="flex items-center justify-between p-3.5 rounded-2xl bg-sky-50 border border-sky-100 text-xs">
                     <span className="font-bold text-slate-700">Available Pool Capacity</span>
                     <span
-                      className={`font-mono font-bold px-2.5 py-0.5 rounded-full ${
+                      className={`tabular-nums font-bold px-2.5 py-0.5 rounded-full ${
                         remainingCapacity <= 3
                           ? "bg-rose-100 text-rose-800"
                           : remainingCapacity <= 8
@@ -363,7 +363,7 @@ export default function WalkInSheetModal({
                         >
                           <Minus className="w-4 h-4" />
                         </button>
-                        <span className="w-8 text-center font-mono font-bold text-slate-900 text-sm">
+                        <span className="w-8 text-center tabular-nums font-bold text-slate-900 text-sm">
                           {guestCount}
                         </span>
                         <button
@@ -385,7 +385,7 @@ export default function WalkInSheetModal({
                       <label className="block text-xs font-bold text-slate-800">
                         Duration:
                       </label>
-                      <span className="text-[11px] font-medium text-slate-500">
+                      <span className="text-xs font-medium text-slate-500">
                         Public cutoff {formatSlotTime(`${String(publicEndHour).padStart(2, "0")}:00`)}
                       </span>
                     </div>
@@ -413,7 +413,7 @@ export default function WalkInSheetModal({
                       })}
                     </div>
                     {nowMinutes + Math.round(durationHours * 60) > cutoffMinutes && (
-                      <p className="text-[11px] text-rose-600 font-semibold mt-1.5">
+                      <p className="text-xs text-rose-600 font-semibold mt-1.5">
                         Selected duration extends past public cutoff. Choose a shorter session.
                       </p>
                     )}
@@ -422,10 +422,10 @@ export default function WalkInSheetModal({
                   {/* Price Preview */}
                   <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between">
                     <div>
-                      <span className="text-[11px] text-slate-500 font-medium block">
+                      <span className="text-xs text-slate-500 font-medium block">
                         Calculated Charge ({guestCount} × ₹{pricePerHour} × {durationHours}h)
                       </span>
-                      <span className="text-xl font-mono font-bold text-slate-900">
+                      <span className="text-2xl tabular-nums font-bold text-slate-900">
                         ₹{totalPrice}
                       </span>
                     </div>
@@ -450,8 +450,8 @@ export default function WalkInSheetModal({
                 <div className="space-y-5">
                   <div className="p-4 rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-between">
                     <div>
-                      <span className="text-[11px] text-slate-500 font-medium block">Total Payable Now</span>
-                      <span className="text-2xl font-mono font-bold text-[#0284C7]">₹{totalPrice}</span>
+                      <span className="text-xs text-slate-500 font-medium block">Total Payable Now</span>
+                      <span className="text-2xl tabular-nums font-bold text-[#0284C7]">₹{totalPrice}</span>
                     </div>
                     <div className="text-right text-xs">
                       <span className="font-bold text-slate-900 block">{guestCount} Swimmers</span>
@@ -497,7 +497,7 @@ export default function WalkInSheetModal({
                   <div className="space-y-3 pt-2 border-t border-slate-100">
                     {catalog.length > 0 && (
                       <div className="space-y-2">
-                        <label className="block text-[11px] font-bold text-slate-700">
+                        <label className="block text-xs font-bold text-slate-700">
                           Counter Rentals, Sales &amp; Locker Deposits (Optional):
                         </label>
                         <AddonPickerGrid
@@ -510,7 +510,7 @@ export default function WalkInSheetModal({
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
                           Name (Optional):
                         </label>
                         <input
@@ -522,7 +522,7 @@ export default function WalkInSheetModal({
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
                           Phone (Optional):
                         </label>
                         <input
@@ -530,11 +530,11 @@ export default function WalkInSheetModal({
                           placeholder="10-digit"
                           value={customerPhone}
                           onChange={(e) => setCustomerPhone(e.target.value)}
-                          className="w-full min-h-[40px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-semibold text-slate-800"
+                          className="w-full min-h-[40px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs tabular-nums font-semibold text-slate-800"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
                           Locker / Band #:
                         </label>
                         <input
@@ -542,7 +542,7 @@ export default function WalkInSheetModal({
                           placeholder="e.g. L-12"
                           value={lockerNumber}
                           onChange={(e) => setLockerNumber(e.target.value)}
-                          className="w-full min-h-[40px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-800"
+                          className="w-full min-h-[40px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs tabular-nums font-bold text-slate-800"
                         />
                       </div>
                     </div>
@@ -575,7 +575,7 @@ export default function WalkInSheetModal({
                     <CheckCircle2 className="w-8 h-8" />
                   </div>
                   <div>
-                    <h4 className="text-base font-extrabold text-slate-900">
+                    <h4 className="text-base font-bold text-slate-900">
                       {createdWalkIn?.isOffline ? "Saved to Offline Queue" : "Admission Successful!"}
                     </h4>
                     <p className="text-xs text-slate-500 mt-1">
@@ -584,7 +584,7 @@ export default function WalkInSheetModal({
                         : `${guestCount} swimmers admitted for ${durationHours} hour(s). Session timer is now running.`}
                     </p>
                   </div>
-                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs font-mono font-semibold text-slate-700">
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs tabular-nums font-semibold text-slate-700">
                     Collected ₹{totalPrice} via {paymentMethod}
                     {addonDepositTotal > 0 ? ` (Includes ₹${addonDepositTotal} refundable deposit)` : ""}
                   </div>

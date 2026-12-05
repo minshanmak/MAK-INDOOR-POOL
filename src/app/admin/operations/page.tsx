@@ -464,7 +464,7 @@ function AdminCounterDashboardContent() {
   if (loading) {
     return (
       <div className="min-h-[420px] flex flex-col items-center justify-center gap-3 bg-white rounded-xl p-8 border border-slate-200">
-        <div className="w-7 h-7 border-2 border-[#0284C7] border-t-transparent rounded-full animate-spin" />
+        <div className="w-7 h-7 border-2 border-[#245bcb] border-t-transparent rounded-full animate-spin" />
         <p className="text-xs font-medium text-slate-500">Loading counter operations...</p>
       </div>
     );
@@ -530,7 +530,7 @@ function AdminCounterDashboardContent() {
           <button
             type="button"
             onClick={() => fetchDashboardMetrics()}
-            className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-semibold shrink-0"
+            className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold shrink-0"
           >
             Retry
           </button>
@@ -548,7 +548,7 @@ function AdminCounterDashboardContent() {
           </div>
           <Link
             href="/admin/settings"
-            className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[11px] font-semibold shrink-0"
+            className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold shrink-0"
           >
             Manage
           </Link>
@@ -568,188 +568,138 @@ function AdminCounterDashboardContent() {
           </div>
           <Link
             href="/admin/offline"
-            className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[11px] font-semibold transition shrink-0"
+            className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold transition shrink-0"
           >
             Open Sync Queue ({pendingSyncCount})
           </Link>
         </div>
       )}
 
-      {/* Top Operations Header & Counter Toolbar */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-4 py-3.5 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
-          {/* Status Summary */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span
-                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                  currentMode === "PUBLIC"
-                    ? "bg-emerald-500"
-                    : currentMode === "PRIVATE"
-                    ? "bg-indigo-600"
-                    : "bg-slate-400"
-                }`}
-              />
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-base font-bold text-slate-900 tracking-tight">
-                    {currentMode === "PUBLIC"
-                      ? "Public Swimming"
-                      : currentMode === "PRIVATE"
-                      ? "Private Family Session"
-                      : "Pool Closed"}
-                  </h1>
-                  <span className="text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
-                    {currentTimeStr} IST
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 truncate mt-0.5">{modeChangeInfo}</p>
-              </div>
-            </div>
-
-            {/* Mobile-only sync/refresh cluster */}
-            <div className="flex lg:hidden items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => fetchDashboardMetrics()}
-                disabled={refreshing}
-                className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
-                title="Refresh"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-[#0284C7]" : ""}`} />
-              </button>
-            </div>
-          </div>
-
-          {/* Action Toolbar */}
-          <div className="flex items-center flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setIsWalkInOpen(true)}
-              disabled={currentMode !== "PUBLIC" || maintenanceMode}
-              className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition ${
-                currentMode !== "PUBLIC" || maintenanceMode
-                  ? "bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed"
-                  : "bg-[#0284C7] hover:bg-[#0369a1] text-white shadow-sm"
+      {/* Top Operations Header matching Unified Admin Design */}
+      <header className="admin-page-head">
+        <div>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span className="admin-eyebrow tabular-nums">{todayStr} · {currentTimeStr} IST</span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
+                currentMode === "PUBLIC"
+                  ? "bg-emerald-50 text-emerald-700"
+                  : currentMode === "PRIVATE"
+                  ? "bg-indigo-50 text-indigo-700"
+                  : "bg-slate-100 text-[#55657a]"
               }`}
             >
-              <UserCheck className="w-3.5 h-3.5" />
-              <span>Walk-in</span>
-            </button>
+              {currentMode === "PUBLIC"
+                ? "Public session"
+                : currentMode === "PRIVATE"
+                ? "Private family session"
+                : "Pool closed"}
+            </span>
+          </div>
+          <h1 className="admin-title">Live operations</h1>
+          <p className="text-xs text-[#55657a] mt-0.5">{modeChangeInfo}</p>
+        </div>
 
+        <div className="flex items-center gap-2 flex-wrap">
+          <Link href="/admin/scan" className="admin-btn-secondary">
+            <QrCode className="w-4 h-4 text-[#55657a]" />
+            <span>Scan QR</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => setIsStaffBookingOpen(true)}
+            className="admin-btn-secondary"
+          >
+            <Calendar className="w-4 h-4 text-[#55657a]" />
+            <span>New booking</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsWalkInOpen(true)}
+            disabled={currentMode !== "PUBLIC" || maintenanceMode}
+            className="admin-btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <UserCheck className="w-4 h-4" />
+            <span>Admit walk-in</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Secondary Counter Tools + Workspace Switcher */}
+      <div className="admin-card p-3 sm:px-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="admin-tabs">
             <button
               type="button"
-              onClick={() => setIsStaffBookingOpen(true)}
-              className="h-9 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition"
+              data-active={workspaceTab === "LIVE"}
+              onClick={() => setWorkspaceTab("LIVE")}
+              className="admin-tab inline-flex items-center gap-1.5"
             >
-              <Calendar className="w-3.5 h-3.5 text-slate-500" />
-              <span>Booking</span>
+              <Activity className="w-3.5 h-3.5" />
+              <span>Live pool control ({activeSessions.length})</span>
             </button>
-
-            <Link
-              href="/admin/scan"
-              className="h-9 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            <button
+              type="button"
+              data-active={workspaceTab === "WALKINS_LEDGER"}
+              onClick={() => setWorkspaceTab("WALKINS_LEDGER")}
+              className="admin-tab inline-flex items-center gap-1.5"
             >
-              <QrCode className="w-3.5 h-3.5 text-slate-500" />
-              <span>Scan QR</span>
-            </Link>
+              <UserCheck className="w-3.5 h-3.5" />
+              <span>Walk-ins ledger ({walkInsList.length})</span>
+            </button>
+          </div>
 
+          <div className="flex items-center flex-wrap gap-1.5">
             <button
               type="button"
               onClick={() => handleOpenPosModal(null)}
-              className="h-9 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition"
+              className="h-9 px-3 bg-white hover:border-[#8ca7c6] text-[#182638] border border-[#dfe6ed] rounded-[10px] text-xs font-semibold inline-flex items-center gap-1.5 transition"
             >
-              <ShoppingBag className="w-3.5 h-3.5 text-[#0284C7]" />
+              <ShoppingBag className="w-3.5 h-3.5 text-[#245bcb]" />
               <span>Counter POS</span>
             </button>
-
             <button
               type="button"
               onClick={() => setIsHeldDepositsOpen(true)}
-              className="h-9 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition"
+              className="h-9 px-3 bg-white hover:border-[#8ca7c6] text-[#182638] border border-[#dfe6ed] rounded-[10px] text-xs font-semibold inline-flex items-center gap-1.5 transition"
             >
               <Hourglass className="w-3.5 h-3.5 text-amber-600" />
               <span>Deposits</span>
             </button>
-
             <button
               type="button"
               onClick={() => setIsHoldOpen(true)}
-              className="h-9 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition"
+              className="h-9 px-3 bg-white hover:border-[#8ca7c6] text-[#182638] border border-[#dfe6ed] rounded-[10px] text-xs font-semibold inline-flex items-center gap-1.5 transition"
             >
-              <PhoneCall className="w-3.5 h-3.5 text-slate-500" />
-              <span>Hold Slot</span>
+              <PhoneCall className="w-3.5 h-3.5 text-[#55657a]" />
+              <span>Hold slot</span>
             </button>
-
             <button
               type="button"
               onClick={() => setIsClosingOpen(true)}
-              className="h-9 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition"
+              className="h-9 px-3 bg-white hover:border-[#8ca7c6] text-[#182638] border border-[#dfe6ed] rounded-[10px] text-xs font-semibold inline-flex items-center gap-1.5 transition"
             >
-              <Coins className="w-3.5 h-3.5 text-slate-500" />
-              <span>Cash Balance</span>
+              <Coins className="w-3.5 h-3.5 text-[#55657a]" />
+              <span>Cash balance</span>
             </button>
-
             <button
               type="button"
               onClick={() => setIsWaterLogOpen(true)}
-              className="h-9 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition"
+              className="h-9 px-3 bg-white hover:border-[#8ca7c6] text-[#182638] border border-[#dfe6ed] rounded-[10px] text-xs font-semibold inline-flex items-center gap-1.5 transition"
             >
-              <Droplets className="w-3.5 h-3.5 text-slate-500" />
-              <span>Log Water</span>
+              <Droplets className="w-3.5 h-3.5 text-[#55657a]" />
+              <span>Log water</span>
             </button>
-
             <button
               type="button"
               onClick={() => fetchDashboardMetrics()}
               disabled={refreshing}
-              className="hidden lg:inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 transition"
+              className="h-9 w-9 inline-flex items-center justify-center rounded-[10px] border border-[#dfe6ed] text-[#55657a] hover:text-[#182638] hover:border-[#8ca7c6] transition"
               title={isOnline ? "Synced — Refresh data" : "Offline — Retry"}
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-[#0284C7]" : ""}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-[#245bcb]" : ""}`} />
             </button>
           </div>
-        </div>
-
-        {/* Workspace Navigation Tabs */}
-        <div className="px-4 sm:px-5 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between">
-          <div className="flex items-center gap-5 text-xs">
-            <button
-              type="button"
-              onClick={() => setWorkspaceTab("LIVE")}
-              className={`py-2.5 font-semibold border-b-2 transition inline-flex items-center gap-1.5 ${
-                workspaceTab === "LIVE"
-                  ? "border-[#0284C7] text-slate-900"
-                  : "border-transparent text-slate-500 hover:text-slate-800"
-              }`}
-            >
-              <Activity className="w-3.5 h-3.5" />
-              <span>Live Pool Control</span>
-              <span className="px-1.5 py-0.5 rounded bg-slate-200/80 text-slate-700 font-mono text-[10px]">
-                {activeSessions.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setWorkspaceTab("WALKINS_LEDGER")}
-              className={`py-2.5 font-semibold border-b-2 transition inline-flex items-center gap-1.5 ${
-                workspaceTab === "WALKINS_LEDGER"
-                  ? "border-[#0284C7] text-slate-900"
-                  : "border-transparent text-slate-500 hover:text-slate-800"
-              }`}
-            >
-              <UserCheck className="w-3.5 h-3.5" />
-              <span>Walk-ins Ledger</span>
-              <span className="px-1.5 py-0.5 rounded bg-slate-200/80 text-slate-700 font-mono text-[10px]">
-                {walkInsList.length}
-              </span>
-            </button>
-          </div>
-
-          <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
-            <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? "bg-emerald-500" : "bg-amber-500"}`} />
-            {isOnline ? "Live" : "Offline"}
-          </span>
         </div>
       </div>
 
@@ -821,13 +771,13 @@ function AdminCounterDashboardContent() {
           {waterLogDue && (
             <div className="px-3.5 py-2 bg-sky-50 border border-sky-200 rounded-xl flex items-center justify-between text-xs text-sky-900">
               <div className="flex items-center gap-2 font-medium">
-                <Droplets className="w-4 h-4 text-[#0284C7] shrink-0" />
+                <Droplets className="w-4 h-4 text-[#245bcb] shrink-0" />
                 <span>Water chlorine &amp; pH reading is due now.</span>
               </div>
               <button
                 type="button"
                 onClick={() => setIsWaterLogOpen(true)}
-                className="px-2.5 py-1 bg-[#0284C7] hover:bg-[#0369a1] text-white rounded-lg text-[11px] font-semibold"
+                className="px-2.5 py-1 bg-[#245bcb] hover:bg-[#184ba9] text-white rounded-lg text-xs font-semibold"
               >
                 Log water
               </button>
@@ -843,7 +793,7 @@ function AdminCounterDashboardContent() {
               <button
                 type="button"
                 onClick={() => setIsWaterLogOpen(true)}
-                className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-semibold"
+                className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold"
               >
                 Re-test
               </button>
@@ -861,7 +811,7 @@ function AdminCounterDashboardContent() {
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div className="flex items-baseline gap-2">
                   <span className="text-xs font-semibold text-slate-500">Occupancy</span>
-                  <span className="text-2xl font-bold text-slate-900 font-mono tabular-nums">
+                  <span className="text-2xl font-bold text-slate-900 tabular-nums">
                     {publicGauge.currentSwimmers}
                     <span className="text-sm font-medium text-slate-400"> / {publicGauge.maxCapacity}</span>
                   </span>
@@ -885,7 +835,7 @@ function AdminCounterDashboardContent() {
                   if (cell.isOccupied) {
                     if (cell.colorTier === "red") cellClass = "bg-rose-500";
                     else if (cell.colorTier === "amber") cellClass = "bg-amber-500";
-                    else cellClass = "bg-[#0284C7]";
+                    else cellClass = "bg-[#245bcb]";
                   }
 
                   return (
@@ -904,9 +854,9 @@ function AdminCounterDashboardContent() {
                 const hardCapStart = Math.max(busyStart, Math.floor(publicGauge.maxCapacity * 0.92) + 1);
                 const busyEnd = Math.max(busyStart, hardCapStart - 1);
                 return (
-                  <div className="flex items-center gap-4 text-[11px] text-slate-400">
+                  <div className="flex items-center gap-4 text-xs text-slate-400">
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-sm bg-[#0284C7]" />
+                      <span className="w-2 h-2 rounded-sm bg-[#245bcb]" />
                       1–{normalEnd} normal
                     </span>
                     <span className="inline-flex items-center gap-1.5">
@@ -925,14 +875,14 @@ function AdminCounterDashboardContent() {
             <div className="space-y-3">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 block">
+                  <span className="text-xs font-semibold text-indigo-600 block">
                     Exclusive Private Session
                   </span>
-                  <h2 className="text-lg font-bold text-slate-900">
+                  <h2 className="text-base font-bold text-slate-900">
                     {privateModeStatus ? privateModeStatus.customerName : "No Active Private Booking"}
                   </h2>
                   {privateModeStatus && (
-                    <p className="text-xs text-slate-500 font-mono">
+                    <p className="text-xs text-slate-500 tabular-nums">
                       {privateModeStatus.startTime} – {privateModeStatus.endTime} IST · {privateModeStatus.bookingId}
                     </p>
                   )}
@@ -940,7 +890,7 @@ function AdminCounterDashboardContent() {
 
                 {privateModeStatus?.balanceDue > 0 && (
                   <div className="flex items-center gap-2 bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-lg text-xs">
-                    <span className="font-mono font-bold text-rose-700">Due ₹{privateModeStatus.balanceDue}</span>
+                    <span className="tabular-nums font-bold text-rose-700">Due ₹{privateModeStatus.balanceDue}</span>
                     <button
                       type="button"
                       onClick={() =>
@@ -951,7 +901,7 @@ function AdminCounterDashboardContent() {
                           method: "CASH",
                         })
                       }
-                      className="px-2 py-0.5 bg-rose-600 hover:bg-rose-700 text-white rounded text-[11px] font-semibold"
+                      className="px-2 py-0.5 bg-rose-600 hover:bg-rose-700 text-white rounded text-xs font-semibold"
                     >
                       Collect
                     </button>
@@ -971,23 +921,23 @@ function AdminCounterDashboardContent() {
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 text-xs">
                     <div>
                       <span className="text-slate-400 block">Swimmers</span>
-                      <span className="font-mono font-bold text-slate-900">
+                      <span className="tabular-nums font-bold text-slate-900">
                         {privateModeStatus.guestCount} / {publicGauge.maxCapacity}
                       </span>
                     </div>
                     <div>
                       <span className="text-slate-400 block">Included</span>
-                      <span className="font-mono font-bold text-slate-900">
+                      <span className="tabular-nums font-bold text-slate-900">
                         {privateModeStatus.includedCount ?? 12} base
                       </span>
                     </div>
                     <div>
                       <span className="text-slate-400 block">Extra @ ₹{privateModeStatus.extraGuestRate ?? 100}/hr</span>
-                      <span className="font-mono font-bold text-slate-900">{privateModeStatus.extraGuests}</span>
+                      <span className="tabular-nums font-bold text-slate-900">{privateModeStatus.extraGuests}</span>
                     </div>
                     <div>
                       <span className="text-slate-400 block">Extra Billing</span>
-                      <span className="font-mono font-bold text-slate-900">₹{privateModeStatus.extraBillingAmount}</span>
+                      <span className="tabular-nums font-bold text-slate-900">₹{privateModeStatus.extraBillingAmount}</span>
                     </div>
                   </div>
 
@@ -996,7 +946,7 @@ function AdminCounterDashboardContent() {
                       <span>
                         Next: <strong className="text-slate-900">{privateModeStatus.nextBooking.customerName}</strong> ({privateModeStatus.nextBooking.guestCount} guests) at {privateModeStatus.nextBooking.startTime}
                       </span>
-                      <span className="text-[11px] text-indigo-700 font-medium">15m turnover buffer</span>
+                      <span className="text-xs text-indigo-700 font-medium">15m turnover buffer</span>
                     </div>
                   )}
                 </>
@@ -1012,11 +962,11 @@ function AdminCounterDashboardContent() {
           <div className="grid grid-cols-3 gap-3 text-xs">
             <div>
               <span className="text-slate-500 font-medium block">Cash Net</span>
-              <span className="text-lg font-bold text-slate-900 font-mono tabular-nums mt-0.5 block">
+              <span className="text-base font-bold text-slate-900 tabular-nums mt-0.5 block">
                 ₹{(metrics.todayCollections?.netCash ?? publicGauge.todayCash).toLocaleString("en-IN")}
               </span>
               {(publicGauge.cashOutflows ?? 0) > 0 && (
-                <span className="text-[10px] text-amber-700 block">
+                <span className="text-xs text-amber-700 block">
                   −₹{publicGauge.cashOutflows} out
                 </span>
               )}
@@ -1024,11 +974,11 @@ function AdminCounterDashboardContent() {
 
             <div>
               <span className="text-slate-500 font-medium block">UPI Net</span>
-              <span className="text-lg font-bold text-slate-900 font-mono tabular-nums mt-0.5 block">
+              <span className="text-base font-bold text-slate-900 tabular-nums mt-0.5 block">
                 ₹{(metrics.todayCollections?.netUpi ?? publicGauge.todayUpi).toLocaleString("en-IN")}
               </span>
               {(publicGauge.upiOutflows ?? 0) > 0 && (
-                <span className="text-[10px] text-amber-700 block">
+                <span className="text-xs text-amber-700 block">
                   −₹{publicGauge.upiOutflows} out
                 </span>
               )}
@@ -1036,11 +986,11 @@ function AdminCounterDashboardContent() {
 
             <div>
               <span className="text-slate-500 font-medium block">Today Net</span>
-              <span className="text-lg font-bold text-[#0284C7] font-mono tabular-nums mt-0.5 block">
+              <span className="text-base font-bold text-[#245bcb] tabular-nums mt-0.5 block">
                 ₹{publicGauge.todayTotal.toLocaleString("en-IN")}
               </span>
               {(metrics.todayCollections?.gateway ?? 0) > 0 && (
-                <span className="text-[10px] text-slate-400 block">
+                <span className="text-xs text-slate-400 block">
                   incl. ₹{(metrics.todayCollections?.gateway ?? 0).toLocaleString("en-IN")} online
                 </span>
               )}
@@ -1089,7 +1039,7 @@ function AdminCounterDashboardContent() {
               }
               return (
                 <table className="w-full text-left text-xs text-slate-700">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500">
                     <tr>
                       <th className="px-4 py-2.5">Status</th>
                       <th className="px-4 py-2.5">Swimmers / Locker</th>
@@ -1124,16 +1074,16 @@ function AdminCounterDashboardContent() {
                             {w.customerName ? ` · ${w.customerName}` : ""}
                           </div>
                           {(w.customerPhone || w.lockerNumber || w.heldDepositAmount > 0) && (
-                            <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
-                              {w.customerPhone && <span className="font-mono">{w.customerPhone}</span>}
-                              {w.lockerNumber && <span className="font-mono text-slate-700">#{w.lockerNumber}</span>}
+                            <div className="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
+                              {w.customerPhone && <span className="tabular-nums">{w.customerPhone}</span>}
+                              {w.lockerNumber && <span className="tabular-nums text-slate-700">#{w.lockerNumber}</span>}
                               {w.heldDepositAmount > 0 && (
                                 <span className="text-indigo-700 font-medium">Dep ₹{w.heldDepositAmount}</span>
                               )}
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-2.5 font-mono text-slate-600 whitespace-nowrap">
+                        <td className="px-4 py-2.5 tabular-nums text-slate-600 whitespace-nowrap">
                           {formatPoolTime(new Date(w.checkInTime), true)}
                         </td>
                         <td className="px-4 py-2.5 whitespace-nowrap">{w.durationHours || 1} hr</td>
@@ -1141,21 +1091,21 @@ function AdminCounterDashboardContent() {
                           {w.status === "ACTIVE" ? (
                             w.isOverdue ? (
                               <div>
-                                <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-600 text-white">
+                                <span className="inline-flex px-2 py-0.5 rounded text-xs font-semibold bg-rose-600 text-white">
                                   Overdue +{w.overdueMinutes}m
                                 </span>
                                 {w.projectedOverstayCharge > 0 && (
-                                  <div className="text-[11px] font-semibold text-rose-700 font-mono mt-0.5">
+                                  <div className="text-xs font-semibold text-rose-700 tabular-nums mt-0.5">
                                     Due +₹{w.projectedOverstayCharge}
                                   </div>
                                 )}
                               </div>
                             ) : w.isGracePeriod ? (
-                              <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-800">
+                              <span className="inline-flex px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800">
                                 Grace ({w.overdueMinutes}m/5m)
                               </span>
                             ) : (
-                              <span className="text-slate-600 font-mono font-medium">
+                              <span className="text-slate-600 tabular-nums font-medium">
                                 {w.remainingMinutes}m left
                               </span>
                             )
@@ -1165,7 +1115,7 @@ function AdminCounterDashboardContent() {
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-2.5 font-semibold text-slate-900 font-mono tabular-nums">
+                        <td className="px-4 py-2.5 font-semibold text-slate-900 tabular-nums">
                           ₹{w.collectedAmount}
                         </td>
                         <td className="px-4 py-2.5 text-slate-600 font-medium">{w.paymentMethod}</td>
@@ -1188,7 +1138,7 @@ function AdminCounterDashboardContent() {
                                     ratePerHour: w.ratePerHour || metrics.defaultPublicRate || 150,
                                   })
                                 }
-                                className={`px-2.5 py-1 rounded-lg text-white font-semibold text-[11px] ${
+                                className={`px-2.5 py-1 rounded-lg text-white font-semibold text-xs ${
                                   w.isOverdue
                                     ? "bg-rose-600 hover:bg-rose-700"
                                     : "bg-slate-900 hover:bg-slate-800"
@@ -1218,13 +1168,13 @@ function AdminCounterDashboardContent() {
               <h2 className="text-sm font-bold text-slate-900">
                 Active Sessions ({activeSessions.length})
               </h2>
-              <span className="text-[11px] text-slate-500">Sorted by urgency</span>
+              <span className="text-xs text-slate-500">Sorted by urgency</span>
             </div>
 
             {activeSessions.length === 0 ? (
               <div className="p-8 text-center bg-white rounded-xl border border-slate-200 text-slate-500 space-y-1">
                 <p className="text-xs font-semibold text-slate-700">No swimmers currently in the pool.</p>
-                <p className="text-[11px] text-slate-400">Admit arrivals via Scan QR or + Walk-in above.</p>
+                <p className="text-xs text-slate-400">Admit arrivals via Scan QR or + Walk-in above.</p>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1249,7 +1199,7 @@ function AdminCounterDashboardContent() {
                             <h3 className="font-bold text-sm text-slate-900 truncate">
                               {session.customerName}
                             </h3>
-                            <p className="text-[11px] text-slate-500 mt-0.5">
+                            <p className="text-xs text-slate-500 mt-0.5">
                               {session.source === "WALKIN"
                                 ? "Walk-in"
                                 : session.source === "MEMBER"
@@ -1258,12 +1208,12 @@ function AdminCounterDashboardContent() {
                                 ? "Online Private"
                                 : "Online Public"}{" "}
                               · {session.guests} {session.guests === 1 ? "guest" : "guests"} ·{" "}
-                              <span className="font-mono">{session.startTime}–{session.plannedEndTime}</span>
+                              <span className="tabular-nums">{session.startTime}–{session.plannedEndTime}</span>
                             </p>
                           </div>
 
                           <span
-                            className={`px-2 py-0.5 rounded-md text-[11px] font-semibold shrink-0 ${
+                            className={`px-2 py-0.5 rounded-md text-xs font-semibold shrink-0 ${
                               isOverdue
                                 ? "bg-rose-100 text-rose-800"
                                 : session.isGracePeriod
@@ -1286,14 +1236,14 @@ function AdminCounterDashboardContent() {
                         session.lockerNumber ||
                         session.heldDepositAmount > 0 ||
                         session.balanceAmount > 0 ? (
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs">
                             {isOverdue && session.projectedOverstayCharge > 0 && (
-                              <span className="px-2 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-700 font-mono font-semibold">
+                              <span className="px-2 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-700 tabular-nums font-semibold">
                                 Overstay +₹{session.projectedOverstayCharge}
                               </span>
                             )}
                             {session.lockerNumber && (
-                              <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono">
+                              <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 tabular-nums">
                                 Locker #{session.lockerNumber}
                               </span>
                             )}
@@ -1360,7 +1310,7 @@ function AdminCounterDashboardContent() {
                             disabled={actionLoadingId === session.sessionId}
                             className="h-9 px-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition inline-flex items-center justify-center gap-1"
                           >
-                            <Plus className="w-3.5 h-3.5 text-[#0284C7]" />
+                            <Plus className="w-3.5 h-3.5 text-[#245bcb]" />
                             <span>{session.source === "WALKIN" ? "Extend" : "Manage"}</span>
                           </button>
                         )}
@@ -1390,7 +1340,7 @@ function AdminCounterDashboardContent() {
                   <h3 className="text-sm font-bold text-slate-900">Pending Balances</h3>
                   <p className="text-xs text-slate-500">Bookings awaiting arrival balance</p>
                 </div>
-                <span className="text-xs font-mono font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-lg">
+                <span className="text-xs tabular-nums font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-lg">
                   ₹{pendingBalancesList.reduce((sum: number, b: any) => sum + b.balanceDue, 0)} due
                 </span>
               </div>
@@ -1400,14 +1350,14 @@ function AdminCounterDashboardContent() {
                   <div key={item.id} className="py-2.5 flex items-center justify-between gap-3">
                     <div>
                       <span className="font-semibold text-slate-900 block">{item.customerName}</span>
-                      <span className="text-slate-500 text-[11px]">
+                      <span className="text-slate-500 text-xs">
                         {item.slotTime} · {item.guestCount} guests · {item.id}
                       </span>
                     </div>
                     <div className="flex items-center gap-3">
                       <div className="text-right">
-                        <span className="font-mono font-bold text-rose-700 block">₹{item.balanceDue}</span>
-                        <span className="text-[10px] text-slate-400">Paid ₹{item.advancePaid}</span>
+                        <span className="tabular-nums font-bold text-rose-700 block">₹{item.balanceDue}</span>
+                        <span className="text-xs text-slate-400">Paid ₹{item.advancePaid}</span>
                       </div>
                       <button
                         type="button"
@@ -1420,7 +1370,7 @@ function AdminCounterDashboardContent() {
                             method: "CASH",
                           });
                         }}
-                        className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold"
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
                       >
                         Collect
                       </button>
@@ -1598,7 +1548,7 @@ function AdminCounterDashboardContent() {
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
             <div className="w-full max-w-sm bg-white rounded-xl shadow-2xl border border-slate-200 p-5 space-y-4">
               <div>
-                <h3 className="text-base font-extrabold text-slate-900">Extend Walk-in Session</h3>
+                <h3 className="text-base font-bold text-slate-900">Extend Walk-in Session</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {extendTarget.session.customerName} ({extendTarget.session.guests} guests) &bull; Exit: {currentEndLabel} &rarr; {extendedEndLabel}
                 </p>
@@ -1611,7 +1561,7 @@ function AdminCounterDashboardContent() {
               )}
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1.5">Extra Time</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">Extra Time</label>
                 <div className="grid grid-cols-2 gap-2">
                   {[1, 2].map((hrs) => {
                     const allowed = isHrAllowed(hrs);
@@ -1636,14 +1586,14 @@ function AdminCounterDashboardContent() {
                   })}
                 </div>
                 {exceedsPublicCutoff && (
-                  <p className="text-[11px] text-amber-700 font-medium mt-1.5">
+                  <p className="text-xs text-amber-700 font-medium mt-1.5">
                     Extension would cross the {formatSlotTime(`${String(publicEndHourNum).padStart(2, "0")}:00`)} public session cutoff.
                   </p>
                 )}
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1.5">Payment Method</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">Payment Method</label>
                 <div className="grid grid-cols-2 gap-2">
                   {(["CASH", "UPI"] as const).map((m) => (
                     <button
@@ -1652,7 +1602,7 @@ function AdminCounterDashboardContent() {
                       onClick={() => setExtendTarget((p) => (p ? { ...p, method: m } : null))}
                       className={`min-h-[40px] rounded-xl border text-xs font-bold ${
                         extendTarget.method === m
-                          ? "bg-[#0284C7] text-white border-[#0284C7]"
+                          ? "bg-[#245bcb] text-white border-[#245bcb]"
                           : "bg-slate-50 text-slate-700 border-slate-200"
                       }`}
                     >
@@ -1664,7 +1614,7 @@ function AdminCounterDashboardContent() {
 
               <div className="p-3 rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-600">Additional Charge</span>
-                <span className="font-mono font-bold text-base text-[#0284C7]">
+                <span className="tabular-nums font-bold text-base text-[#245bcb]">
                   ₹
                   {Math.round(
                     extendTarget.session.guests *
@@ -1689,7 +1639,7 @@ function AdminCounterDashboardContent() {
                   type="button"
                   onClick={handleConfirmWalkInExtend}
                   disabled={actionLoadingId === extendTarget.session.sessionId || exceedsPublicCutoff}
-                  className="min-h-[42px] rounded-xl bg-[#0284C7] hover:bg-[#0369a1] disabled:opacity-60 text-white text-xs font-bold"
+                  className="min-h-[42px] rounded-xl bg-[#245bcb] hover:bg-[#184ba9] disabled:opacity-60 text-white text-xs font-bold"
                 >
                   {actionLoadingId === extendTarget.session.sessionId
                     ? "Extending..."
@@ -1706,7 +1656,7 @@ function AdminCounterDashboardContent() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
           <div className="w-full max-w-sm bg-white rounded-xl shadow-2xl border border-slate-200 p-5 space-y-4">
             <div>
-              <h3 className="text-base font-extrabold text-slate-900">
+              <h3 className="text-base font-bold text-slate-900">
                 {collectBalanceTarget.fromCheckout ? "Settle Balance & Check Out" : "Collect Counter Balance"}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
@@ -1722,13 +1672,13 @@ function AdminCounterDashboardContent() {
 
             <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between text-xs">
               <span className="font-bold text-rose-800">Balance Due</span>
-              <span className="font-mono font-bold text-lg text-rose-700">
+              <span className="tabular-nums font-bold text-base text-rose-700">
                 ₹{collectBalanceTarget.balanceDue}
               </span>
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1.5">Payment Method</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">Payment Method</label>
               <div className="grid grid-cols-2 gap-2">
                 {(["CASH", "UPI"] as const).map((m) => (
                   <button

@@ -12,7 +12,7 @@ export default function AdminWalkinsRedirectPage() {
 
   return (
     <div className="min-h-[300px] flex flex-col items-center justify-center gap-2 text-xs text-slate-500 font-semibold">
-      <div className="w-6 h-6 border-2 border-[#1D68BD] border-t-transparent rounded-full animate-spin" />
+      <div className="w-6 h-6 border-2 border-[#245bcb] border-t-transparent rounded-full animate-spin" />
       <span>Redirecting to Live Operations &amp; Walk-ins...</span>
     </div>
   );

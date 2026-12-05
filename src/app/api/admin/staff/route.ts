@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/auth";
 import { hasPermission, parseUserPermissions, PERMISSIONS } from "@/lib/permissions";
 import { normalizeIndianPhone10 } from "@/lib/phone";
+import { isValidContactEmail } from "@/lib/settings-validation";
 
 const SAFE_USER_SELECT = {
   id: true,
@@ -36,6 +37,8 @@ export async function GET() {
   });
 
   return NextResponse.json({
+    currentUserRole: user.role,
+    currentUserId: user.userId,
     staff: staff.map((s) => ({
       ...s,
       permissions: parseUserPermissions(s.permissions),
@@ -317,6 +320,105 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, user: updated });
+  }
+
+  if (action === "UPDATE_PROFILE") {
+    if (!userId) {
+      return NextResponse.json({ error: "userId is required." }, { status: 400 });
+    }
+
+    const cleanName = typeof name === "string" ? name.trim() : "";
+    if (cleanName.length < 2 || cleanName.length > 80) {
+      return NextResponse.json(
+        { error: "Name must be between 2 and 80 characters." },
+        { status: 400 }
+      );
+    }
+
+    const rawEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+    if (rawEmail && !isValidContactEmail(rawEmail)) {
+      return NextResponse.json(
+        { error: "Please enter a valid email address (or leave blank)." },
+        { status: 400 }
+      );
+    }
+
+    const target = await prisma.user.findUnique({ where: { id: userId } });
+    if (!target) {
+      return NextResponse.json({ error: "Staff account not found." }, { status: 404 });
+    }
+    if (target.role === "SUPER_ADMIN" && user.role !== "SUPER_ADMIN") {
+      return NextResponse.json(
+        { error: "Forbidden: Only a Super Admin can edit a Super Admin account." },
+        { status: 403 }
+      );
+    }
+
+    let nextPhone = target.phone;
+    if (typeof phone === "string" && phone.trim()) {
+      const normPhone = normalizeIndianPhone10(phone);
+      if (!normPhone) {
+        return NextResponse.json(
+          { error: "Please provide a valid 10-digit mobile number." },
+          { status: 400 }
+        );
+      }
+      nextPhone = normPhone;
+    }
+
+    const dupChecks: any[] = [];
+    if (rawEmail) dupChecks.push({ email: rawEmail });
+    if (nextPhone !== target.phone) {
+      dupChecks.push(
+        { phone: nextPhone },
+        { phone: `+91${nextPhone}` },
+        { phone: `91${nextPhone}` }
+      );
+    }
+
+    if (dupChecks.length > 0) {
+      const conflict = await prisma.user.findFirst({
+        where: {
+          id: { not: target.id },
+          OR: dupChecks,
+        },
+      });
+      if (conflict) {
+        return NextResponse.json(
+          { error: "Another user with this phone or email already exists." },
+          { status: 400 }
+        );
+      }
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: userId },
+      data: {
+        name: cleanName,
+        email: rawEmail || null,
+        phone: nextPhone,
+      },
+      select: SAFE_USER_SELECT,
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        entityType: "USER",
+        entityId: updated.id,
+        action: "UPDATE",
+        performedByUserId: user.userId,
+        userRole: user.role,
+        details: `Updated profile details (${updated.name}, email: ${updated.email || "none"}, phone: ${updated.phone}) for ${target.role}.`,
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      user: {
+        ...updated,
+        permissions: parseUserPermissions(updated.permissions),
+      },
+    });
   }
 
   return NextResponse.json({ error: "Invalid action." }, { status: 400 });

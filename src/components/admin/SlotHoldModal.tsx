@@ -127,7 +127,7 @@ export default function SlotHoldModal({
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-sky-50/50 shrink-0">
           <div>
-            <h3 className="text-base font-extrabold text-slate-900 tracking-tight">
+            <h3 className="text-base font-bold text-slate-900 tracking-tight">
               {holdTtlMinutes}-Minute Soft Hold
             </h3>
             <p className="text-xs text-slate-500 font-medium">
@@ -151,7 +151,7 @@ export default function SlotHoldModal({
               <CheckCircle2 className="w-6 h-6" />
             </div>
             <div>
-              <h4 className="text-base font-extrabold text-slate-900">
+              <h4 className="text-base font-bold text-slate-900">
                 Slot Held for {effectiveTtl} Minutes
               </h4>
               <p className="text-xs text-slate-500 mt-1">
@@ -160,8 +160,8 @@ export default function SlotHoldModal({
               </p>
               {holdSuccess.holdToken && (
                 <div className="mt-3 p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Hold Reference Token</p>
-                  <p className="text-xs font-mono font-bold text-slate-800 select-all mt-0.5 break-all">{holdSuccess.holdToken}</p>
+                  <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Hold Reference Token</p>
+                  <p className="text-xs tabular-nums font-bold text-slate-800 select-all mt-0.5 break-all">{holdSuccess.holdToken}</p>
                 </div>
               )}
             </div>
@@ -183,7 +183,7 @@ export default function SlotHoldModal({
             )}
 
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-bold text-slate-700 mb-1">
                 Session Type
               </label>
               <div className="grid grid-cols-2 gap-2">
@@ -214,32 +214,32 @@ export default function SlotHoldModal({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-700 mb-1">
                   Start Time
                 </label>
                 <input
                   type="time"
                   value={startTime}
                   onChange={(e) => setStartTime(e.target.value)}
-                  className="w-full min-h-[44px] px-3 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-mono font-bold text-slate-900"
+                  className="w-full min-h-[44px] px-3 bg-slate-50 border border-slate-200 rounded-2xl text-xs tabular-nums font-bold text-slate-900"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-700 mb-1">
                   End Time
                 </label>
                 <input
                   type="time"
                   value={endTime}
                   onChange={(e) => setEndTime(e.target.value)}
-                  className="w-full min-h-[44px] px-3 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-mono font-bold text-slate-900"
+                  className="w-full min-h-[44px] px-3 bg-slate-50 border border-slate-200 rounded-2xl text-xs tabular-nums font-bold text-slate-900"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-700 mb-1">
                   Date
                 </label>
                 <input
@@ -247,11 +247,11 @@ export default function SlotHoldModal({
                   min={getPoolDate()}
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
-                  className="w-full min-h-[44px] px-3 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-mono font-bold text-slate-900"
+                  className="w-full min-h-[44px] px-3 bg-slate-50 border border-slate-200 rounded-2xl text-xs tabular-nums font-bold text-slate-900"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-700 mb-1">
                   Swimmers
                 </label>
                 <input
@@ -267,13 +267,13 @@ export default function SlotHoldModal({
                         : 1
                     );
                   }}
-                  className="w-full min-h-[44px] px-3 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-mono font-bold text-slate-900"
+                  className="w-full min-h-[44px] px-3 bg-slate-50 border border-slate-200 rounded-2xl text-xs tabular-nums font-bold text-slate-900"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-bold text-slate-700 mb-1">
                 Caller / Customer Name (Optional)
               </label>
               <input
@@ -298,21 +298,21 @@ export default function SlotHoldModal({
         {/* Active Soft Holds List with Early Release */}
         <div className="px-6 pb-5 pt-2 border-t border-slate-100 bg-slate-50/50 space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+            <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">
               Active Soft Holds ({activeHolds.length})
             </span>
             <button
               type="button"
               onClick={fetchActiveHolds}
               disabled={loadingHolds}
-              className="text-[11px] font-bold text-[#0284C7] hover:text-[#0369a1] flex items-center gap-1"
+              className="text-xs font-bold text-[#0284C7] hover:text-[#0369a1] flex items-center gap-1"
             >
               <RefreshCw className={`w-3 h-3 ${loadingHolds ? "animate-spin" : ""}`} />
               <span>Refresh</span>
             </button>
           </div>
           {activeHolds.length === 0 ? (
-            <p className="text-[11px] text-slate-400">No active phone enquiry holds right now.</p>
+            <p className="text-xs text-slate-400">No active phone enquiry holds right now.</p>
           ) : (
             <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
               {activeHolds.map((hold) => (
@@ -324,7 +324,7 @@ export default function SlotHoldModal({
                     <div className="font-bold text-slate-900 truncate">
                       {hold.callerName || "Phone Enquiry"} &bull; {hold.bookingType} ({hold.guestCount}p)
                     </div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-xs text-slate-500">
                       {hold.date} &bull; {formatSlotTime(hold.startTime)} – {formatSlotTime(hold.endTime)} &bull; Expires{" "}
                       {new Date(hold.expiresAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
                     </div>
@@ -333,7 +333,7 @@ export default function SlotHoldModal({
                     type="button"
                     onClick={() => handleReleaseHold(hold.holdToken)}
                     disabled={releasingToken === hold.holdToken}
-                    className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] shrink-0 flex items-center gap-1 disabled:opacity-50"
+                    className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs shrink-0 flex items-center gap-1 disabled:opacity-50"
                   >
                     <Trash2 className="w-3 h-3" />
                     <span>{releasingToken === hold.holdToken ? "..." : "Release"}</span>

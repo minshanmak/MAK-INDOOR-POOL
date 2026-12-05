@@ -164,9 +164,9 @@ describe("Counter POS Add-ons & Membership Pass Workflows", () => {
         })
       ).rejects.toThrow("already checked into the pool");
     } catch (err: any) {
-      // Outside public hours, during family session, or when live DB already has >=25 active walk-ins,
-      // eligibility guard should return a clear operational rejection message
-      expect(err.message).toMatch(/Public hours|private family session|maximum capacity/i);
+      // Outside public hours, during the final hour before cutoff, during family session,
+      // or when live DB already has >=25 active walk-ins, eligibility guard returns an operational rejection
+      expect(err.message).toMatch(/Public hours|Public swimming cutoff|private family session|maximum capacity/i);
     }
   });
 

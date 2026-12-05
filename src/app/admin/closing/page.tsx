@@ -354,78 +354,64 @@ function ClosingAndExpensesContent() {
   };
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto pb-12 text-slate-900">
-      {/* Header & Workspace Tabs */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h1 className="text-base font-bold text-slate-900 tracking-tight">
-              Daily Closing &amp; Expenses
-            </h1>
-            <p className="text-xs text-slate-500">
-              End-of-day register reconciliation and pool operating costs
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            {activeTab === "CLOSING" && (
-              <div className="flex items-center gap-1.5 text-xs">
-                <label className="font-medium text-slate-500">Date:</label>
-                <input
-                  type="date"
-                  value={targetDate}
-                  onChange={(e) => setTargetDate(e.target.value)}
-                  className="h-9 px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800"
-                />
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setNewExp((p) => ({
-                  ...p,
-                  expenseDate: targetDate || getPoolDate(),
-                }));
-                setIsAddExpenseOpen(true);
-              }}
-              className="h-9 px-3.5 bg-[#0284C7] hover:bg-[#0369a1] text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Log Expense</span>
-            </button>
-          </div>
+    <div className="admin-page space-y-5">
+      <header className="admin-page-head">
+        <div>
+          <p className="admin-eyebrow">End-of-day register reconciliation and operating costs</p>
+          <h1 className="admin-title">Closing &amp; expenses</h1>
         </div>
 
-        {/* Underline Tabs */}
-        <div className="px-4 sm:px-5 border-t border-slate-100 bg-slate-50/50 flex items-center gap-5 text-xs">
+        <div className="flex items-center gap-2 flex-wrap">
+          {activeTab === "CLOSING" && (
+            <div className="flex items-center gap-1.5 text-xs">
+              <label className="font-semibold text-[#55657a]">Date:</label>
+              <input
+                type="date"
+                value={targetDate}
+                onChange={(e) => setTargetDate(e.target.value)}
+                className="h-10 px-3 bg-white border border-[#dfe6ed] rounded-[10px] text-xs font-semibold text-[#182638] tabular-nums"
+              />
+            </div>
+          )}
+
           <button
             type="button"
+            onClick={() => {
+              setNewExp((p) => ({
+                ...p,
+                expenseDate: targetDate || getPoolDate(),
+              }));
+              setIsAddExpenseOpen(true);
+            }}
+            className="admin-btn-primary"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Log expense</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Workspace Tabs */}
+      <div className="admin-card p-3 flex items-center justify-between gap-3">
+        <div className="admin-tabs">
+          <button
+            type="button"
+            data-active={activeTab === "CLOSING"}
             onClick={() => setActiveTab("CLOSING")}
-            className={`py-2.5 font-semibold border-b-2 transition inline-flex items-center gap-1.5 ${
-              activeTab === "CLOSING"
-                ? "border-[#0284C7] text-slate-900"
-                : "border-transparent text-slate-500 hover:text-slate-800"
-            }`}
+            className="admin-tab inline-flex items-center gap-1.5"
           >
             <FileCheck2 className="w-3.5 h-3.5" />
-            <span>Daily Closing</span>
+            <span>Daily closing</span>
           </button>
 
           <button
             type="button"
+            data-active={activeTab === "EXPENSES"}
             onClick={() => setActiveTab("EXPENSES")}
-            className={`py-2.5 font-semibold border-b-2 transition inline-flex items-center gap-1.5 ${
-              activeTab === "EXPENSES"
-                ? "border-[#0284C7] text-slate-900"
-                : "border-transparent text-slate-500 hover:text-slate-800"
-            }`}
+            className="admin-tab inline-flex items-center gap-1.5"
           >
             <Receipt className="w-3.5 h-3.5" />
-            <span>Expense Tracker</span>
-            <span className="px-1.5 py-0.5 rounded bg-slate-200/80 text-slate-700 font-mono text-[10px]">
-              {expensesData.expenses.length}
-            </span>
+            <span>Expense tracker ({expensesData.expenses.length})</span>
           </button>
         </div>
       </div>
@@ -469,11 +455,11 @@ function ClosingAndExpensesContent() {
             <div className="lg:col-span-8 bg-white rounded-xl border border-slate-200 p-5 space-y-5">
               <div className="border-b border-slate-100 pb-3 flex justify-between items-center text-xs">
                 <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <FileCheck2 className="w-4 h-4 text-[#0284C7]" />
+                  <FileCheck2 className="w-4 h-4 text-[#245bcb]" />
                   Collection Reconciliation ({targetDate})
                 </h2>
                 {closingData?.closingRecord && (
-                  <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold uppercase px-2 py-0.5 rounded">
+                  <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold uppercase px-2 py-0.5 rounded">
                     {closingData.closingRecord.status} by{" "}
                     {closingData.closingRecord.closedByUser?.name || "Staff"}
                   </span>
@@ -483,36 +469,36 @@ function ClosingAndExpensesContent() {
               {/* Expected Summary Matrix (Blind until submitted or Owner views) */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs">
-                  <span className="text-slate-500 block text-[11px]">Expected Cash (Net)</span>
-                  <strong className="text-base text-slate-900 font-mono block mt-0.5 tabular-nums">
+                  <span className="text-slate-500 block text-xs">Expected Cash (Net)</span>
+                  <strong className="text-base text-slate-900 tabular-nums block mt-0.5 tabular-nums">
                     {hasClosingSubmitted || isOwnerOrAdmin
                       ? `₹${expectedCash.toLocaleString("en-IN")}`
                       : "Hidden until submit"}
                   </strong>
                   {(hasClosingSubmitted || isOwnerOrAdmin) && cashExpensesToday > 0 && (
-                    <span className="text-[10px] text-amber-700 block mt-0.5">
+                    <span className="text-xs text-amber-700 block mt-0.5">
                       After −₹{cashExpensesToday} drawer expense
                     </span>
                   )}
                 </div>
 
                 <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs">
-                  <span className="text-slate-500 block text-[11px]">Expected UPI (Net)</span>
-                  <strong className="text-base text-slate-900 font-mono block mt-0.5 tabular-nums">
+                  <span className="text-slate-500 block text-xs">Expected UPI (Net)</span>
+                  <strong className="text-base text-slate-900 tabular-nums block mt-0.5 tabular-nums">
                     {hasClosingSubmitted || isOwnerOrAdmin
                       ? `₹${expectedUpi.toLocaleString("en-IN")}`
                       : "Hidden until submit"}
                   </strong>
                   {(hasClosingSubmitted || isOwnerOrAdmin) && upiExpensesToday > 0 && (
-                    <span className="text-[10px] text-amber-700 block mt-0.5">
+                    <span className="text-xs text-amber-700 block mt-0.5">
                       After −₹{upiExpensesToday} drawer expense
                     </span>
                   )}
                 </div>
 
                 <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs">
-                  <span className="text-slate-500 block text-[11px]">Online Gateway</span>
-                  <strong className="text-base text-[#0284C7] font-mono block mt-0.5 tabular-nums">
+                  <span className="text-slate-500 block text-xs">Online Gateway</span>
+                  <strong className="text-base text-[#245bcb] tabular-nums block mt-0.5 tabular-nums">
                     {hasClosingSubmitted || isOwnerOrAdmin
                       ? `₹${expectedGateway.toLocaleString("en-IN")}`
                       : "Hidden until submit"}
@@ -532,10 +518,10 @@ function ClosingAndExpensesContent() {
                       required
                       value={actualCash}
                       onChange={(e) => setActualCash(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono font-semibold"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm tabular-nums font-semibold"
                     />
                     {(hasClosingSubmitted || isOwnerOrAdmin) && (
-                      <div className="mt-1 flex items-center gap-1 text-[11px]">
+                      <div className="mt-1 flex items-center gap-1 text-xs">
                         <span className="text-slate-500">Cash Variance:</span>
                         <strong className={cashVariance === 0 ? "text-emerald-700" : "text-rose-600"}>
                           ₹{cashVariance}
@@ -554,10 +540,10 @@ function ClosingAndExpensesContent() {
                       required
                       value={actualUpi}
                       onChange={(e) => setActualUpi(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono font-semibold"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm tabular-nums font-semibold"
                     />
                     {(hasClosingSubmitted || isOwnerOrAdmin) && (
-                      <div className="mt-1 flex items-center gap-1 text-[11px]">
+                      <div className="mt-1 flex items-center gap-1 text-xs">
                         <span className="text-slate-500">UPI Variance:</span>
                         <strong className={upiVariance === 0 ? "text-emerald-700" : "text-rose-600"}>
                           ₹{upiVariance}
@@ -575,7 +561,7 @@ function ClosingAndExpensesContent() {
                         ? `Mandatory Discrepancy Explanation (Net Variance: ₹${totalVariance}) *`
                         : "Discrepancy Explanation Required *"}
                     </label>
-                    <p className="text-[11px] text-amber-800">
+                    <p className="text-xs text-amber-800">
                       Rule: When physical cash or UPI differs from system net expectations, an audit explanation is required.
                     </p>
                     <textarea
@@ -604,7 +590,7 @@ function ClosingAndExpensesContent() {
                   <button
                     type="submit"
                     disabled={submittingClosing || (isClosingReviewed && !isOwnerOrAdmin)}
-                    className="flex-1 bg-[#0284C7] hover:bg-[#0369a1] disabled:opacity-50 text-white font-semibold py-2.5 px-4 rounded-lg text-xs transition"
+                    className="flex-1 bg-[#245bcb] hover:bg-[#184ba9] disabled:opacity-50 text-white font-semibold py-2.5 px-4 rounded-lg text-xs transition"
                   >
                     {submittingClosing
                       ? "Submitting..."
@@ -647,20 +633,20 @@ function ClosingAndExpensesContent() {
                 </div>
                 <div className="flex justify-between">
                   <span>Logged Expenses ({targetDate}):</span>
-                  <strong className="text-rose-600 font-mono">
+                  <strong className="text-rose-600 tabular-nums">
                     {totalDayExpenses > 0 ? `−₹${totalDayExpenses.toLocaleString("en-IN")}` : "₹0"}
                   </strong>
                 </div>
                 <div className="pt-2 border-t border-slate-100 flex justify-between text-sm font-bold text-slate-900">
                   <span>Net Expected Total:</span>
-                  <span className="text-[#0284C7] font-mono tabular-nums">
+                  <span className="text-[#245bcb] tabular-nums">
                     ₹{(expectedCash + expectedUpi + expectedGateway).toLocaleString("en-IN")}
                   </span>
                 </div>
               </div>
 
               {(cashExpensesToday > 0 || upiExpensesToday > 0) && (
-                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
                   <span className="font-semibold block">Drawer expenses deducted today:</span>
                   <span>
                     Cash −₹{cashExpensesToday} · UPI −₹{upiExpensesToday}
@@ -670,17 +656,17 @@ function ClosingAndExpensesContent() {
 
               {/* Recent Closings */}
               <div className="pt-3 border-t border-slate-100 space-y-2">
-                <span className="font-bold text-slate-700 block text-[11px]">Recent Daily Closings</span>
+                <span className="font-bold text-slate-700 block text-xs">Recent Daily Closings</span>
                 <div className="space-y-1 max-h-60 overflow-y-auto">
                   {closingData?.recentClosings?.map((rc: any) => (
                     <button
                       key={rc.id}
                       type="button"
                       onClick={() => setTargetDate(rc.date)}
-                      className="w-full text-left p-2 rounded-lg bg-slate-50 hover:bg-slate-100 flex justify-between items-center text-[11px] transition"
+                      className="w-full text-left p-2 rounded-lg bg-slate-50 hover:bg-slate-100 flex justify-between items-center text-xs transition"
                     >
                       <span className="font-semibold text-slate-800">{rc.date}</span>
-                      <span className="text-emerald-700 font-mono font-bold tabular-nums">
+                      <span className="text-emerald-700 tabular-nums font-bold tabular-nums">
                         ₹{rc.totalCollections?.toLocaleString("en-IN")}
                       </span>
                     </button>
@@ -696,81 +682,86 @@ function ClosingAndExpensesContent() {
       {activeTab === "EXPENSES" && (
         <div className="space-y-4">
           {/* Category Summary Strip */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <span className="text-slate-500 font-medium flex items-center gap-1.5">
-                <Wallet className="w-3.5 h-3.5 text-slate-400" />
-                Total Expenses
-              </span>
-              <span className="text-xl font-bold text-slate-900 font-mono tabular-nums block mt-1">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="admin-kpi">
+              <div className="flex items-center justify-between gap-2">
+                <span className="admin-kpi-icon violet">
+                  <Wallet className="w-4 h-4" />
+                </span>
+              </div>
+              <p className="mt-3.5 text-sm font-semibold text-[#55657a]">Total expenses</p>
+              <strong className="mt-0.5 text-2xl font-bold tracking-tight text-[#182638] tabular-nums">
                 ₹{expensesData.totalAmount.toLocaleString("en-IN")}
-              </span>
-              <span className="text-[11px] text-slate-400">
+              </strong>
+              <small className="mt-auto pt-3 text-xs text-[#55657a] tabular-nums">
                 {expensesData.expenses.length} recorded entries
-              </span>
+              </small>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <span className="text-slate-500 font-medium flex items-center gap-1.5">
-                <Zap className="w-3.5 h-3.5 text-amber-500" />
-                Electricity &amp; Water
-              </span>
-              <span className="text-xl font-bold text-slate-900 font-mono tabular-nums block mt-1">
+            <div className="admin-kpi">
+              <div className="flex items-center justify-between gap-2">
+                <span className="admin-kpi-icon apricot">
+                  <Zap className="w-4 h-4" />
+                </span>
+              </div>
+              <p className="mt-3.5 text-sm font-semibold text-[#55657a]">Electricity &amp; water</p>
+              <strong className="mt-0.5 text-2xl font-bold tracking-tight text-[#182638] tabular-nums">
                 ₹
                 {(
                   (expensesData.byCategory.ELECTRICITY || 0) +
                   (expensesData.byCategory.WATER_BILL || 0)
                 ).toLocaleString("en-IN")}
-              </span>
-              <span className="text-[11px] text-slate-400">Utilities in selected range</span>
+              </strong>
+              <small className="mt-auto pt-3 text-xs text-[#55657a]">Utilities in range</small>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <span className="text-slate-500 font-medium flex items-center gap-1.5">
-                <Droplets className="w-3.5 h-3.5 text-cyan-600" />
-                Chlorine &amp; Chemicals
-              </span>
-              <span className="text-xl font-bold text-slate-900 font-mono tabular-nums block mt-1">
+            <div className="admin-kpi">
+              <div className="flex items-center justify-between gap-2">
+                <span className="admin-kpi-icon blue">
+                  <Droplets className="w-4 h-4" />
+                </span>
+              </div>
+              <p className="mt-3.5 text-sm font-semibold text-[#55657a]">Chlorine &amp; chemicals</p>
+              <strong className="mt-0.5 text-2xl font-bold tracking-tight text-[#182638] tabular-nums">
                 ₹{(expensesData.byCategory.CHLORINE_CHEMICALS || 0).toLocaleString("en-IN")}
-              </span>
-              <span className="text-[11px] text-slate-400">Sanitization &amp; treatment</span>
+              </strong>
+              <small className="mt-auto pt-3 text-xs text-[#55657a]">Sanitization &amp; treatment</small>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <span className="text-slate-500 font-medium flex items-center gap-1.5">
-                <Wrench className="w-3.5 h-3.5 text-indigo-500" />
-                Paid from Drawer
-              </span>
-              <span className="text-xl font-bold text-rose-700 font-mono tabular-nums block mt-1">
+            <div className="admin-kpi">
+              <div className="flex items-center justify-between gap-2">
+                <span className="admin-kpi-icon rose">
+                  <Wrench className="w-4 h-4" />
+                </span>
+              </div>
+              <p className="mt-3.5 text-sm font-semibold text-[#55657a]">Paid from drawer</p>
+              <strong className="mt-0.5 text-2xl font-bold tracking-tight text-rose-700 tabular-nums">
                 ₹{expensesData.drawerOutflowTotal.toLocaleString("en-IN")}
-              </span>
-              <span className="text-[11px] text-slate-400">Deducted from counter till</span>
+              </strong>
+              <small className="mt-auto pt-3 text-xs text-[#55657a]">Deducted from till</small>
             </div>
           </div>
 
           {/* Filters & Ledger */}
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="admin-card overflow-hidden">
             <div className="p-4 border-b border-slate-100 space-y-3">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 {/* Date Presets */}
-                <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs w-fit">
+                <div className="admin-tabs">
                   {(
                     [
                       { id: "today", label: "Today" },
-                      { id: "7d", label: "7 Days" },
-                      { id: "month", label: "This Month" },
-                      { id: "all", label: "All Time" },
+                      { id: "7d", label: "7 days" },
+                      { id: "month", label: "This month" },
+                      { id: "all", label: "All time" },
                     ] as const
                   ).map((p) => (
                     <button
                       key={p.id}
                       type="button"
+                      data-active={datePreset === p.id}
                       onClick={() => applyExpensePreset(p.id)}
-                      className={`px-2.5 py-1 rounded-md font-semibold transition ${
-                        datePreset === p.id
-                          ? "bg-white text-slate-900 shadow-sm"
-                          : "text-slate-600 hover:text-slate-900"
-                      }`}
+                      className="admin-tab"
                     >
                       {p.label}
                     </button>
@@ -779,13 +770,13 @@ function ClosingAndExpensesContent() {
 
                 {/* Search */}
                 <div className="relative w-full lg:w-64 text-xs">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                  <Search className="w-3.5 h-3.5 text-[#55657a] absolute left-3 top-2.5 pointer-events-none" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search title, vendor or bill ref..."
-                    className="w-full h-9 pl-8 pr-3 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                    className="w-full h-9 pl-8 pr-3 bg-slate-50 border border-[#dfe6ed] rounded-[10px] text-xs"
                   />
                 </div>
               </div>
@@ -795,23 +786,23 @@ function ClosingAndExpensesContent() {
                 <button
                   type="button"
                   onClick={() => setCategoryFilter("ALL")}
-                  className={`px-2.5 py-1 rounded-md font-semibold border transition ${
+                  className={`px-3 py-1.5 rounded-lg font-semibold border transition ${
                     categoryFilter === "ALL"
-                      ? "bg-slate-900 text-white border-slate-900"
-                      : "bg-slate-50 text-slate-600 border-slate-200 hover:text-slate-900"
+                      ? "bg-[#245bcb] text-white border-[#245bcb]"
+                      : "bg-[#f7f9fc] text-[#55657a] border-[#dfe6ed] hover:text-[#182638]"
                   }`}
                 >
-                  All Categories
+                  All categories
                 </button>
                 {Object.entries(CATEGORY_META).map(([key, meta]) => (
                   <button
                     key={key}
                     type="button"
                     onClick={() => setCategoryFilter(key)}
-                    className={`px-2.5 py-1 rounded-md font-semibold border transition ${
+                    className={`px-3 py-1.5 rounded-lg font-semibold border transition ${
                       categoryFilter === key
-                        ? "bg-slate-900 text-white border-slate-900"
-                        : "bg-slate-50 text-slate-600 border-slate-200 hover:text-slate-900"
+                        ? "bg-[#245bcb] text-white border-[#245bcb]"
+                        : "bg-[#f7f9fc] text-[#55657a] border-[#dfe6ed] hover:text-[#182638]"
                     }`}
                   >
                     {meta.label}
@@ -821,15 +812,15 @@ function ClosingAndExpensesContent() {
             </div>
 
             {expensesLoading ? (
-              <div className="p-8 text-center text-xs text-slate-400">Loading expenses...</div>
+              <div className="p-8 text-center text-xs text-[#55657a]">Loading expenses...</div>
             ) : expensesData.expenses.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-400">
-                No expenses found for the selected filter. Click <strong>Log Expense</strong> to add one.
+              <div className="p-8 text-center text-xs text-[#55657a]">
+                No expenses found for the selected filter. Click <strong>Log expense</strong> to add one.
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-slate-700">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+                <table className="w-full text-left text-xs text-[#182638]">
+                  <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
                     <tr>
                       <th className="px-4 py-2.5">Date</th>
                       <th className="px-4 py-2.5">Category</th>
@@ -845,12 +836,12 @@ function ClosingAndExpensesContent() {
                       const meta = CATEGORY_META[exp.category] || CATEGORY_META.OTHER;
                       return (
                         <tr key={exp.id} className="hover:bg-slate-50/70">
-                          <td className="px-4 py-2.5 font-mono text-slate-600 whitespace-nowrap">
+                          <td className="px-4 py-2.5 tabular-nums text-slate-600 whitespace-nowrap">
                             {exp.expenseDate}
                           </td>
                           <td className="px-4 py-2.5 whitespace-nowrap">
                             <span
-                              className={`inline-flex px-2 py-0.5 rounded border text-[11px] font-semibold ${meta.badgeClass}`}
+                              className={`inline-flex px-2 py-0.5 rounded border text-xs font-semibold ${meta.badgeClass}`}
                             >
                               {meta.label}
                             </span>
@@ -858,7 +849,7 @@ function ClosingAndExpensesContent() {
                           <td className="px-4 py-2.5">
                             <div className="font-semibold text-slate-900">{exp.title}</div>
                             {(exp.vendor || exp.receiptRef || exp.notes) && (
-                              <div className="text-[11px] text-slate-500 mt-0.5">
+                              <div className="text-xs text-slate-500 mt-0.5">
                                 {[exp.vendor, exp.receiptRef ? `Ref: ${exp.receiptRef}` : null, exp.notes]
                                   .filter(Boolean)
                                   .join(" · ")}
@@ -868,7 +859,7 @@ function ClosingAndExpensesContent() {
                           <td className="px-4 py-2.5 whitespace-nowrap">
                             <span className="font-medium text-slate-700">{exp.paymentMethod}</span>
                             {exp.paidFromDrawer && (
-                              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-semibold">
+                              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
                                 Drawer
                               </span>
                             )}
@@ -876,7 +867,7 @@ function ClosingAndExpensesContent() {
                           <td className="px-4 py-2.5 text-slate-500">
                             {exp.recordedByUser?.name || "Staff"}
                           </td>
-                          <td className="px-4 py-2.5 text-right font-mono font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                          <td className="px-4 py-2.5 text-right tabular-nums font-bold text-slate-900 tabular-nums whitespace-nowrap">
                             ₹{exp.amount.toLocaleString("en-IN")}
                           </td>
                           {isOwnerOrAdmin && (
@@ -928,7 +919,7 @@ function ClosingAndExpensesContent() {
                   required
                   value={newExp.expenseDate}
                   onChange={(e) => setNewExp({ ...newExp, expenseDate: e.target.value })}
-                  className="w-full h-9 px-2.5 border border-slate-200 rounded-lg font-mono"
+                  className="w-full h-9 px-2.5 border border-slate-200 rounded-lg tabular-nums"
                 />
               </div>
               <div>
@@ -970,7 +961,7 @@ function ClosingAndExpensesContent() {
                   placeholder="0"
                   value={newExp.amount}
                   onChange={(e) => setNewExp({ ...newExp, amount: e.target.value })}
-                  className="w-full h-9 px-3 border border-slate-200 rounded-lg font-mono font-bold"
+                  className="w-full h-9 px-3 border border-slate-200 rounded-lg tabular-nums font-bold"
                 />
               </div>
               <div>
@@ -1006,7 +997,7 @@ function ClosingAndExpensesContent() {
                   <span className="font-semibold text-amber-900 block">
                     Paid out of counter till / drawer
                   </span>
-                  <span className="text-[11px] text-amber-800">
+                  <span className="text-xs text-amber-800">
                     Deducts this amount from {newExp.expenseDate}&apos;s expected {newExp.paymentMethod} closing total.
                   </span>
                 </div>
@@ -1031,7 +1022,7 @@ function ClosingAndExpensesContent() {
                   placeholder="e.g. INV-409"
                   value={newExp.receiptRef}
                   onChange={(e) => setNewExp({ ...newExp, receiptRef: e.target.value })}
-                  className="w-full h-9 px-3 border border-slate-200 rounded-lg font-mono"
+                  className="w-full h-9 px-3 border border-slate-200 rounded-lg tabular-nums"
                 />
               </div>
             </div>
@@ -1058,7 +1049,7 @@ function ClosingAndExpensesContent() {
               <button
                 type="submit"
                 disabled={savingExpense}
-                className="h-9 px-4 rounded-lg bg-[#0284C7] hover:bg-[#0369a1] text-white font-semibold disabled:opacity-50"
+                className="h-9 px-4 rounded-lg bg-[#245bcb] hover:bg-[#184ba9] text-white font-semibold disabled:opacity-50"
               >
                 {savingExpense ? "Saving..." : "Save Expense"}
               </button>

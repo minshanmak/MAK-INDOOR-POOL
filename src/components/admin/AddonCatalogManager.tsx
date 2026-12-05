@@ -264,7 +264,7 @@ export default function AddonCatalogManager({
           <span className="text-xs font-semibold text-slate-700">
             Quick templates
           </span>
-          <span className="text-[11px] text-slate-500">
+          <span className="text-xs text-slate-500">
             Add common counter items or load into the form below
           </span>
         </div>
@@ -309,7 +309,7 @@ export default function AddonCatalogManager({
                   <Plus className="w-3 h-3 text-[#1D68BD]" />
                 )}
                 <span>{preset.name}</span>
-                <span className="text-[11px] text-slate-400 tabular-nums">
+                <span className="text-xs text-slate-400 tabular-nums">
                   ₹{preset.unitPrice + preset.depositAmount}
                 </span>
               </button>
@@ -424,7 +424,7 @@ export default function AddonCatalogManager({
 
             {newAddon.trackStock && (
               <div className="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-xl border border-slate-200">
-                <label className="text-[11px] font-medium text-slate-500">Opening stock</label>
+                <label className="text-xs font-medium text-slate-500">Opening stock</label>
                 <input
                   type="number"
                   min={0}
@@ -434,7 +434,7 @@ export default function AddonCatalogManager({
                   }
                   className="w-16 px-2 py-0.5 border border-slate-200 rounded-lg font-semibold tabular-nums text-center"
                 />
-                <label className="text-[11px] font-medium text-slate-500 ml-1">Low alert at</label>
+                <label className="text-xs font-medium text-slate-500 ml-1">Low alert at</label>
                 <input
                   type="number"
                   min={0}
@@ -520,7 +520,7 @@ export default function AddonCatalogManager({
                   <div className="space-y-3">
                     <div className="grid grid-cols-1 sm:grid-cols-6 gap-2.5">
                       <div className="sm:col-span-2">
-                        <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        <label className="block text-xs font-medium text-slate-600 mb-1">
                           Name
                         </label>
                         <input
@@ -533,7 +533,7 @@ export default function AddonCatalogManager({
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        <label className="block text-xs font-medium text-slate-600 mb-1">
                           SKU
                         </label>
                         <input
@@ -549,7 +549,7 @@ export default function AddonCatalogManager({
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        <label className="block text-xs font-medium text-slate-600 mb-1">
                           Category
                         </label>
                         <select
@@ -568,7 +568,7 @@ export default function AddonCatalogManager({
                         </select>
                       </div>
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        <label className="block text-xs font-medium text-slate-600 mb-1">
                           Fee (₹)
                         </label>
                         <input
@@ -582,7 +582,7 @@ export default function AddonCatalogManager({
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        <label className="block text-xs font-medium text-slate-600 mb-1">
                           Deposit (₹)
                         </label>
                         <input
@@ -628,7 +628,7 @@ export default function AddonCatalogManager({
 
                         {editForm.trackStock && (
                           <div className="flex items-center gap-2 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200">
-                            <span className="text-[11px] font-medium text-slate-500">Stock</span>
+                            <span className="text-xs font-medium text-slate-500">Stock</span>
                             <input
                               type="number"
                               min={0}
@@ -638,7 +638,7 @@ export default function AddonCatalogManager({
                               }
                               className="w-16 px-1.5 py-0.5 bg-white border border-slate-300 rounded-lg font-semibold tabular-nums text-center"
                             />
-                            <span className="text-[11px] font-medium text-slate-500">Alert at</span>
+                            <span className="text-xs font-medium text-slate-500">Alert at</span>
                             <input
                               type="number"
                               min={0}
@@ -678,14 +678,14 @@ export default function AddonCatalogManager({
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-semibold text-slate-900 text-[13px]">{item.name}</span>
+                        <span className="font-semibold text-slate-900 text-sm">{item.name}</span>
                         {item.sku && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600 tabular-nums uppercase">
+                          <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-600 tabular-nums uppercase">
                             {item.sku}
                           </span>
                         )}
                         <span
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                          className={`px-2 py-0.5 rounded-md text-xs font-semibold ${
                             item.category === "SALE"
                               ? "bg-emerald-50 text-emerald-700"
                               : item.category === "RENTAL"
@@ -696,27 +696,27 @@ export default function AddonCatalogManager({
                           {item.category}
                         </span>
                         {item.trackLocker && (
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-sky-50 text-sky-700 border border-sky-200 inline-flex items-center gap-1">
+                          <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-sky-50 text-sky-700 border border-sky-200 inline-flex items-center gap-1">
                             <KeyRound className="w-3 h-3" />
                             Locker
                           </span>
                         )}
 
                         {stockStatus === "UNLIMITED" ? (
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-50 text-slate-500 border border-slate-200">
+                          <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-slate-50 text-slate-500 border border-slate-200">
                             Unlimited stock
                           </span>
                         ) : stockStatus === "OUT" ? (
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                          <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
                             Out of stock (0)
                           </span>
                         ) : stockStatus === "LOW" ? (
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 inline-flex items-center gap-1 tabular-nums">
+                          <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 inline-flex items-center gap-1 tabular-nums">
                             <AlertTriangle className="w-3 h-3" />
                             Low stock: {item.stockQty} left (threshold {item.lowStockThreshold})
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1 tabular-nums">
+                          <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1 tabular-nums">
                             <PackageCheck className="w-3 h-3" />
                             In stock: {item.stockQty}
                           </span>
@@ -732,7 +732,7 @@ export default function AddonCatalogManager({
                     <div className="flex items-center gap-1.5 flex-wrap">
                       {/* Quick Restock Controls */}
                       {item.trackStock && (
-                        <div className="inline-flex items-center border border-slate-200 rounded-xl overflow-hidden bg-slate-50 text-[11px] font-semibold tabular-nums mr-1">
+                        <div className="inline-flex items-center border border-slate-200 rounded-xl overflow-hidden bg-slate-50 text-xs font-semibold tabular-nums mr-1">
                           <button
                             type="button"
                             disabled={saving || item.stockQty <= 0}

@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { POOL_TIMEZONE } from "@/lib/timezone";
 import { hasPermission, PERMISSIONS, PermissionCode } from "@/lib/permissions";
 import MakLogo from "@/components/MakLogo";
+import "./admin.css";
 import {
   Waves,
   LayoutDashboard,
@@ -94,7 +95,7 @@ const PoolIstClock = React.memo(function PoolIstClock({ compact = false }: { com
   if (compact) {
     if (!clock.time) return null;
     return (
-      <span className="font-mono text-[11px] font-semibold text-slate-700 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md tabular-nums">
+      <span className="tabular-nums text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md tabular-nums">
         {clock.time}
       </span>
     );
@@ -104,7 +105,7 @@ const PoolIstClock = React.memo(function PoolIstClock({ compact = false }: { com
     <div className="px-2 py-2.5 flex flex-col items-center justify-center text-center">
       {/* Digital Time: e.g. 1:25 PM */}
       <div className="flex items-baseline justify-center gap-1.5 tabular-nums">
-        <span className="text-3xl sm:text-4xl font-extrabold text-[#0B2545] tracking-tight">
+        <span className="text-2xl font-bold text-[#0B2545] tracking-tight">
           {clock.clockTime || "--:--"}
         </span>
         <span className="text-base font-bold text-slate-500 tracking-wide">
@@ -345,7 +346,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center text-slate-600 text-xs font-semibold">
         <div className="flex items-center gap-2.5 bg-white px-5 py-3 rounded-xl shadow-sm border border-slate-200">
-          <div className="w-4 h-4 border-2 border-[#1D68BD] border-t-transparent rounded-full animate-spin" />
+          <div className="w-4 h-4 border-2 border-[#245bcb] border-t-transparent rounded-full animate-spin" />
           <span>Authenticating operations session...</span>
         </div>
       </div>
@@ -472,7 +473,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       : "Front Desk Staff";
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row text-slate-900 font-sans antialiased selection:bg-[#1D68BD] selection:text-white">
+    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row text-slate-900 font-sans antialiased selection:bg-[#245bcb] selection:text-white">
       {/* Mobile Header */}
       <div className="lg:hidden bg-white text-slate-900 px-4 py-3 flex justify-between items-center border-b border-slate-200 sticky top-0 z-50">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -481,7 +482,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <span className="font-bold text-sm tracking-tight block leading-tight text-slate-900 truncate">
               {poolName}
             </span>
-            <span className="text-[11px] text-slate-500 font-medium block leading-tight">
+            <span className="text-xs text-slate-500 font-medium block leading-tight">
               Admin Console
             </span>
           </div>
@@ -520,7 +521,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-5">
           {navigationGroups.map((group) => (
             <div key={group.label}>
-              <div className="px-2.5 mb-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+              <div className="px-2.5 mb-1.5 text-xs font-semibold text-[#55657a]">
                 {group.label}
               </div>
               <div className="space-y-0.5">
@@ -535,21 +536,22 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                       key={item.href}
                       href={item.href}
                       onClick={() => setSidebarOpen(false)}
-                      className={`flex items-center justify-between px-2.5 py-2 rounded-lg text-[13px] font-semibold transition-colors ${
+                      aria-current={isActive ? "page" : undefined}
+                      className={`flex items-center justify-between px-3 py-2 rounded-[10px] text-sm font-semibold transition-colors ${
                         isActive
-                          ? "bg-[#1D68BD] text-white shadow-sm"
-                          : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                          ? "bg-[#e9efff] text-[#245bcb]"
+                          : "text-[#55657a] hover:text-[#182638] hover:bg-slate-50"
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-white" : "text-slate-500"}`} />
+                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-[#245bcb]" : "text-[#55657a]"}`} />
                         <span className="truncate">{item.name}</span>
                       </div>
 
                       {item.badge !== undefined && item.badge > 0 && (
                         <span
-                          className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold leading-none tabular-nums ${
-                            isActive ? "bg-white text-[#1D68BD]" : "bg-rose-600 text-white"
+                          className={`px-1.5 py-0.5 rounded-full text-xs font-bold leading-none tabular-nums ${
+                            isActive ? "bg-white text-[#245bcb]" : "bg-rose-600 text-white"
                           }`}
                         >
                           {item.badge > 99 ? "99+" : item.badge}
@@ -563,13 +565,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           ))}
         </nav>
 
-        <div className="px-4 py-3 border-t border-slate-100 text-center text-[11px] text-slate-400 shrink-0">
+        <div className="px-4 py-3 border-t border-slate-100 text-center text-xs text-slate-400 shrink-0">
           Powered by{" "}
           <a
             href="https://mishga.in"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-slate-600 hover:text-[#1D68BD] hover:underline font-semibold transition-colors"
+            className="text-slate-600 hover:text-[#245bcb] hover:underline font-semibold transition-colors"
           >
             MishGa
           </a>
@@ -579,17 +581,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Clean Utility Top Bar */}
-        <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 lg:sticky lg:top-0 z-20">
-          <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-tight">
-              {headerInfo.title}
-            </h1>
-            <p className="text-xs text-slate-500 font-medium mt-0.5 truncate">
-              {headerInfo.subtitle}
-            </p>
+        <header className="bg-white border-b border-[#dfe6ed] px-4 sm:px-6 py-3 flex justify-between items-center gap-3 lg:sticky lg:top-0 z-20">
+          <div className="min-w-0 flex items-center gap-2 text-sm text-[#55657a]">
+            <LayoutDashboard className="w-4 h-4 shrink-0 text-[#55657a]" />
+            <Link href="/admin" className="hover:text-[#245bcb] font-medium transition-colors">
+              Workspace
+            </Link>
+            <ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+            <span className="font-semibold text-[#182638] truncate">{headerInfo.title}</span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+          <div className="flex items-center gap-2 shrink-0">
             {/* Notifications Bell */}
             <div className="relative">
               <button
@@ -604,7 +606,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               >
                 <Bell className="w-4 h-4" />
                 {notificationData.unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 px-1 min-w-[16px] h-4 bg-rose-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none tabular-nums">
+                  <span className="absolute -top-1 -right-1 px-1 min-w-[16px] h-4 bg-rose-600 text-white text-xs font-bold rounded-full flex items-center justify-center leading-none tabular-nums">
                     {notificationData.unreadCount > 9 ? "9+" : notificationData.unreadCount}
                   </span>
                 )}
@@ -619,7 +621,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                   <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-xl p-4 shadow-lg border border-slate-200 z-50 space-y-3">
                     <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
                       <div className="flex items-center gap-2">
-                        <Bell className="w-4 h-4 text-[#1D68BD]" />
+                        <Bell className="w-4 h-4 text-[#245bcb]" />
                         <span className="font-bold text-xs text-slate-900">
                           Operational Alerts ({notificationData.unreadCount})
                         </span>
@@ -627,7 +629,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                       <Link
                         href="/admin/notifications"
                         onClick={() => setNotificationsOpen(false)}
-                        className="text-xs font-semibold text-[#1D68BD] hover:underline"
+                        className="text-xs font-semibold text-[#245bcb] hover:underline"
                       >
                         View all
                       </Link>
@@ -638,7 +640,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                         <div className="p-6 text-center text-slate-500 text-xs">
                           <CheckCircle2 className="w-5 h-5 mx-auto text-emerald-500 mb-1.5" />
                           <p className="font-semibold text-slate-700">No active alerts</p>
-                          <p className="text-[11px] text-slate-400 mt-0.5">Operations running normally</p>
+                          <p className="text-xs text-slate-400 mt-0.5">Operations running normally</p>
                         </div>
                       ) : (
                         notificationData.notifications.slice(0, 4).map((n) => (
@@ -650,7 +652,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span
-                                className={`text-[11px] font-bold uppercase px-1.5 py-0.5 rounded ${
+                                className={`text-xs font-bold uppercase px-1.5 py-0.5 rounded ${
                                   n.priority === "URGENT"
                                     ? "bg-rose-100 text-rose-700"
                                     : "bg-slate-200 text-slate-700"
@@ -658,10 +660,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                               >
                                 {n.priority}
                               </span>
-                              <span className="text-[11px] text-slate-400 font-mono tabular-nums">{n.time}</span>
+                              <span className="text-xs text-slate-400 tabular-nums">{n.time}</span>
                             </div>
                             <h5 className="font-semibold text-xs text-slate-900 truncate">{n.title}</h5>
-                            <p className="text-[11px] text-slate-500 line-clamp-1">{n.message}</p>
+                            <p className="text-xs text-slate-500 line-clamp-1">{n.message}</p>
                           </Link>
                         ))
                       )}
@@ -718,7 +720,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                           <span className="font-bold text-xs text-slate-900 block truncate leading-tight">
                             {displayName}
                           </span>
-                          <span className="text-[11px] text-slate-500 font-medium block leading-tight mt-0.5">
+                          <span className="text-xs text-slate-500 font-medium block leading-tight mt-0.5">
                             {displayRole}
                           </span>
                         </div>

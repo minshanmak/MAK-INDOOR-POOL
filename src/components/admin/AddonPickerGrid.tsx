@@ -46,7 +46,7 @@ export default function AddonPickerGrid({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filter items..."
-              className="w-full pl-7 pr-2.5 py-1 bg-white border border-slate-200 rounded-lg text-[11px]"
+              className="w-full pl-7 pr-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs"
             />
           </div>
           {(["ALL", "SALE", "RENTAL", "DEPOSIT"] as const).map((tab) => (
@@ -54,7 +54,7 @@ export default function AddonPickerGrid({
               key={tab}
               type="button"
               onClick={() => setCatFilter(tab)}
-              className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${
+              className={`px-2 py-1 rounded-lg text-xs font-bold border ${
                 catFilter === tab
                   ? "bg-slate-900 text-white border-slate-900"
                   : "bg-white text-slate-600 border-slate-200"
@@ -87,8 +87,8 @@ export default function AddonPickerGrid({
             >
               <div className="min-w-0">
                 <div className="font-bold text-slate-900 truncate">{item.name}</div>
-                <div className="flex items-center gap-1.5 flex-wrap text-[10px] text-slate-500">
-                  <span className="font-mono font-bold text-slate-700">₹{unitSum}</span>
+                <div className="flex items-center gap-1.5 flex-wrap text-xs text-slate-500">
+                  <span className="tabular-nums font-bold text-slate-700">₹{unitSum}</span>
                   {item.depositAmount > 0 && <span>(+dep)</span>}
                   {item.trackStock && (
                     <span
@@ -115,7 +115,7 @@ export default function AddonPickerGrid({
                 >
                   -
                 </button>
-                <span className="w-5 text-center font-mono font-bold">{qty}</span>
+                <span className="w-5 text-center tabular-nums font-bold">{qty}</span>
                 <button
                   type="button"
                   disabled={isOut || atMax}

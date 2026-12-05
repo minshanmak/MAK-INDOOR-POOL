@@ -369,124 +369,133 @@ function AdminBookingsContent() {
   }, [bookings, todayStr]);
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto pb-12">
-      {/* 1. Fast Analysis KPI Summary Ribbon */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {/* Metric 1: Total Bookings */}
-        <div className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#1D68BD] flex items-center justify-center shrink-0">
-            <Calendar className="w-5 h-5" />
-          </div>
-          <div>
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-              Bookings in View
+    <div className="admin-page space-y-5">
+      <header className="admin-page-head">
+        <div>
+          <p className="admin-eyebrow">Manage public and exclusive family reservations</p>
+          <h1 className="admin-title">Bookings</h1>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Link href="/admin/scan" className="admin-btn-secondary">
+            <Camera className="w-4 h-4 text-[#55657a]" />
+            <span>Scan QR</span>
+          </Link>
+          {canCreateBooking && (
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(true)}
+              className="admin-btn-primary"
+            >
+              <Plus className="w-4 h-4" />
+              <span>New booking</span>
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* 1. Unified KPI Summary Ribbon */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="admin-kpi">
+          <div className="flex items-center justify-between gap-2">
+            <span className="admin-kpi-icon blue">
+              <Calendar className="w-4 h-4" />
             </span>
-            <div className="flex items-baseline gap-1.5 mt-0.5">
-              <span className="text-xl font-bold text-slate-900 tabular-nums">{metrics.totalCount}</span>
-              <span className="text-[11px] text-slate-500 font-medium">({metrics.todayCount} today)</span>
-            </div>
           </div>
+          <p className="mt-3.5 text-sm font-semibold text-[#55657a]">Bookings in view</p>
+          <strong className="mt-0.5 text-2xl font-bold tracking-tight text-[#182638] tabular-nums">
+            {metrics.totalCount}
+          </strong>
+          <small className="mt-auto pt-3 text-xs text-[#55657a] tabular-nums">
+            {metrics.todayCount} scheduled today
+          </small>
         </div>
 
-        {/* Metric 2: Expected Swimmers */}
-        <div className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-            <Users className="w-5 h-5" />
-          </div>
-          <div>
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-              Expected Guests
+        <div className="admin-kpi">
+          <div className="flex items-center justify-between gap-2">
+            <span className="admin-kpi-icon violet">
+              <Users className="w-4 h-4" />
             </span>
-            <div className="flex items-baseline gap-1.5 mt-0.5">
-              <span className="text-xl font-bold text-slate-900 tabular-nums">{metrics.totalGuests}</span>
-              <span className="text-[11px] text-slate-500 font-medium">swimmers</span>
-            </div>
           </div>
+          <p className="mt-3.5 text-sm font-semibold text-[#55657a]">Expected guests</p>
+          <strong className="mt-0.5 text-2xl font-bold tracking-tight text-[#182638] tabular-nums">
+            {metrics.totalGuests}
+          </strong>
+          <small className="mt-auto pt-3 text-xs text-[#55657a]">Total swimmers</small>
         </div>
 
-        {/* Metric 3: Admitted / In Pool */}
-        <div className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-            <CheckCircle2 className="w-5 h-5" />
-          </div>
-          <div>
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-              Admitted / In Pool
+        <div className="admin-kpi">
+          <div className="flex items-center justify-between gap-2">
+            <span className="admin-kpi-icon mint">
+              <CheckCircle2 className="w-4 h-4" />
             </span>
-            <div className="flex items-baseline gap-1.5 mt-0.5">
-              <span className="text-xl font-bold text-emerald-700 tabular-nums">{metrics.checkedInCount}</span>
-              <span className="text-[11px] text-emerald-600 font-medium">checked in</span>
-            </div>
           </div>
+          <p className="mt-3.5 text-sm font-semibold text-[#55657a]">Admitted / in pool</p>
+          <strong className="mt-0.5 text-2xl font-bold tracking-tight text-emerald-700 tabular-nums">
+            {metrics.checkedInCount}
+          </strong>
+          <small className="mt-auto pt-3 text-xs text-[#55657a]">Checked in</small>
         </div>
 
-        {/* Metric 4: Pending Counter Balance */}
         <div
           onClick={() => setFilterPendingBalanceOnly(!filterPendingBalanceOnly)}
-          className={`p-4 rounded-xl border cursor-pointer transition-all ${filterPendingBalanceOnly
-            ? "bg-amber-100/70 border-amber-300 ring-2 ring-amber-400"
-            : "bg-white border-slate-100 shadow-sm hover:border-amber-200"
-            } flex items-center gap-3`}
+          className={`admin-kpi cursor-pointer transition-all ${
+            filterPendingBalanceOnly ? "ring-2 ring-amber-400 border-amber-300 bg-amber-50/40" : "hover:border-[#8ca7c6]"
+          }`}
           title="Click to filter bookings with pending balance"
         >
-          <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-            <IndianRupee className="w-5 h-5" />
-          </div>
-          <div className="flex-1">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-              Pending Counter Due
+          <div className="flex items-center justify-between gap-2">
+            <span className="admin-kpi-icon apricot">
+              <IndianRupee className="w-4 h-4" />
             </span>
-            <div className="flex items-baseline justify-between mt-0.5">
-              <span
-                className={`text-xl font-bold tabular-nums ${metrics.pendingBalance > 0 ? "text-amber-700" : "text-slate-900"
-                  }`}
-              >
-                ₹{metrics.pendingBalance.toLocaleString()}
-              </span>
-              <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
-                {filterPendingBalanceOnly ? "Filtered" : "Filter"}
-              </span>
-            </div>
+            <span className="text-xs font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md">
+              {filterPendingBalanceOnly ? "Filtered" : "Click to filter"}
+            </span>
           </div>
+          <p className="mt-3.5 text-sm font-semibold text-[#55657a]">Pending counter due</p>
+          <strong
+            className={`mt-0.5 text-2xl font-bold tracking-tight tabular-nums ${
+              metrics.pendingBalance > 0 ? "text-amber-700" : "text-[#182638]"
+            }`}
+          >
+            ₹{metrics.pendingBalance.toLocaleString("en-IN")}
+          </strong>
+          <small className="mt-auto pt-3 text-xs text-[#55657a]">Payable at counter</small>
         </div>
       </div>
 
-      {/* 2. Top Filter Tabs & New Booking Action */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          <button
-            type="button"
-            onClick={() => {
-              setFilterType("ALL");
-              setFilterPendingBalanceOnly(false);
-            }}
-            className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${filterType === "ALL" && !filterPendingBalanceOnly
-              ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
-              }`}
-          >
-            All Bookings
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterType("PUBLIC")}
-            className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${filterType === "PUBLIC"
-              ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
-              }`}
-          >
-            Public Swimming
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterType("FAMILY")}
-            className={`px-4 py-2 rounded-2xl text-xs font-bold transition-all ${filterType === "FAMILY"
-              ? "bg-[#1D68BD] text-white shadow-md shadow-blue-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
-              }`}
-          >
-            Family Booking
-          </button>
+      {/* 2. Top Filter Bar (Segmented Type Tabs + Today Toggle + Date/Status/Search) */}
+      <div className="admin-card p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+          <div className="admin-tabs">
+            <button
+              type="button"
+              data-active={filterType === "ALL" && !filterPendingBalanceOnly}
+              onClick={() => {
+                setFilterType("ALL");
+                setFilterPendingBalanceOnly(false);
+              }}
+              className="admin-tab"
+            >
+              All bookings
+            </button>
+            <button
+              type="button"
+              data-active={filterType === "PUBLIC"}
+              onClick={() => setFilterType("PUBLIC")}
+              className="admin-tab"
+            >
+              Public swimming
+            </button>
+            <button
+              type="button"
+              data-active={filterType === "FAMILY"}
+              onClick={() => setFilterType("FAMILY")}
+              className="admin-tab"
+            >
+              Family booking
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => {
@@ -496,65 +505,43 @@ function AdminBookingsContent() {
                 setSelectedDate(todayStr);
               }
             }}
-            className={`px-3.5 py-2 rounded-2xl text-xs font-bold transition-all inline-flex items-center gap-1.5 ${selectedDate === todayStr
-              ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20"
-              : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200 shadow-sm"
-              }`}
+            className={`h-9 px-3 rounded-[10px] text-xs font-semibold transition inline-flex items-center gap-1.5 border ${
+              selectedDate === todayStr
+                ? "bg-emerald-600 border-emerald-600 text-white"
+                : "bg-white border-[#dfe6ed] text-[#182638] hover:border-[#8ca7c6]"
+            }`}
           >
             <Calendar className="w-3.5 h-3.5" />
-            <span>Today Only</span>
+            <span>Today only</span>
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Link
-            href="/admin/scan"
-            className="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold px-3.5 py-2 rounded-2xl text-xs shadow-md shadow-emerald-700/20 transition flex items-center gap-1.5 shrink-0"
-          >
-            <Camera className="w-4 h-4" />
-            <span>Scan QR</span>
-          </Link>
-
-          {canCreateBooking && (
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="bg-[#1D68BD] hover:bg-[#155299] active:scale-95 text-white font-extrabold px-4 py-2 rounded-2xl text-xs shadow-md shadow-blue-700/20 transition flex items-center gap-2 shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              <span>New Booking</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 3. Filter Bar (Date Picker, Status, Search) */}
-      <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row items-center justify-between gap-3 text-xs">
-        <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
-          {/* Date Picker with Quick Toggle */}
-          <div className="flex items-center gap-1.5">
-            <div className="relative">
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="pl-8 pr-3 py-2 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-[#1D68BD]/20 transition"
-              />
-              <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" />
-            </div>
-            {selectedDate ? (
-              <button
-                type="button"
-                onClick={() => setSelectedDate("")}
-                className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 transition whitespace-nowrap"
-                title="View bookings across all dates"
-              >
+        <div className="flex flex-col md:flex-row items-center justify-between gap-3 text-xs pt-2 border-t border-slate-100">
+          <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+            <div className="flex items-center gap-1.5">
+              <div className="relative">
+                <input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  className="pl-8 pr-3 h-9 bg-slate-50 border border-[#dfe6ed] rounded-[10px] text-xs font-semibold text-[#182638] tabular-nums focus:bg-white transition"
+                />
+                <Calendar className="w-3.5 h-3.5 text-[#55657a] absolute left-2.5 top-2.5 pointer-events-none" />
+              </div>
+              {selectedDate ? (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate("")}
+                  className="px-2.5 h-9 rounded-[10px] text-xs font-semibold text-[#55657a] hover:text-[#182638] bg-slate-100 hover:bg-slate-200 transition whitespace-nowrap"
+                  title="View bookings across all dates"
+                >
                 All Dates
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => setSelectedDate(todayStr)}
-                className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-[#1D68BD] bg-blue-50 hover:bg-blue-100 transition whitespace-nowrap"
+                className="px-2.5 py-1.5 rounded-xl text-xs font-bold text-[#245bcb] bg-blue-50 hover:bg-blue-100 transition whitespace-nowrap"
                 title="Filter to today's bookings"
               >
                 Today
@@ -566,7 +553,7 @@ function AdminBookingsContent() {
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="px-3.5 py-2 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-[#1D68BD]/20 transition"
+            className="px-3.5 py-2 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-[#245bcb]/20 transition"
           >
             <option value="ALL">All Status</option>
             <option value="CONFIRMED">Confirmed</option>
@@ -582,7 +569,7 @@ function AdminBookingsContent() {
                 setSearch("");
                 setFilterPendingBalanceOnly(false);
               }}
-              className="text-[11px] text-rose-600 font-bold hover:underline px-1.5"
+              className="text-xs text-rose-600 font-bold hover:underline px-1.5"
             >
               Reset to Today
             </button>
@@ -597,7 +584,7 @@ function AdminBookingsContent() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by ID, name or phone..."
-              className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs text-slate-900 focus:bg-white focus:ring-2 focus:ring-[#1D68BD]/20 transition-all font-medium"
+              className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs text-slate-900 focus:bg-white focus:ring-2 focus:ring-[#245bcb]/20 transition-all font-medium"
             />
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
             {search && (
@@ -613,11 +600,12 @@ function AdminBookingsContent() {
           </div>
           <button
             type="submit"
-            className="bg-[#1D68BD] hover:bg-[#155299] text-white px-4 py-2 rounded-2xl font-bold active:scale-95 transition text-xs shadow-sm"
+            className="bg-[#245bcb] hover:bg-[#184ba9] text-white px-4 py-2 rounded-2xl font-bold active:scale-95 transition text-xs shadow-sm"
           >
             Search
           </button>
         </form>
+        </div>
       </div>
 
       {/* Active Filter Banner */}
@@ -625,17 +613,17 @@ function AdminBookingsContent() {
         <div className="bg-purple-50/80 border border-purple-200/80 p-3 rounded-2xl flex items-center justify-between gap-2 text-xs shadow-sm animate-in fade-in">
           <div className="flex items-center gap-2">
             <span className="font-bold text-purple-900">Active Filter:</span>
-            <span className="font-mono bg-white px-2.5 py-0.5 rounded-lg border border-purple-200 text-purple-950 font-bold text-xs">
+            <span className="tabular-nums bg-white px-2.5 py-0.5 rounded-lg border border-purple-200 text-purple-950 font-bold text-xs">
               {search}
             </span>
-            <span className="text-slate-500 text-[11px] hidden sm:inline">
+            <span className="text-slate-500 text-xs hidden sm:inline">
               Showing matching reservation details
             </span>
           </div>
           <button
             type="button"
             onClick={() => setSearch("")}
-            className="text-xs font-bold text-[#1D68BD] hover:underline flex items-center gap-1"
+            className="text-xs font-bold text-[#245bcb] hover:underline flex items-center gap-1"
           >
             <span>Clear Filter / Show All</span>
             <X className="w-3.5 h-3.5" />
@@ -653,30 +641,30 @@ function AdminBookingsContent() {
           <button
             type="button"
             onClick={() => fetchBookings()}
-            className="px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-[11px] font-bold shrink-0"
+            className="px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shrink-0"
           >
             Retry
           </button>
         </div>
       )}
 
-      {/* 4. Bookings Ledger Table (Zero Unwanted Wrapping & High Contrast) */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      {/* 4. Bookings Ledger Table */}
+      <div className="admin-card overflow-hidden">
         {loading ? (
-          <div className="p-8 text-center text-slate-400 text-xs">Loading bookings ledger...</div>
+          <div className="p-8 text-center text-[#55657a] text-xs">Loading bookings ledger...</div>
         ) : displayedBookings.length > 0 ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-700">
-              <thead className="bg-slate-50/80 border-b border-slate-100 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+            <table className="w-full text-left text-xs text-[#182638]">
+              <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
                 <tr>
-                  <th className="px-4 py-3.5 min-w-[170px] whitespace-nowrap">Session Time</th>
-                  <th className="px-4 py-3.5 min-w-[175px] whitespace-nowrap">Booking ID</th>
-                  <th className="px-4 py-3.5 min-w-[130px] whitespace-nowrap">Type</th>
-                  <th className="px-4 py-3.5 min-w-[100px] whitespace-nowrap">Guests</th>
-                  <th className="px-4 py-3.5 min-w-[190px] whitespace-nowrap">Customer</th>
-                  <th className="px-4 py-3.5 min-w-[125px] whitespace-nowrap">Payment</th>
-                  <th className="px-4 py-3.5 min-w-[110px] whitespace-nowrap">Status</th>
-                  <th className="px-4 py-3.5 min-w-[210px] whitespace-nowrap text-right">Actions</th>
+                  <th className="px-4 py-3 min-w-[170px] whitespace-nowrap">Session time</th>
+                  <th className="px-4 py-3 min-w-[175px] whitespace-nowrap">Booking ID</th>
+                  <th className="px-4 py-3 min-w-[130px] whitespace-nowrap">Type</th>
+                  <th className="px-4 py-3 min-w-[100px] whitespace-nowrap">Guests</th>
+                  <th className="px-4 py-3 min-w-[190px] whitespace-nowrap">Customer</th>
+                  <th className="px-4 py-3 min-w-[125px] whitespace-nowrap">Payment</th>
+                  <th className="px-4 py-3 min-w-[110px] whitespace-nowrap">Status</th>
+                  <th className="px-4 py-3 min-w-[210px] whitespace-nowrap text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -693,18 +681,18 @@ function AdminBookingsContent() {
                         <div className="font-bold text-slate-900 text-xs tabular-nums">
                           {formatSlotTime(b.startTime)} – {formatSlotTime(b.endTime)}
                         </div>
-                        <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-slate-600 font-semibold tabular-nums">
+                        <div className="flex items-center gap-1.5 mt-0.5 text-xs text-slate-600 font-semibold tabular-nums">
                           <span>{b.bookingDate}</span>
                           {isToday ? (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                            <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-emerald-100 text-emerald-800">
                               Today
                             </span>
                           ) : isPast ? (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200">
+                            <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-amber-100 text-amber-900 border border-amber-200">
                               Past Date
                             </span>
                           ) : (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
+                            <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-blue-100 text-blue-800 border border-blue-200">
                               Upcoming
                             </span>
                           )}
@@ -714,7 +702,7 @@ function AdminBookingsContent() {
                       {/* Booking ID (Zero Wrapping + 1-Click Copy) */}
                       <td className="px-4 py-3.5 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-[#1D68BD] font-mono tracking-tight text-xs tabular-nums whitespace-nowrap">
+                          <span className="font-bold text-[#245bcb] tabular-nums tracking-tight text-xs tabular-nums whitespace-nowrap">
                             {b.id}
                           </span>
                           <button
@@ -735,7 +723,7 @@ function AdminBookingsContent() {
                       {/* Type Badge (Single Line Pill) */}
                       <td className="px-4 py-3.5 whitespace-nowrap">
                         <span
-                          className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-bold tracking-tight whitespace-nowrap ${b.type === "FAMILY"
+                          className={`inline-block px-2.5 py-1 rounded-full text-xs font-bold tracking-tight whitespace-nowrap ${b.type === "FAMILY"
                             ? "bg-purple-100 text-purple-800 border border-purple-200/60"
                             : "bg-sky-100 text-sky-800 border border-sky-200/60"
                             }`}
@@ -753,11 +741,11 @@ function AdminBookingsContent() {
                       <td className="px-4 py-3.5 whitespace-nowrap">
                         <div className="font-bold text-slate-900 text-xs">{b.customerName}</div>
                         <div className="flex items-center gap-2 mt-0.5">
-                          <span className="text-slate-700 font-semibold text-[11px] tabular-nums">
+                          <span className="text-slate-700 font-semibold text-xs tabular-nums">
                             {b.customerPhone}
                           </span>
                           {b.customerPlace && (
-                            <span className="inline-flex items-center gap-0.5 text-[10px] text-cyan-800 bg-cyan-50 px-1.5 py-0.5 rounded font-semibold whitespace-nowrap">
+                            <span className="inline-flex items-center gap-0.5 text-xs text-cyan-800 bg-cyan-50 px-1.5 py-0.5 rounded font-semibold whitespace-nowrap">
                               <MapPin className="w-2.5 h-2.5" />
                               <span>{b.customerPlace}</span>
                             </span>
@@ -770,11 +758,11 @@ function AdminBookingsContent() {
                         <div className="font-bold text-slate-900 tabular-nums text-xs">₹{b.totalAmount}</div>
                         <div className="mt-0.5">
                           {b.balanceAmount > 0 ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200 tabular-nums whitespace-nowrap">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-200 tabular-nums whitespace-nowrap">
                               Due: ₹{b.balanceAmount}
                             </span>
                           ) : (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 whitespace-nowrap">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 whitespace-nowrap">
                               Fully Paid
                             </span>
                           )}
@@ -785,7 +773,7 @@ function AdminBookingsContent() {
                       <td className="px-4 py-3.5 whitespace-nowrap">
                         <div className="flex flex-col gap-1 items-start">
                           <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold tracking-tight whitespace-nowrap ${isCheckedIn
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold tracking-tight whitespace-nowrap ${isCheckedIn
                               ? "bg-sky-100 text-sky-800 border border-sky-200/80"
                               : b.status === "CONFIRMED"
                                 ? "bg-emerald-100 text-emerald-800 border border-emerald-200/80"
@@ -813,7 +801,7 @@ function AdminBookingsContent() {
                           {b.status === "CONFIRMED" && b.cancellationReason && (
                             <span
                               title={b.cancellationReason}
-                              className="px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-amber-50 text-amber-800 border border-amber-300 shadow-sm flex items-center gap-1"
+                              className="px-2 py-0.5 rounded-md text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300 shadow-sm flex items-center gap-1"
                             >
                               <AlertCircle className="w-2.5 h-2.5 text-amber-600 shrink-0" />
                               <span>Cancel Pending</span>
@@ -842,7 +830,7 @@ function AdminBookingsContent() {
                               type="button"
                               onClick={() => handleSendSms(b)}
                               title="Send SMS Pass"
-                              className="p-1 rounded-lg text-[#1D68BD] hover:bg-blue-100 transition active:scale-95"
+                              className="p-1 rounded-lg text-[#245bcb] hover:bg-blue-100 transition active:scale-95"
                             >
                               <Send className="w-3.5 h-3.5" />
                             </button>
@@ -913,7 +901,7 @@ function AdminBookingsContent() {
 
                           {/* Primary Operational Action */}
                           {b.checkInStatus === "CHECKED_OUT" || b.status === "COMPLETED" ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
                               <CheckCircle2 className="w-3 h-3" />
                               <span>Completed</span>
                             </span>
@@ -922,12 +910,12 @@ function AdminBookingsContent() {
                               <button
                                 type="button"
                                 onClick={() => handleCheckoutBooking(b)}
-                                className="bg-slate-800 hover:bg-slate-900 active:scale-95 text-white font-bold px-2.5 py-1 rounded-xl text-[11px] shadow-sm transition whitespace-nowrap"
+                                className="bg-slate-800 hover:bg-slate-900 active:scale-95 text-white font-bold px-2.5 py-1 rounded-xl text-xs shadow-sm transition whitespace-nowrap"
                               >
                                 Check Out
                               </button>
                             ) : (
-                              <span className="px-2.5 py-1 rounded-xl text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200 whitespace-nowrap">
+                              <span className="px-2.5 py-1 rounded-xl text-xs font-bold bg-sky-50 text-sky-700 border border-sky-200 whitespace-nowrap">
                                 In Pool
                               </span>
                             )
@@ -940,12 +928,12 @@ function AdminBookingsContent() {
                                   setCollectAmount(b.balanceAmount);
                                   setCollectError(null);
                                 }}
-                                className="bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold px-2.5 py-1 rounded-xl text-[11px] shadow-sm transition whitespace-nowrap"
+                                className="bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold px-2.5 py-1 rounded-xl text-xs shadow-sm transition whitespace-nowrap"
                               >
                                 Collect ₹{b.balanceAmount}
                               </button>
                             ) : (
-                              <span className="px-2.5 py-1 rounded-xl text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+                              <span className="px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
                                 Due ₹{b.balanceAmount}
                               </span>
                             )
@@ -956,7 +944,7 @@ function AdminBookingsContent() {
                                   type="button"
                                   onClick={() => setEditingBooking(b)}
                                   title="Booking was for a past date. Please edit/reschedule date to today before admitting."
-                                  className="bg-amber-50 hover:bg-amber-100 active:scale-95 text-amber-900 border border-amber-300 font-bold px-2.5 py-1 rounded-xl text-[11px] shadow-sm transition whitespace-nowrap flex items-center gap-1"
+                                  className="bg-amber-50 hover:bg-amber-100 active:scale-95 text-amber-900 border border-amber-300 font-bold px-2.5 py-1 rounded-xl text-xs shadow-sm transition whitespace-nowrap flex items-center gap-1"
                                 >
                                   <AlertCircle className="w-3 h-3 text-amber-600 shrink-0" />
                                   <span>Reschedule Date</span>
@@ -968,7 +956,7 @@ function AdminBookingsContent() {
                                   type="button"
                                   onClick={() => setEditingBooking(b)}
                                   title="Booking is scheduled for a future date. Edit date to today before admitting."
-                                  className="bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 border border-slate-300 font-bold px-2.5 py-1 rounded-xl text-[11px] shadow-sm transition whitespace-nowrap"
+                                  className="bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 border border-slate-300 font-bold px-2.5 py-1 rounded-xl text-xs shadow-sm transition whitespace-nowrap"
                                 >
                                   Reschedule Today
                                 </button>
@@ -977,7 +965,7 @@ function AdminBookingsContent() {
                               <button
                                 type="button"
                                 onClick={() => handleAdmitBooking(b.id)}
-                                className="bg-[#1D68BD] hover:bg-[#155299] active:scale-95 text-white font-bold px-3 py-1 rounded-xl shadow-sm active:scale-95 transition whitespace-nowrap"
+                                className="bg-[#245bcb] hover:bg-[#184ba9] active:scale-95 text-white font-bold px-3 py-1 rounded-xl shadow-sm active:scale-95 transition whitespace-nowrap"
                               >
                                 Admit Guest
                               </button>
@@ -1023,7 +1011,7 @@ function AdminBookingsContent() {
               <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100 space-y-1.5">
                 <div className="flex justify-between font-semibold">
                   <span>Pass ID:</span>
-                  <span className="font-mono text-[#1D68BD] font-bold">{collectingBooking.id}</span>
+                  <span className="tabular-nums text-[#245bcb] font-bold">{collectingBooking.id}</span>
                 </div>
                 <div className="flex justify-between font-semibold">
                   <span>Customer:</span>

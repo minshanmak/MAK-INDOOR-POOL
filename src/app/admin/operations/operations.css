@@ -1,0 +1,74 @@
+.ops-header, .ops-primary, .ops-status, .ops-date, .ops-tools, .ops-views, .ops-switch,
+.ops-card-title, .ops-sync, .ops-primary a, .ops-primary button, .ops-tools button, .ops-switch button {
+  display: flex;
+  align-items: center;
+}
+.ops-header, .ops-views { justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+.ops-header { padding-block: 4px; }
+.ops-header h1 { font-size: var(--admin-text-display, 1.5rem); font-weight: 700; letter-spacing: -0.025em; line-height: 1.2; margin-block: 4px 10px; }
+.ops-date, .ops-status, .ops-sync { color: #526378; font-size: var(--admin-text-caption, 0.75rem); gap: 7px; }
+.ops-date { font-weight: 600; }
+.ops-status { flex-wrap: wrap; }
+.ops-mode { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 20px; color: #475569; background: #e7ebf0; font-size: var(--admin-text-caption, 0.75rem); font-weight: 700; }
+.ops-mode::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.ops-mode-public { color: #14644c; background: #dcf3e8; }
+.ops-mode-private { color: #6243a1; background: #ede7fa; }
+.ops-primary { flex-wrap: wrap; gap: 7px; }
+.ops-primary a, .ops-primary button, .ops-tools button, .ops-switch button {
+  justify-content: center; gap: 7px; min-height: 40px; border-radius: 10px; padding: 0 13px;
+  font-size: var(--admin-text-body, 0.875rem); line-height: 1.25; font-weight: 600; transition: background .15s, border-color .15s;
+}
+.ops-primary a, .ops-primary button { background: white; border: 1px solid #dce3ed; }
+.ops-primary a:hover, .ops-primary button:hover { border-color: #97aece; }
+.ops-primary .ops-admit { background: #245bcb; color: white; border-color: #245bcb; }
+.ops-primary .ops-admit:hover { background: #1c4ba7; }
+.ops-primary .ops-admit:disabled { background: #edf0f4; color: #637286; border-color: #dce3ed; cursor: not-allowed; }
+.ops-tools, .ops-drawer, .ops-pool-card, .ops-sessions { border: 1px solid #dee5ed; border-radius: 16px; background: white; box-shadow: 0 2px 4px #21324b05; }
+.ops-tools { flex-wrap: wrap; gap: 2px; padding: 6px; }
+.ops-tools button { color: #34455a; }
+.ops-tools button svg { color: #416396; }
+.ops-tools button:hover { background: #edf2fa; }
+.ops-tools .ops-refresh { margin-left: auto; color: #51627a; }
+.ops-summary { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); gap: 14px; }
+.ops-drawer, .ops-pool-card, .ops-sessions { min-width: 0; padding: clamp(16px,1.7vw,24px); }
+.ops-pool-card {
+  background: repeating-linear-gradient(128deg,transparent 0 17px,#fff7 17px 19px,transparent 19px 39px) top right / 100px 58px no-repeat, linear-gradient(120deg,#eef4ff,#f9fbff);
+  border-color: #d6e2f4;
+}
+.ops-card-title { gap: 10px; margin-bottom: 14px; }
+.ops-card-title h2 { color: #192a40; font-size: var(--admin-text-heading, 1rem); font-weight: 700; letter-spacing: -0.02em; }
+.ops-icon { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; flex: none; }
+.ops-icon.blue { color: #285bc2; background: #dfeaff; }
+.ops-icon.mint { color: #207554; background: #dcf5ea; }
+.ops-total { font-weight: 700; font-size: var(--admin-text-display, 1.5rem); line-height: 1.2; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ops-total span { color: #53647a; font-size: var(--admin-text-body, 0.875rem); letter-spacing: 0; font-weight: 500; }
+.ops-drawer-details { margin-top: 12px; border-top: 1px solid #e4eaf1; padding-top: 10px; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.ops-drawer-details dt, .ops-sync { color: #58697e; font-size: var(--admin-text-caption, 0.75rem); }
+.ops-drawer-details dd { font-size: var(--admin-text-heading, 1rem); font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ops-drawer-details small { color: #94510f; font-size: var(--admin-text-caption, 0.75rem); }
+.ops-views { gap: 8px; }
+.ops-switch { padding: 4px; background: #e6ebf2; border-radius: 12px; gap: 3px; }
+.ops-switch button { min-height: 36px; color: #516178; }
+.ops-switch button[aria-pressed=true] { background: #fff; color: #204fae; box-shadow: 0 1px 4px #182c4830; }
+.ops-switch button span, .ops-count { display: inline-grid; place-items: center; padding: 1px 6px; border-radius: 6px; font-size: var(--admin-text-caption, 0.75rem); font-weight: 700; background: #edf1f7; color: #455974; }
+.ops-empty { display: grid; justify-items: center; gap: 7px; padding: 22px 12px; background: #f7f9fc; border: 1px dashed #cdd9e8; border-radius: 12px; }
+.ops-sessions { scroll-margin-top: 88px; }
+@media (max-width: 767px) {
+  .ops-summary { grid-template-columns: 1fr; }
+  .ops-tools { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .ops-tools button { padding-inline: 3px; font-size: var(--admin-text-caption, 0.75rem); }
+  .ops-tools .ops-refresh { margin-left: 0; }
+  .ops-switch button { padding-inline: 9px; }
+  .ops-primary a, .ops-primary button { padding-inline: 9px; }
+  .ops-ledger, .ops-ledger tbody { display: block; }
+  .ops-ledger thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ops-ledger tbody { padding: 12px; }
+  .ops-ledger tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin-bottom: 10px; padding: 14px; border: 1px solid #dee5ed; border-radius: 12px; }
+  .ops-ledger td { display: block; min-width: 0; padding: 0; white-space: normal; overflow-wrap: anywhere; }
+  .ops-ledger td::before { content: attr(data-label); display: block; margin-bottom: 3px; font-weight: 500; font-size: var(--admin-text-caption, 0.75rem); line-height: 1.3; font-family: var(--font-sans); color: #596a7d; }
+  .ops-ledger td[data-label="Swimmers / locker"] { grid-column: 1 / -1; grid-row: 1; }
+  .ops-ledger td[data-label="Swimmers / locker"] > div { flex-wrap: wrap; }
+  .ops-ledger td[data-label="Actions"] { grid-column: 1 / -1; border-top: 1px solid #e4eaf1; padding-top: 8px; }
+  .ops-ledger td[data-label="Actions"]::before { display: none; }
+  .ops-ledger td button { min-width: 40px; min-height: 40px; }
+}

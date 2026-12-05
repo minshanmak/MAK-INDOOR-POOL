@@ -166,8 +166,8 @@ export default function CancelBookingModal({
                 <h3 className="text-base font-bold text-white tracking-tight">
                   {canDirectCancel ? "Cancel Booking" : "Request Cancellation"}
                 </h3>
-                <p className="text-[11px] text-slate-400">
-                  Pass ID: <span className="font-mono text-slate-200 font-semibold">{booking.id}</span>
+                <p className="text-xs text-slate-400">
+                  Pass ID: <span className="tabular-nums text-slate-200 font-semibold">{booking.id}</span>
                 </p>
               </div>
             </div>
@@ -185,7 +185,7 @@ export default function CancelBookingModal({
 
           <div className="mt-3 pt-3 border-t border-slate-800 flex items-center justify-between text-xs text-slate-300">
             <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase ${
+              className={`px-2 py-0.5 rounded-full text-xs font-bold tracking-wide uppercase ${
                 isFamily
                   ? "bg-purple-900/60 text-purple-200 border border-purple-700/50"
                   : "bg-blue-900/60 text-blue-200 border border-blue-700/50"
@@ -194,7 +194,7 @@ export default function CancelBookingModal({
               {isFamily ? "Family Exclusive" : "Public Session"}
             </span>
 
-            <div className="flex items-center gap-2 text-[11px]">
+            <div className="flex items-center gap-2 text-xs">
               <span>Paid: <strong className="text-emerald-400 tabular-nums">₹{totalPaid}</strong></span>
               <span>&bull;</span>
               <span>Due: <strong className="text-white tabular-nums">₹{booking.balanceAmount || 0}</strong></span>
@@ -217,7 +217,7 @@ export default function CancelBookingModal({
               <ShieldAlert className="w-5 h-5 shrink-0 text-rose-600 mt-0.5" />
               <div>
                 <p className="font-bold text-xs">Guests Already Checked In</p>
-                <p className="text-[11px] text-rose-700 mt-0.5">
+                <p className="text-xs text-rose-700 mt-0.5">
                   This booking cannot be cancelled because the party has already passed admission reception.
                 </p>
               </div>
@@ -235,9 +235,9 @@ export default function CancelBookingModal({
           <div className="p-3.5 bg-slate-50 border border-slate-200/90 rounded-2xl space-y-2">
             <div className="flex items-center justify-between text-slate-600">
               <span className="font-bold text-slate-900">{booking.customerName}</span>
-              <span className="font-mono text-[11px] text-slate-500">{booking.customerPhone}</span>
+              <span className="tabular-nums text-xs text-slate-500">{booking.customerPhone}</span>
             </div>
-            <div className="flex items-center gap-3 text-slate-600 text-[11px]">
+            <div className="flex items-center gap-3 text-slate-600 text-xs">
               <span className="flex items-center gap-1">
                 <Calendar className="w-3.5 h-3.5 text-slate-400" />
                 <span className="font-medium text-slate-800">{booking.bookingDate}</span>
@@ -257,7 +257,7 @@ export default function CancelBookingModal({
 
           {/* Quick Reason Chips */}
           <div className="space-y-1.5">
-            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">
               Quick Reason Chips
             </label>
             <div className="flex flex-wrap gap-1.5">
@@ -266,7 +266,7 @@ export default function CancelBookingModal({
                   key={chip}
                   type="button"
                   onClick={() => setReason(chip)}
-                  className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition ${
+                  className={`px-2.5 py-1 rounded-xl text-xs font-semibold border transition ${
                     reason === chip
                       ? "bg-slate-900 text-white border-slate-900 shadow-sm"
                       : "bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-50"
@@ -280,9 +280,9 @@ export default function CancelBookingModal({
 
           {/* Custom Reason Textarea */}
           <div className="space-y-1">
-            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between">
+            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between">
               <span>Reason for Cancellation *</span>
-              <span className="text-slate-400 text-[10px] font-normal">Mandatory for Audit Trail</span>
+              <span className="text-slate-400 text-xs font-normal">Mandatory for Audit Trail</span>
             </label>
             <textarea
               required
@@ -298,11 +298,11 @@ export default function CancelBookingModal({
           {isOwnerOrAdmin && totalPaid > 0 && (
             <div className="p-4 bg-purple-50/60 border border-purple-200/80 rounded-2xl space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-purple-950 uppercase tracking-wider flex items-center gap-1.5">
+                <span className="text-xs font-bold text-purple-950 uppercase tracking-wider flex items-center gap-1.5">
                   <IndianRupee className="w-3.5 h-3.5 text-purple-700" />
                   <span>Refund Policy Decision (Owner Only)</span>
                 </span>
-                <span className="text-[11px] font-extrabold text-purple-900 tabular-nums">
+                <span className="text-xs font-bold text-purple-900 tabular-nums">
                   Paid: ₹{totalPaid}
                 </span>
               </div>
@@ -318,7 +318,7 @@ export default function CancelBookingModal({
                       : "bg-white/70 border-purple-200/70 hover:bg-white"
                   }`}
                 >
-                  <span className="text-[10px] font-bold text-slate-600">Full Refund</span>
+                  <span className="text-xs font-bold text-slate-600">Full Refund</span>
                   <span className="text-xs font-bold text-emerald-600 tabular-nums mt-1">₹{totalPaid}</span>
                 </button>
 
@@ -334,7 +334,7 @@ export default function CancelBookingModal({
                       : "bg-white/70 border-purple-200/70 hover:bg-white"
                   }`}
                 >
-                  <span className="text-[10px] font-bold text-slate-600">Partial</span>
+                  <span className="text-xs font-bold text-slate-600">Partial</span>
                   <span className="text-xs font-bold text-purple-800 tabular-nums mt-1">
                     ₹{calculatedRefund}
                   </span>
@@ -349,7 +349,7 @@ export default function CancelBookingModal({
                       : "bg-white/70 border-purple-200/70 hover:bg-white"
                   }`}
                 >
-                  <span className="text-[10px] font-bold text-slate-600">No Refund</span>
+                  <span className="text-xs font-bold text-slate-600">No Refund</span>
                   <span className="text-xs font-bold text-rose-600 tabular-nums mt-1">₹0 Forfeit</span>
                 </button>
               </div>
@@ -357,7 +357,7 @@ export default function CancelBookingModal({
               {/* Custom Partial Input */}
               {refundDecision === "PARTIAL_REFUND" && (
                 <div className="space-y-1 pt-1">
-                  <label className="text-[10px] font-bold text-purple-900">
+                  <label className="text-xs font-bold text-purple-900">
                     Custom Refund Amount (Max: ₹{totalPaid})
                   </label>
                   <div className="flex items-center rounded-xl bg-white border border-purple-300 overflow-hidden focus-within:ring-2 focus-within:ring-purple-600/20">
@@ -422,14 +422,14 @@ export default function CancelBookingModal({
 
           {/* Staff with direct cancel permission but without owner refund authority */}
           {canDirectCancel && !isOwnerOrAdmin && totalPaid > 0 && (
-            <div className="p-3 bg-blue-50 border border-blue-200 text-blue-900 rounded-2xl text-[11px] leading-relaxed">
+            <div className="p-3 bg-blue-50 border border-blue-200 text-blue-900 rounded-2xl text-xs leading-relaxed">
               Cancelling will release the slot immediately. Any refund for the ₹{totalPaid} payment will be queued as <strong>Pending Approval</strong> for the Pool Owner.
             </div>
           )}
 
           {/* Staff Info Banner */}
           {!canDirectCancel && (
-            <div className="p-3.5 bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl text-[11px] space-y-1">
+            <div className="p-3.5 bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl text-xs space-y-1">
               <p className="font-bold flex items-center gap-1.5 text-xs text-amber-950">
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
                 <span>Duty Staff Notice</span>

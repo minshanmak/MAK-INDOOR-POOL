@@ -17,9 +17,11 @@ import {
 } from "@/lib/counter-addons";
 import { calculateDailyExpectedFigures } from "@/lib/closing-metrics";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import { notificationService } from "@/lib/notifications";
 import * as sessionLib from "@/lib/session";
 import { POST as bookingsAdminPost } from "@/app/api/admin/bookings/route";
 import { POST as staffBookingCreatePost } from "@/app/api/bookings/create/route";
+import { POST as staffAdminPost } from "@/app/api/admin/staff/route";
 import { POST as walkInsAdminPost } from "@/app/api/admin/walkins/route";
 import { POST as scanAdminPost } from "@/app/api/admin/bookings/scan/route";
 import {
@@ -553,6 +555,184 @@ describe("System Remediation Regressions", () => {
       expect(data.error).toMatch(/place/i);
     } finally {
       spy.mockRestore();
+    }
+  });
+
+  it("allows SUPER_ADMIN to update Super Admin profile while blocking non-super-admins", async () => {
+    const anyUser = await prisma.user.findFirst({ select: { id: true } });
+    expect(anyUser?.id).toBeTruthy();
+
+    const tempSa = await prisma.user.create({
+      data: {
+        name: "Temp SA __REGRESSION__",
+        phone: "9900099001",
+        email: "temp_sa_reg@makpool.local",
+        passwordHash: "hash_placeholder",
+        role: "SUPER_ADMIN",
+        status: "ACTIVE",
+        permissions: JSON.stringify(["*"]),
+      },
+    });
+
+    const spy = vi.spyOn(sessionLib, "getCurrentUser");
+    try {
+      // POOL_OWNER cannot edit SUPER_ADMIN profile
+      spy.mockResolvedValue({
+        userId: anyUser!.id,
+        name: "Owner",
+        phone: "+919800000010",
+        email: "owner@test.local",
+        role: "POOL_OWNER",
+        permissions: "[]",
+      });
+      const deniedRes = await staffAdminPost(
+        new NextRequest("http://localhost:3000/api/admin/staff", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "UPDATE_PROFILE",
+            userId: tempSa.id,
+            name: "Blocked Rename",
+            email: "blocked@makpool.local",
+          }),
+        })
+      );
+      expect(deniedRes.status).toBe(403);
+
+      // SUPER_ADMIN can edit SUPER_ADMIN name, email, and reset password
+      spy.mockResolvedValue({
+        userId: tempSa.id,
+        name: tempSa.name,
+        phone: tempSa.phone,
+        email: tempSa.email,
+        role: "SUPER_ADMIN",
+        permissions: JSON.stringify(["*"]),
+      });
+      const okRes = await staffAdminPost(
+        new NextRequest("http://localhost:3000/api/admin/staff", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "UPDATE_PROFILE",
+            userId: tempSa.id,
+            name: "Updated Master Admin",
+            email: "master_updated@makpool.local",
+          }),
+        })
+      );
+      expect(okRes.status).toBe(200);
+      const okData = await okRes.json();
+      expect(okData.user.name).toBe("Updated Master Admin");
+      expect(okData.user.email).toBe("master_updated@makpool.local");
+    } finally {
+      spy.mockRestore();
+      await prisma.auditLog.deleteMany({ where: { entityId: tempSa.id } });
+      await prisma.user.deleteMany({ where: { id: tempSa.id } });
+    }
+  });
+
+  it("dispatches Fast2SMS OTP without Twilio and rejects missing FAST2SMS_API_KEY", async () => {
+    const prevSmsProvider = process.env.SMS_PROVIDER;
+    const prevWaProvider = process.env.WHATSAPP_PROVIDER;
+    const prevFastKey = process.env.FAST2SMS_API_KEY;
+    const prevRoute = process.env.FAST2SMS_ROUTE;
+    const prevSender = process.env.FAST2SMS_SENDER_ID;
+    const prevTpl = process.env.FAST2SMS_OTP_TEMPLATE_ID;
+    const prevConfTpl = process.env.FAST2SMS_CONFIRMATION_TEMPLATE_ID;
+    const testPhone = "9800099112";
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    try {
+      // 1. Missing API key must fail cleanly rather than returning fake SENT
+      process.env.SMS_PROVIDER = "FAST2SMS";
+      process.env.FAST2SMS_API_KEY = "";
+      const missingKeyRes = await notificationService.send({
+        recipient: testPhone,
+        channel: "SMS",
+        templateName: "PASS_VERIFICATION_OTP",
+        payload: { code: "4321", message: "Code is 4321" },
+      });
+      expect(missingKeyRes.success).toBe(false);
+      expect(missingKeyRes.error).toContain("FAST2SMS_API_KEY");
+
+      // 2. Disabled WhatsApp skips gracefully without hitting network
+      process.env.WHATSAPP_PROVIDER = "DISABLED";
+      const waDisabledRes = await notificationService.send({
+        recipient: testPhone,
+        channel: "WHATSAPP",
+        templateName: "PASS_VERIFICATION_OTP",
+        payload: { code: "4321", message: "Code is 4321" },
+      });
+      expect(waDisabledRes.success).toBe(true);
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      // 3. Fast2SMS DLT OTP route dispatches variables_values without Twilio and rejects missing template ID
+      process.env.FAST2SMS_API_KEY = "test_fast2sms_key";
+      process.env.FAST2SMS_ROUTE = "dlt";
+      process.env.FAST2SMS_SENDER_ID = "MAKPOL";
+      process.env.FAST2SMS_OTP_TEMPLATE_ID = "";
+
+      const missingDltOtpRes = await notificationService.send({
+        recipient: testPhone,
+        channel: "SMS",
+        templateName: "PASS_VERIFICATION_OTP",
+        payload: { code: "4321", message: "Code is 4321" },
+      });
+      expect(missingDltOtpRes.success).toBe(false);
+      expect(missingDltOtpRes.error).toContain("FAST2SMS_OTP_TEMPLATE_ID");
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      // 4. Optional non-OTP template skips cleanly under route=dlt (never falls back to Rs.7 route=q)
+      process.env.FAST2SMS_CONFIRMATION_TEMPLATE_ID = "";
+      const skippedConfRes = await notificationService.send({
+        recipient: testPhone,
+        channel: "SMS",
+        templateName: "BOOKING_CONFIRMATION_SMS",
+        payload: { bookingId: "MAK-1", bookingDate: "2026-12-05", slotLabel: "09:00 AM-10:00 AM" },
+      });
+      expect(skippedConfRes.success).toBe(true);
+      expect(skippedConfRes.messageId).toContain("skipped_dlt_");
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      process.env.FAST2SMS_OTP_TEMPLATE_ID = "123456";
+      fetchSpy.mockResolvedValue(
+        new Response(JSON.stringify({ return: true, request_id: "f2s_req_1" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+
+      const dltRes = await notificationService.send({
+        recipient: `+91${testPhone}`,
+        channel: "SMS",
+        templateName: "PASS_VERIFICATION_OTP",
+        payload: { code: "4321", message: "Code is 4321" },
+      });
+      expect(dltRes.success).toBe(true);
+      expect(dltRes.messageId).toBe("f2s_req_1");
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [calledUrl, calledInit] = fetchSpy.mock.calls[0];
+      expect(calledUrl).toBe("https://www.fast2sms.com/dev/bulkV2");
+      const sentBody = JSON.parse(String((calledInit as RequestInit).body));
+      expect(sentBody).toEqual({
+        route: "dlt",
+        sender_id: "MAKPOL",
+        message: "123456",
+        variables_values: "4321",
+        numbers: testPhone,
+      });
+    } finally {
+      fetchSpy.mockRestore();
+      process.env.SMS_PROVIDER = prevSmsProvider;
+      process.env.WHATSAPP_PROVIDER = prevWaProvider;
+      process.env.FAST2SMS_API_KEY = prevFastKey;
+      process.env.FAST2SMS_ROUTE = prevRoute;
+      process.env.FAST2SMS_SENDER_ID = prevSender;
+      process.env.FAST2SMS_OTP_TEMPLATE_ID = prevTpl;
+      process.env.FAST2SMS_CONFIRMATION_TEMPLATE_ID = prevConfTpl;
+      await prisma.notificationLog.deleteMany({
+        where: { recipient: { in: [testPhone, `+91${testPhone}`] } },
+      });
     }
   });
 });

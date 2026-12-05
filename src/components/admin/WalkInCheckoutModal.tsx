@@ -212,7 +212,7 @@ export default function WalkInCheckoutModal({
       <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
           <div>
-            <h3 className="text-base font-extrabold text-slate-900">Physical Exit &amp; Settlement</h3>
+            <h3 className="text-base font-bold text-slate-900">Physical Exit &amp; Settlement</h3>
             <p className="text-xs text-slate-500">
               {walkIn.customerName || `Walk-in (${walkIn.visitorCount} Guests)`} • {walkIn.visitorCount} Swimmers
             </p>
@@ -253,7 +253,7 @@ export default function WalkInCheckoutModal({
                   ? `Grace Period (${liveOverdueMinutes}m / 5m)`
                   : "Within Scheduled Time"}
               </span>
-              <span className="font-mono font-bold">
+              <span className="tabular-nums font-bold">
                 {liveIsOverdue ? `Suggested: ₹${liveProjectedCharge}` : "₹0 Overstay"}
               </span>
             </div>
@@ -282,7 +282,7 @@ export default function WalkInCheckoutModal({
                   <div className="space-y-2">
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-[10px] font-bold uppercase mb-1">Collect Extra (₹)</label>
+                        <label className="block text-xs font-bold uppercase mb-1">Collect Extra (₹)</label>
                         <input
                           type="number"
                           min={0}
@@ -292,11 +292,11 @@ export default function WalkInCheckoutModal({
                             const parsed = parseFloat(e.target.value);
                             setOverstayAmount(Number.isFinite(parsed) ? Math.max(0, parsed) : 0);
                           }}
-                          className="w-full px-3 py-2 bg-white border border-rose-200 rounded-xl font-bold font-mono"
+                          className="w-full px-3 py-2 bg-white border border-rose-200 rounded-xl font-bold tabular-nums"
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-bold uppercase mb-1">Method</label>
+                        <label className="block text-xs font-bold uppercase mb-1">Method</label>
                         <select
                           value={overstayMethod}
                           onChange={(e) => setOverstayMethod(e.target.value === "UPI" ? "UPI" : "CASH")}
@@ -332,14 +332,14 @@ export default function WalkInCheckoutModal({
                     Held Security Deposit {walkIn.lockerNumber ? `(Locker #${walkIn.lockerNumber})` : ""}
                   </span>
                 </span>
-                <span className="font-mono font-bold text-indigo-900">₹{totalHeldDeposit}</span>
+                <span className="tabular-nums font-bold text-indigo-900">₹{totalHeldDeposit}</span>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setDepositAction("REFUNDED")}
-                  className={`py-2 px-3 rounded-xl font-bold border text-[11px] transition ${
+                  className={`py-2 px-3 rounded-xl font-bold border text-xs transition ${
                     depositAction === "REFUNDED"
                       ? "bg-emerald-600 text-white border-emerald-600"
                       : "bg-white text-slate-700 border-slate-200"
@@ -350,7 +350,7 @@ export default function WalkInCheckoutModal({
                 <button
                   type="button"
                   onClick={() => setDepositAction("FORFEITED")}
-                  className={`py-2 px-3 rounded-xl font-bold border text-[11px] transition ${
+                  className={`py-2 px-3 rounded-xl font-bold border text-xs transition ${
                     depositAction === "FORFEITED"
                       ? "bg-rose-600 text-white border-rose-600"
                       : "bg-white text-slate-700 border-slate-200"
@@ -362,7 +362,7 @@ export default function WalkInCheckoutModal({
 
               {depositAction === "REFUNDED" && (
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-indigo-800 mb-1">
+                  <label className="block text-xs font-bold uppercase text-indigo-800 mb-1">
                     Return Payout Channel
                   </label>
                   <select
@@ -384,7 +384,7 @@ export default function WalkInCheckoutModal({
               <Coins className="w-4 h-4 text-amber-400" />
               <span className="font-bold">Net Settlement at Exit:</span>
             </div>
-            <div className="font-mono font-bold text-sm">
+            <div className="tabular-nums font-bold text-sm">
               {effectiveOverstayCollect - effectiveDepositRefund >= 0
                 ? `Collect ₹${effectiveOverstayCollect - effectiveDepositRefund}`
                 : `Refund ₹${effectiveDepositRefund - effectiveOverstayCollect}`}

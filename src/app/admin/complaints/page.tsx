@@ -130,7 +130,22 @@ export default function AdminComplaintsPage() {
   }
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto pb-12">
+    <div className="admin-page space-y-5">
+      <header className="admin-page-head">
+        <div>
+          <p className="admin-eyebrow">Customer issue tickets and public feedback moderation</p>
+          <h1 className="admin-title">Complaints &amp; feedback</h1>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowCreate(!showCreate)}
+          className="admin-btn-primary"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Log complaint</span>
+        </button>
+      </header>
+
       {feedbackBanner && (
         <div
           className={`px-4 py-3 rounded-2xl text-xs font-semibold flex items-center justify-between gap-2 border ${
@@ -143,26 +158,16 @@ export default function AdminComplaintsPage() {
           <button
             type="button"
             onClick={() => setFeedbackBanner(null)}
-            className="underline text-[11px]"
+            className="underline text-xs"
           >
             Dismiss
           </button>
         </div>
       )}
-      {/* Top Action Row */}
-      <div className="flex justify-end items-center pb-1">
-        <button
-          onClick={() => setShowCreate(!showCreate)}
-          className="bg-[#1D68BD] hover:bg-[#155299] text-white font-extrabold px-4 py-2 rounded-2xl text-xs shadow-md shadow-blue-700/20 transition flex items-center gap-1.5"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Log New Complaint</span>
-        </button>
-      </div>
 
       {/* New Complaint Form */}
       {showCreate && (
-        <form onSubmit={handleCreateComplaint} className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4 text-xs">
+        <form onSubmit={handleCreateComplaint} className="admin-card p-6 space-y-4 text-xs">
           <h3 className="font-bold text-slate-900 text-sm">Log New Customer Complaint Ticket</h3>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
@@ -231,15 +236,15 @@ export default function AdminComplaintsPage() {
       )}
 
       {/* Complaints List */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="admin-card overflow-hidden">
         <div className="p-4 border-b border-slate-100">
-          <h2 className="font-bold text-slate-900 text-sm">Complaint Tickets ({complaints.length})</h2>
+          <h2 className="font-bold text-[#182638] text-base">Complaint tickets ({complaints.length})</h2>
         </div>
 
         {complaints.length > 0 ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-700">
-              <thead className="bg-slate-50 border-b border-slate-100 text-[11px] font-bold text-slate-500 uppercase">
+            <table className="w-full text-left text-xs text-[#182638]">
+              <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
                 <tr>
                   <th className="px-4 py-3">Ticket ID</th>
                   <th className="px-4 py-3">Category</th>
@@ -252,22 +257,22 @@ export default function AdminComplaintsPage() {
               <tbody className="divide-y divide-slate-100">
                 {complaints.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50/80">
-                    <td className="px-4 py-3 font-mono font-bold text-ocean-700">{c.ticketNumber}</td>
+                    <td className="px-4 py-3 tabular-nums font-bold text-ocean-700">{c.ticketNumber}</td>
                     <td className="px-4 py-3 font-semibold">{c.category}</td>
                     <td className="px-4 py-3">
                       <div>{c.customerName}</div>
-                      <div className="text-[10px] text-slate-400">{c.customerPhone}</div>
+                      <div className="text-xs text-slate-400">{c.customerPhone}</div>
                     </td>
                     <td className="px-4 py-3 max-w-xs truncate text-slate-600">
                       {c.description}
                       {c.resolution && (
-                        <div className="text-emerald-700 font-semibold text-[11px] mt-0.5">
+                        <div className="text-emerald-700 font-semibold text-xs mt-0.5">
                           Resolution: {c.resolution}
                         </div>
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                      <span className={`px-2 py-0.5 rounded text-xs font-bold uppercase ${
                         c.status === "RESOLVED" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
                       }`}>
                         {c.status}
@@ -277,7 +282,7 @@ export default function AdminComplaintsPage() {
                       {c.status !== "RESOLVED" && (
                         <button
                           onClick={() => setResolvingComplaint(c)}
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2.5 py-1 rounded text-[11px]"
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2.5 py-1 rounded text-xs"
                         >
                           Resolve Ticket
                         </button>
@@ -315,7 +320,7 @@ export default function AdminComplaintsPage() {
                       ))}
                     </span>
                     <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                      className={`px-2 py-0.5 rounded text-xs font-bold uppercase ${
                         f.isApprovedForPublic
                           ? "bg-emerald-100 text-emerald-800"
                           : "bg-slate-100 text-slate-600"
@@ -330,7 +335,7 @@ export default function AdminComplaintsPage() {
                 <button
                   type="button"
                   onClick={() => handleToggleFeedbackApproval(f.id, f.isApprovedForPublic)}
-                  className={`px-3 py-1.5 rounded-xl font-bold text-[11px] shrink-0 transition ${
+                  className={`px-3 py-1.5 rounded-xl font-bold text-xs shrink-0 transition ${
                     f.isApprovedForPublic
                       ? "bg-slate-100 hover:bg-slate-200 text-slate-700"
                       : "bg-emerald-600 hover:bg-emerald-700 text-white"

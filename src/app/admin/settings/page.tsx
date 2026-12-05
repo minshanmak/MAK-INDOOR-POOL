@@ -558,46 +558,46 @@ export default function AdminSettingsPage() {
   const totalOpenHours = Math.max(1, publicHours + familyHours);
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto pb-12 font-sans">
-      {/* Compact Configuration Status Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl shadow-sm px-5 py-3">
+    <div className="admin-page space-y-5">
+      <header className="admin-page-head">
+        <div>
+          <p className="admin-eyebrow">Configure pool operations, pricing, and preferences</p>
+          <h1 className="admin-title">System settings</h1>
+        </div>
         <div className="flex items-center gap-2.5 flex-wrap text-xs">
           {settings.maintenanceMode && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 font-semibold">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 font-semibold">
               <ShieldAlert className="w-3.5 h-3.5" />
               Maintenance lockout enabled
             </span>
           )}
           {liveValidation.error ? (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 font-semibold">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 font-semibold">
               <AlertTriangle className="w-3.5 h-3.5" />
               Invalid field in {sections.find((s) => s.id === validationMap.firstInvalidSection)?.label || "settings"}
             </span>
           ) : isDirty ? (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
               Unsaved changes
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
               <Check className="w-3.5 h-3.5" />
               All changes saved
             </span>
           )}
-        </div>
-
-        <div className="flex items-center gap-2">
           {isDirty && (
             <button
               type="button"
               onClick={handleDiscardUnsaved}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-medium inline-flex items-center gap-1.5"
+              className="admin-btn-secondary"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Discard changes
+              <span>Discard changes</span>
             </button>
           )}
         </div>
-      </div>
+      </header>
 
       {/* Feedback Banner */}
       {feedback && (
@@ -629,7 +629,7 @@ export default function AdminSettingsPage() {
       {/* Main Two-Column Shell */}
       <form noValidate onSubmit={handleSave} className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left Navigation */}
-        <div className="lg:col-span-3 bg-white rounded-xl p-2.5 border border-slate-200 shadow-sm grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-1 gap-1">
+        <div className="lg:col-span-3 admin-card p-2.5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-1 gap-1">
           {sections.map((sec) => {
             const Icon = sec.icon;
             const isActive = activeSection === sec.id;
@@ -639,26 +639,26 @@ export default function AdminSettingsPage() {
                 key={sec.id}
                 type="button"
                 onClick={() => setActiveSection(sec.id)}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-left transition-colors ${
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-[10px] text-left transition-colors ${
                   isActive
                     ? hasSectionError
                       ? "bg-rose-600 text-white"
-                      : "bg-[#1D68BD] text-white"
+                      : "bg-[#e9efff] text-[#245bcb]"
                     : hasSectionError
                     ? "bg-rose-50/70 text-rose-800 hover:bg-rose-100/70 border border-rose-200"
-                    : "text-slate-700 hover:bg-slate-50"
+                    : "text-[#55657a] hover:text-[#182638] hover:bg-slate-50"
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Icon
                     className={`w-4 h-4 shrink-0 ${
-                      isActive ? "text-white" : hasSectionError ? "text-rose-500" : "text-slate-400"
+                      isActive ? (hasSectionError ? "text-white" : "text-[#245bcb]") : hasSectionError ? "text-rose-500" : "text-[#55657a]"
                     }`}
                   />
                   <div className="min-w-0">
                     <div className="text-xs font-semibold truncate">{sec.label}</div>
                     <div
-                      className={`text-[11px] truncate ${
+                      className={`text-xs truncate ${
                         isActive ? "text-blue-100" : hasSectionError ? "text-rose-600" : "text-slate-400"
                       }`}
                     >
@@ -668,7 +668,7 @@ export default function AdminSettingsPage() {
                 </div>
                 {hasSectionError ? (
                   <span
-                    className={`text-[11px] px-2 py-0.5 rounded-lg font-semibold ml-2 shrink-0 ${
+                    className={`text-xs px-2 py-0.5 rounded-lg font-semibold ml-2 shrink-0 ${
                       isActive ? "bg-white/25 text-white" : "bg-rose-600 text-white"
                     }`}
                     title="Validation issue in this section"
@@ -678,7 +678,7 @@ export default function AdminSettingsPage() {
                 ) : (
                   sec.badge !== undefined && (
                     <span
-                      className={`text-[11px] px-2 py-0.5 rounded-lg font-medium tabular-nums ml-2 shrink-0 ${
+                      className={`text-xs px-2 py-0.5 rounded-lg font-medium tabular-nums ml-2 shrink-0 ${
                         isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
                       }`}
                     >
@@ -721,11 +721,11 @@ export default function AdminSettingsPage() {
                       required
                       value={settings.poolName}
                       onChange={(e) => setSettings({ ...settings, poolName: e.target.value })}
-                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-medium text-slate-900 focus:bg-white transition-colors ${
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-sm font-medium text-slate-900 focus:bg-white transition-colors ${
                         nameInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
                       }`}
                     />
-                    <span className={`text-[11px] block mt-1 ${nameInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                    <span className={`text-xs block mt-1 ${nameInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
                       {nameInvalid
                         ? "Enter between 2 and 80 characters."
                         : "Displayed in site header, passes and thermal receipts"}
@@ -742,11 +742,11 @@ export default function AdminSettingsPage() {
                       required
                       value={settings.contactPhone}
                       onChange={(e) => setSettings({ ...settings, contactPhone: e.target.value })}
-                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-medium text-slate-900 tabular-nums focus:bg-white transition-colors ${
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-sm font-medium text-slate-900 tabular-nums focus:bg-white transition-colors ${
                         phoneInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
                       }`}
                     />
-                    <span className={`text-[11px] block mt-1 ${phoneInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                    <span className={`text-xs block mt-1 ${phoneInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
                       {phoneInvalid
                         ? "Enter a valid phone number with 10 to 15 digits."
                         : "Used for customer support and WhatsApp links"}
@@ -763,11 +763,11 @@ export default function AdminSettingsPage() {
                       required
                       value={settings.contactEmail}
                       onChange={(e) => setSettings({ ...settings, contactEmail: e.target.value })}
-                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-medium text-slate-900 focus:bg-white transition-colors ${
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-sm font-medium text-slate-900 focus:bg-white transition-colors ${
                         emailInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
                       }`}
                     />
-                    <span className={`text-[11px] block mt-1 ${emailInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                    <span className={`text-xs block mt-1 ${emailInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
                       {emailInvalid
                         ? "Enter a valid email address."
                         : "Primary reception contact email"}
@@ -777,7 +777,7 @@ export default function AdminSettingsPage() {
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <label className="font-semibold text-slate-700">Address</label>
-                      <span className="text-[11px] tabular-nums text-slate-400">
+                      <span className="text-xs tabular-nums text-slate-400">
                         {addrLen} / 240
                       </span>
                     </div>
@@ -787,11 +787,11 @@ export default function AdminSettingsPage() {
                       required
                       value={settings.address}
                       onChange={(e) => setSettings({ ...settings, address: e.target.value })}
-                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-medium text-slate-900 focus:bg-white transition-colors ${
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-sm font-medium text-slate-900 focus:bg-white transition-colors ${
                         addressInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
                       }`}
                     />
-                    <span className={`text-[11px] block mt-1 ${addressInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                    <span className={`text-xs block mt-1 ${addressInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
                       {addressInvalid
                         ? "Facility address must be between 5 and 240 characters."
                         : "Shown on Contact section, passes and receipts"}
@@ -825,7 +825,7 @@ export default function AdminSettingsPage() {
                   </div>
                   <Link
                     href="/admin/memberships?tab=plans"
-                    className="text-xs font-semibold text-[#1D68BD] hover:underline inline-flex items-center gap-1 self-start sm:self-auto"
+                    className="text-xs font-semibold text-[#245bcb] hover:underline inline-flex items-center gap-1 self-start sm:self-auto"
                   >
                     Membership Plans
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -873,11 +873,11 @@ export default function AdminSettingsPage() {
                       onChange={(e) =>
                         setSettings({ ...settings, defaultPublicRate: parseNumInput(e.target.value) })
                       }
-                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-sm font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
                         publicRateInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
                       }`}
                     />
-                    <span className={`text-[11px] block mt-1 ${publicRateInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                    <span className={`text-xs block mt-1 ${publicRateInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
                       {publicRateInvalid ? "Enter ₹1 to ₹10,000 per hour." : "Applies to online, walk-in and public overstay"}
                     </span>
                   </div>
@@ -895,11 +895,11 @@ export default function AdminSettingsPage() {
                       onChange={(e) =>
                         setSettings({ ...settings, defaultFamilyBaseRate: parseNumInput(e.target.value) })
                       }
-                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-sm font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
                         familyBaseInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
                       }`}
                     />
-                    <span className={`text-[11px] block mt-1 ${familyBaseInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                    <span className={`text-xs block mt-1 ${familyBaseInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
                       {familyBaseInvalid ? "Enter ₹1 to ₹1,00,000 per hour." : `Covers up to ${settings.familyBaseGuests || 0} guests per hour`}
                     </span>
                   </div>
@@ -918,11 +918,11 @@ export default function AdminSettingsPage() {
                       onChange={(e) =>
                         setSettings({ ...settings, familyBaseGuests: parseNumInput(e.target.value) })
                       }
-                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-sm font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
                         baseGuestsInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
                       }`}
                     />
-                    <span className={`text-[11px] block mt-1 ${baseGuestsInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                    <span className={`text-xs block mt-1 ${baseGuestsInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
                       {baseGuestsInvalid
                         ? `Whole number between 1 and ${Number.isFinite(settings.maxCapacity) ? settings.maxCapacity : 200}`
                         : `Pool capacity limit is ${settings.maxCapacity}`}
@@ -942,11 +942,11 @@ export default function AdminSettingsPage() {
                       onChange={(e) =>
                         setSettings({ ...settings, familyExtraRate: parseNumInput(e.target.value) })
                       }
-                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-sm font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
                         extraRateInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
                       }`}
                     />
-                    <span className={`text-[11px] block mt-1 ${extraRateInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                    <span className={`text-xs block mt-1 ${extraRateInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
                       {extraRateInvalid
                         ? "Enter ₹0 to ₹10,000 per hour."
                         : `Charged per guest above ${settings.familyBaseGuests || 0}`}
@@ -966,11 +966,11 @@ export default function AdminSettingsPage() {
                       onChange={(e) =>
                         setSettings({ ...settings, familyAdvanceAmount: parseNumInput(e.target.value) })
                       }
-                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-sm font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
                         advanceInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
                       }`}
                     />
-                    <span className={`text-[11px] block mt-1 ${advanceInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                    <span className={`text-xs block mt-1 ${advanceInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
                       {advanceInvalid
                         ? `Must not exceed 1-hour base rate (₹${Number.isFinite(settings.defaultFamilyBaseRate) ? settings.defaultFamilyBaseRate : 0})`
                         : `Up to ₹${settings.defaultFamilyBaseRate || 0} base rate`}
@@ -1078,11 +1078,11 @@ export default function AdminSettingsPage() {
                       required
                       value={numVal(settings.openHour)}
                       onChange={(e) => setSettings({ ...settings, openHour: parseNumInput(e.target.value) })}
-                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-sm font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
                         openInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
                       }`}
                     />
-                    <span className={`text-[11px] block mt-1 ${openInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                    <span className={`text-xs block mt-1 ${openInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
                       {openInvalid
                         ? `Whole hour 0 to ${Number.isFinite(settings.publicEndHour) ? settings.publicEndHour - 1 : 23}`
                         : formatHour12(settings.openHour)}
@@ -1103,11 +1103,11 @@ export default function AdminSettingsPage() {
                       onChange={(e) =>
                         setSettings({ ...settings, publicEndHour: parseNumInput(e.target.value) })
                       }
-                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-sm font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
                         publicEndInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
                       }`}
                     />
-                    <span className={`text-[11px] block mt-1 ${publicEndInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                    <span className={`text-xs block mt-1 ${publicEndInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
                       {publicEndInvalid
                         ? `After opening (${Number.isFinite(settings.openHour) ? settings.openHour : 0}) up to closing (${Number.isFinite(settings.closeHour) ? settings.closeHour : 24})`
                         : formatHour12(settings.publicEndHour)}
@@ -1128,11 +1128,11 @@ export default function AdminSettingsPage() {
                       onChange={(e) =>
                         setSettings({ ...settings, closeHour: parseNumInput(e.target.value) })
                       }
-                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-sm font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
                         closeInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
                       }`}
                     />
-                    <span className={`text-[11px] block mt-1 ${closeInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                    <span className={`text-xs block mt-1 ${closeInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
                       {closeInvalid
                         ? `From public end (${Number.isFinite(settings.publicEndHour) ? settings.publicEndHour : 1}) up to 24`
                         : formatHour12(settings.closeHour)}
@@ -1153,11 +1153,11 @@ export default function AdminSettingsPage() {
                       onChange={(e) =>
                         setSettings({ ...settings, maxCapacity: parseNumInput(e.target.value) })
                       }
-                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-sm font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
                         capInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
                       }`}
                     />
-                    <span className={`text-[11px] block mt-1 ${capInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                    <span className={`text-xs block mt-1 ${capInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
                       {capInvalid
                         ? `Whole number between ${Math.max(1, Number.isFinite(settings.familyBaseGuests) ? settings.familyBaseGuests : 1)} and 200`
                         : "Public swimmers allowed per hour"}
@@ -1169,7 +1169,7 @@ export default function AdminSettingsPage() {
                 <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-2.5 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-slate-800">Daily Operating Split</span>
-                    <span className="text-[11px] text-slate-500 tabular-nums">
+                    <span className="text-xs text-slate-500 tabular-nums">
                       {openInvalid || publicEndInvalid || closeInvalid
                         ? "Fix invalid hours to preview schedule"
                         : `${publicHours + familyHours} hours open daily`}
@@ -1180,7 +1180,7 @@ export default function AdminSettingsPage() {
                       Check hours: opening must be earlier than public end, and closing cannot exceed 24.
                     </div>
                   ) : (
-                    <div className="h-8 rounded-xl overflow-hidden border border-slate-200 flex bg-white text-[11px] font-semibold">
+                    <div className="h-8 rounded-xl overflow-hidden border border-slate-200 flex bg-white text-xs font-semibold">
                       {publicHours > 0 && (
                         <div
                           style={{ width: `${(publicHours / totalOpenHours) * 100}%` }}
@@ -1262,11 +1262,11 @@ export default function AdminSettingsPage() {
                       onChange={(e) =>
                         setSettings({ ...settings, holdTtlMinutes: parseNumInput(e.target.value) })
                       }
-                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-sm font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
                         holdInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
                       }`}
                     />
-                    <span className={`text-[11px] block mt-1 ${holdInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                    <span className={`text-xs block mt-1 ${holdInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
                       {holdInvalid
                         ? "Whole number between 1 and 60 minutes."
                         : `Unpaid holds expire after ${settings.holdTtlMinutes} minutes`}
@@ -1290,11 +1290,11 @@ export default function AdminSettingsPage() {
                           cancellationCutoffHours: parseNumInput(e.target.value),
                         })
                       }
-                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-sm font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
                         cancelInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
                       }`}
                     />
-                    <span className={`text-[11px] block mt-1 ${cancelInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                    <span className={`text-xs block mt-1 ${cancelInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
                       {cancelInvalid
                         ? "Whole number between 0 and 168 hours."
                         : settings.cancellationCutoffHours === 0
@@ -1320,11 +1320,11 @@ export default function AdminSettingsPage() {
                           rescheduleCutoffHours: parseNumInput(e.target.value),
                         })
                       }
-                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-sm font-semibold tabular-nums text-slate-900 focus:bg-white transition-colors ${
                         rescheduleInvalid ? "border-rose-400 bg-rose-50/40" : "border-slate-200"
                       }`}
                     />
-                    <span className={`text-[11px] block mt-1 ${rescheduleInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
+                    <span className={`text-xs block mt-1 ${rescheduleInvalid ? "text-rose-600 font-medium" : "text-slate-400"}`}>
                       {rescheduleInvalid
                         ? `Whole number up to ${Math.min(168, Math.max(0, Number.isFinite(settings.cancellationCutoffHours) ? settings.cancellationCutoffHours : 168))} hours (cannot exceed cancellation cutoff).`
                         : settings.rescheduleCutoffHours === 0
@@ -1371,7 +1371,7 @@ export default function AdminSettingsPage() {
                         Receipt Footer Notice
                       </label>
                       <span
-                        className={`text-[11px] tabular-nums ${
+                        className={`text-xs tabular-nums ${
                           validationMap.fields.receiptFooterInvalid
                             ? "text-rose-600 font-semibold"
                             : "text-slate-400"
@@ -1388,13 +1388,13 @@ export default function AdminSettingsPage() {
                         setSettings({ ...settings, receiptFooter: e.target.value })
                       }
                       placeholder={DEFAULT_RECEIPT_FOOTER}
-                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-medium text-slate-800 focus:bg-white transition-colors ${
+                      className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-sm font-medium text-slate-800 focus:bg-white transition-colors ${
                         validationMap.fields.receiptFooterInvalid
                           ? "border-rose-400 bg-rose-50/40"
                           : "border-slate-200"
                       }`}
                     />
-                    <p className="text-[11px] text-slate-400 mt-1">
+                    <p className="text-xs text-slate-400 mt-1">
                       Leave blank to use default safety and thank-you lines on printed receipts.
                     </p>
                   </div>
@@ -1403,10 +1403,10 @@ export default function AdminSettingsPage() {
                   <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-slate-800 inline-flex items-center gap-1.5">
-                        <Bell className="w-3.5 h-3.5 text-[#1D68BD]" />
+                        <Bell className="w-3.5 h-3.5 text-[#245bcb]" />
                         Messaging Gateway Status
                       </span>
-                      <span className="text-[11px] text-slate-400">Configured via environment</span>
+                      <span className="text-xs text-slate-400">Configured via environment</span>
                     </div>
 
                     {gatewayStatus ? (
@@ -1439,7 +1439,7 @@ export default function AdminSettingsPage() {
                               </span>
                             </div>
                             <span
-                              className={`px-2 py-0.5 rounded-lg text-[11px] font-medium border ${
+                              className={`px-2 py-0.5 rounded-lg text-xs font-medium border ${
                                 gw.live
                                   ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                                   : "bg-amber-50 text-amber-700 border-amber-200"
@@ -1449,7 +1449,7 @@ export default function AdminSettingsPage() {
                             </span>
                           </div>
                         ))}
-                        <div className="text-[11px] text-slate-500 pt-1">
+                        <div className="text-xs text-slate-500 pt-1">
                           Public pass origin:{" "}
                           <span className="font-medium text-slate-700">{gatewayStatus.appUrl}</span>
                         </div>
@@ -1537,7 +1537,7 @@ export default function AdminSettingsPage() {
                   <button
                     type="button"
                     onClick={handleOpenAddPhoto}
-                    className="px-3.5 py-1.5 bg-[#1D68BD] hover:bg-[#155299] text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+                    className="px-3.5 py-1.5 bg-[#245bcb] hover:bg-[#184ba9] text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Add photo
@@ -1560,13 +1560,13 @@ export default function AdminSettingsPage() {
                       onClick={() => setGalleryFilter(cat.id)}
                       className={`px-3 py-1.5 rounded-xl font-medium whitespace-nowrap text-xs flex items-center gap-1.5 ${
                         isSelected
-                          ? "bg-[#1D68BD] text-white"
+                          ? "bg-[#245bcb] text-white"
                           : "bg-slate-100 hover:bg-slate-200 text-slate-600"
                       }`}
                     >
                       <span>{cat.label}</span>
                       <span
-                        className={`text-[11px] px-1.5 rounded-md tabular-nums ${
+                        className={`text-xs px-1.5 rounded-md tabular-nums ${
                           isSelected ? "bg-white/20 text-white" : "bg-white text-slate-500"
                         }`}
                       >
@@ -1584,7 +1584,7 @@ export default function AdminSettingsPage() {
                   <button
                     type="button"
                     onClick={handleOpenAddPhoto}
-                    className="px-3.5 py-1.5 bg-[#1D68BD] text-white text-xs font-semibold rounded-xl"
+                    className="px-3.5 py-1.5 bg-[#245bcb] text-white text-xs font-semibold rounded-xl"
                   >
                     Add photo
                   </button>
@@ -1611,7 +1611,7 @@ export default function AdminSettingsPage() {
                           />
                           <div className="absolute inset-0 bg-gradient-to-t from-slate-900/60 via-transparent to-black/20" />
                           <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between">
-                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-white/95 text-slate-800">
+                            <span className="text-xs font-semibold px-2 py-0.5 rounded-lg bg-white/95 text-slate-800">
                               {photo.categoryLabel || photo.category}
                             </span>
                             <div className="flex items-center gap-1">
@@ -1627,7 +1627,7 @@ export default function AdminSettingsPage() {
                               >
                                 <Star className="w-3.5 h-3.5 fill-current" />
                               </button>
-                              <span className="bg-black/50 text-white text-[11px] tabular-nums px-1.5 py-0.5 rounded-lg">
+                              <span className="bg-black/50 text-white text-xs tabular-nums px-1.5 py-0.5 rounded-lg">
                                 #{globalIdx + 1}
                               </span>
                             </div>
@@ -1779,7 +1779,7 @@ export default function AdminSettingsPage() {
                       {settings.maintenanceMode && <span className="text-rose-600">*</span>}
                     </label>
                     <span
-                      className={`text-[11px] tabular-nums ${
+                      className={`text-xs tabular-nums ${
                         validationMap.fields.maintenanceMessageInvalid
                           ? "text-rose-600 font-semibold"
                           : "text-slate-400"
@@ -1812,7 +1812,7 @@ export default function AdminSettingsPage() {
                         onClick={() =>
                           setSettings({ ...settings, maintenanceMessage: preset.text })
                         }
-                        className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-[11px] font-medium text-slate-700 transition-colors"
+                        className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700 transition-colors"
                       >
                         {preset.label}
                       </button>
@@ -1827,7 +1827,7 @@ export default function AdminSettingsPage() {
                       setSettings({ ...settings, maintenanceMessage: e.target.value })
                     }
                     placeholder="e.g. Pool is closed today for scheduled chlorination and filter service."
-                    className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-[13px] font-medium text-slate-900 focus:bg-white transition-colors ${
+                    className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl text-sm font-medium text-slate-900 focus:bg-white transition-colors ${
                       validationMap.fields.maintenanceMessageInvalid
                         ? "border-rose-400 bg-rose-50/40"
                         : "border-slate-200"
@@ -1837,7 +1837,7 @@ export default function AdminSettingsPage() {
 
                 {settings.maintenanceMode && (
                   <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-1.5">
-                    <div className="text-[11px] font-semibold text-slate-500">
+                    <div className="text-xs font-semibold text-slate-500">
                       Customer booking page preview
                     </div>
                     <div className="p-3 rounded-xl bg-white border border-rose-200 text-xs space-y-1">
@@ -1869,14 +1869,14 @@ export default function AdminSettingsPage() {
                     type="button"
                     disabled={exportingScope !== null}
                     onClick={() => handleExportBackup("settings")}
-                    className="p-3.5 rounded-2xl border border-slate-200 hover:border-[#1D68BD] hover:bg-sky-50/40 text-left flex items-center justify-between gap-2 transition-colors"
+                    className="p-3.5 rounded-2xl border border-slate-200 hover:border-[#245bcb] hover:bg-sky-50/40 text-left flex items-center justify-between gap-2 transition-colors"
                   >
                     <div>
                       <div className="font-semibold text-slate-900 inline-flex items-center gap-1.5">
-                        <FileJson className="w-4 h-4 text-[#1D68BD]" />
+                        <FileJson className="w-4 h-4 text-[#245bcb]" />
                         Config Backup (JSON)
                       </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">
+                      <div className="text-xs text-slate-500 mt-0.5">
                         Settings, add-ons and plans
                       </div>
                     </div>
@@ -1887,14 +1887,14 @@ export default function AdminSettingsPage() {
                     type="button"
                     disabled={exportingScope !== null}
                     onClick={() => handleExportBackup("bookings")}
-                    className="p-3.5 rounded-2xl border border-slate-200 hover:border-[#1D68BD] hover:bg-sky-50/40 text-left flex items-center justify-between gap-2 transition-colors"
+                    className="p-3.5 rounded-2xl border border-slate-200 hover:border-[#245bcb] hover:bg-sky-50/40 text-left flex items-center justify-between gap-2 transition-colors"
                   >
                     <div>
                       <div className="font-semibold text-slate-900 inline-flex items-center gap-1.5">
                         <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
                         Bookings Archive (CSV)
                       </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">
+                      <div className="text-xs text-slate-500 mt-0.5">
                         Up to 5,000 recent records
                       </div>
                     </div>
@@ -1905,14 +1905,14 @@ export default function AdminSettingsPage() {
                     type="button"
                     disabled={exportingScope !== null}
                     onClick={() => handleExportBackup("expenses")}
-                    className="p-3.5 rounded-2xl border border-slate-200 hover:border-[#1D68BD] hover:bg-sky-50/40 text-left flex items-center justify-between gap-2 transition-colors"
+                    className="p-3.5 rounded-2xl border border-slate-200 hover:border-[#245bcb] hover:bg-sky-50/40 text-left flex items-center justify-between gap-2 transition-colors"
                   >
                     <div>
                       <div className="font-semibold text-slate-900 inline-flex items-center gap-1.5">
                         <FileSpreadsheet className="w-4 h-4 text-amber-600" />
                         Expenses Archive (CSV)
                       </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">
+                      <div className="text-xs text-slate-500 mt-0.5">
                         Operating costs and bills
                       </div>
                     </div>
@@ -1932,7 +1932,7 @@ export default function AdminSettingsPage() {
                   </div>
                   <Link
                     href="/admin/audit-logs"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#1D68BD] hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#245bcb] hover:underline"
                   >
                     Open full audit log
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -1973,7 +1973,7 @@ export default function AdminSettingsPage() {
               <button
                 type="submit"
                 disabled={saving || Boolean(liveValidation.error)}
-                className="bg-[#1D68BD] hover:bg-[#155299] disabled:opacity-50 text-white font-semibold px-5 py-2.5 rounded-xl text-xs inline-flex items-center justify-center gap-2 shrink-0"
+                className="bg-[#245bcb] hover:bg-[#184ba9] disabled:opacity-50 text-white font-semibold px-5 py-2.5 rounded-xl text-xs inline-flex items-center justify-center gap-2 shrink-0"
               >
                 <Save className="w-4 h-4" />
                 {saving ? "Saving..." : "Save Changes"}
@@ -2031,7 +2031,7 @@ export default function AdminSettingsPage() {
                         id: photoForm.id || `gal-${Date.now()}`,
                       })
                     }
-                    className="px-2.5 py-1 bg-white hover:bg-sky-50 border border-slate-200 rounded-lg text-[11px] font-medium text-slate-700"
+                    className="px-2.5 py-1 bg-white hover:bg-sky-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700"
                   >
                     {preset.categoryLabel}: {preset.title.split(" ")[0]}
                   </button>
@@ -2140,7 +2140,7 @@ export default function AdminSettingsPage() {
                   onChange={(e) =>
                     setPhotoForm({ ...photoForm, isFeatured: e.target.checked })
                   }
-                  className="w-4 h-4 rounded text-[#1D68BD]"
+                  className="w-4 h-4 rounded text-[#245bcb]"
                 />
                 Mark as featured photo
               </label>
@@ -2157,7 +2157,7 @@ export default function AdminSettingsPage() {
               <button
                 type="button"
                 onClick={handleSavePhotoModal}
-                className="px-4 py-2 bg-[#1D68BD] hover:bg-[#155299] text-white font-semibold rounded-xl text-xs"
+                className="px-4 py-2 bg-[#245bcb] hover:bg-[#184ba9] text-white font-semibold rounded-xl text-xs"
               >
                 {editingPhotoIndex !== null ? "Apply changes" : "Add to draft"}
               </button>

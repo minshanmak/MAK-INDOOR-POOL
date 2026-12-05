@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import Link from "next/link";
 import {
   BarChart3,
   TrendingUp,
@@ -11,12 +12,13 @@ import {
   Search,
   FileSpreadsheet,
   RefreshCw,
-  Sun,
-  Sunset,
-  Moon,
   MapPin,
   X,
-  Flame,
+  Printer,
+  AlertTriangle,
+  Users,
+  Coins,
+  Wallet,
 } from "lucide-react";
 import { formatSlotTime, getPoolDate } from "@/lib/timezone";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
@@ -35,6 +37,88 @@ const EXPENSE_CATEGORY_LABELS: Record<string, string> = {
   STAFF_SALARY: "Staff Salary",
   OTHER: "Other",
 };
+
+const STATUS_LABELS: Record<string, string> = {
+  CONFIRMED: "Confirmed",
+  COMPLETED: "Completed",
+  CANCELLED: "Cancelled",
+  ACTIVE: "In Pool",
+  CHECKED_OUT: "Checked Out",
+  PENDING: "Pending",
+  APPROVED: "Approved",
+  PROCESSED: "Processed",
+  REJECTED: "Rejected",
+};
+
+const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  GATEWAY: "Online Gateway",
+  ONLINE: "Online Gateway",
+  UPI: "Counter UPI",
+  CASH: "Counter Cash",
+  BANK_TRANSFER: "Bank Transfer",
+};
+
+function rupees(value: number | string | null | undefined) {
+  const num = Number(value || 0);
+  const absFormatted = Math.abs(num).toLocaleString("en-IN");
+  return num < 0 ? `-₹${absFormatted}` : `₹${absFormatted}`;
+}
+
+function formatShortDate(isoDate: string) {
+  if (!isoDate) return "";
+  return new Date(`${isoDate}T12:00:00+05:30`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "Asia/Kolkata",
+  });
+}
+
+function formatDisplayDate(isoDate?: string | null) {
+  if (!isoDate) return "—";
+  const parsed = new Date(`${isoDate}T12:00:00+05:30`);
+  if (Number.isNaN(parsed.getTime())) return isoDate;
+  return parsed.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  });
+}
+
+function titleCase(value?: string | null) {
+  if (!value) return "";
+  return value
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(" ");
+}
+
+function formatMethodLabel(method?: string | null) {
+  const key = String(method || "").toUpperCase();
+  return PAYMENT_METHOD_LABELS[key] || method || "Unspecified";
+}
+
+function formatStatusLabel(status?: string | null) {
+  const key = String(status || "").toUpperCase();
+  return STATUS_LABELS[key] || status || "Unknown";
+}
+
+function statusPillClasses(status: string) {
+  if (status === "CONFIRMED" || status === "ACTIVE" || status === "APPROVED") {
+    return "bg-emerald-50 text-emerald-700";
+  }
+  if (status === "COMPLETED" || status === "CHECKED_OUT" || status === "PROCESSED") {
+    return "bg-sky-50 text-[#245bcb]";
+  }
+  if (status === "CANCELLED" || status === "REJECTED") {
+    return "bg-rose-50 text-rose-700";
+  }
+  if (status === "PENDING") {
+    return "bg-amber-50 text-amber-800";
+  }
+  return "bg-slate-100 text-slate-700";
+}
 
 export default function AdminReportsPage() {
   const [data, setData] = useState<any>(null);
@@ -57,12 +141,15 @@ export default function AdminReportsPage() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.user) {
+          const permsJson = Array.isArray(d.user.permissions)
+            ? JSON.stringify(d.user.permissions)
+            : d.user.permissions || "[]";
           setCanExportCsv(
-            hasPermission(d.user.role, d.user.permissions || "[]", PERMISSIONS.REPORTS_EXPORT)
+            hasPermission(d.user.role, permsJson, PERMISSIONS.REPORTS_EXPORT)
           );
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const applyPreset = (preset: string) => {
@@ -140,6 +227,18 @@ export default function AdminReportsPage() {
     window.open(`/api/admin/reports?${params.toString()}`, "_blank");
   };
 
+  const handlePrintReport = () => {
+    if (typeof document === "undefined") return;
+    document.body.classList.add("printing-report");
+    const cleanup = () => {
+      document.body.classList.remove("printing-report");
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup);
+    window.print();
+    setTimeout(cleanup, 1000);
+  };
+
   const {
     summary = {},
     operatingHours = { openHour: 9, publicEndHour: 16, closeHour: 23, maxCapacity: 25 },
@@ -158,6 +257,9 @@ export default function AdminReportsPage() {
     availablePlaces = [],
     activePlaceFilter = null,
     bookings = [],
+    walkIns = [],
+    expenses = [],
+    refunds = [],
   } = data || {};
 
   const sortedPlaces = useMemo(() => {
@@ -166,10 +268,20 @@ export default function AdminReportsPage() {
     );
   }, [placeDistribution, placeSort]);
 
+  const pendingBalanceBookingsCount = useMemo(() => {
+    return bookings.filter(
+      (b: any) => b.balanceAmount > 0 && b.status === "CONFIRMED"
+    ).length;
+  }, [bookings]);
+
   const filteredBookings = useMemo(() => {
     return bookings.filter((b: any) => {
-      if (tableFilter === "FAMILY" && b.type !== "FAMILY") return false;
-      if (tableFilter === "PUBLIC" && b.type !== "PUBLIC") return false;
+      if (tableFilter === "FAMILY" && (b.type !== "FAMILY" || b.status === "CANCELLED")) {
+        return false;
+      }
+      if (tableFilter === "PUBLIC" && (b.type !== "PUBLIC" || b.status === "CANCELLED")) {
+        return false;
+      }
       if (
         tableFilter === "PENDING_BALANCE" &&
         (b.balanceAmount <= 0 || b.status !== "CONFIRMED")
@@ -255,56 +367,93 @@ export default function AdminReportsPage() {
     return [...dailyTrends].sort((a, b) => b.revenue - a.revenue)[0];
   }, [dailyTrends]);
 
-  const formatSlotChip = (slot: any, isBusiest: boolean, accent: "cyan" | "teal") => {
-    const fillRatio = Math.min(100, Math.round((slot.swimmers / maxSlotSwimmers) * 100));
+  const chartScale = useMemo(() => {
+    const peakVal = Math.max(
+      1,
+      maxDayRevenue,
+      ...dailyTrends.map((d: any) => Math.max(d.revenue || 0, d.expenses || 0))
+    );
+    const unit = 10 ** Math.floor(Math.log10(peakVal || 1));
+    return Math.ceil(peakVal / unit) * unit || 1;
+  }, [dailyTrends, maxDayRevenue]);
+
+  const shiftHeaders = useMemo(() => {
+    const toH = (h: number) => formatSlotTime(`${String(h).padStart(2, "0")}:00`);
+    const openH = operatingHours.openHour ?? 9;
+    const pubEndH = operatingHours.publicEndHour ?? 16;
+    const closeH = operatingHours.closeHour ?? 23;
+    return {
+      morning: `Morning (${toH(openH)} – 12:00 PM)`,
+      afternoon: `Afternoon (12:00 PM – ${toH(pubEndH)})`,
+      evening: `Evening (${toH(pubEndH)} – ${toH(closeH)})`,
+    };
+  }, [operatingHours]);
+
+  const dateRangeLabel = useMemo(() => {
+    if (startDate && endDate) {
+      if (startDate === endDate) return formatShortDate(startDate);
+      return `${formatShortDate(startDate)} – ${formatShortDate(endDate)}`;
+    }
+    if (startDate) return `From ${formatShortDate(startDate)}`;
+    if (endDate) return `Until ${formatShortDate(endDate)}`;
+    return "All recorded dates";
+  }, [startDate, endDate]);
+
+  const formatSlotChip = (slot: any, isBusiest: boolean, accent: "blue" | "teal") => {
+    const fillRatio =
+      slot.swimmers > 0
+        ? Math.min(100, Math.max(6, Math.round((slot.swimmers / maxSlotSwimmers) * 100)))
+        : 0;
+    const sources = [
+      `${slot.bookingsCount} booked`,
+      slot.walkInCount > 0 ? `${slot.walkInCount} walk-in` : null,
+      slot.memberCount > 0 ? `${slot.memberCount} member` : null,
+    ]
+      .filter(Boolean)
+      .join(", ");
+
     return (
       <div
         key={slot.slot}
-        className={`p-3 rounded-lg border transition ${
-          isBusiest
-            ? "bg-rose-50/70 border-rose-300"
-            : "bg-slate-50/60 border-slate-200 hover:bg-white"
-        }`}
+        className={`p-3.5 rounded-xl border transition ${isBusiest
+            ? "bg-sky-50/70 border-[#245bcb]/40"
+            : "bg-white border-[#dfe6ed] hover:border-slate-300"
+          }`}
       >
-        <div className="flex justify-between items-center mb-1">
-          <span className="font-mono font-semibold text-xs text-slate-900">{slot.label}</span>
-          <span className="text-[10px] font-mono font-semibold text-slate-500">
-            {slot.utilizationPct}% util
+        <div className="flex justify-between items-center gap-2 mb-1">
+          <span className="font-semibold text-xs text-[#182638] tabular-nums">
+            {slot.label}
+          </span>
+          <span className="text-xs font-medium text-[#55657a] tabular-nums">
+            {slot.utilizationPct}% full
           </span>
         </div>
-        <div className="flex items-baseline justify-between">
-          <div className="text-lg font-bold text-slate-900 font-mono tabular-nums">
+        <div className="flex items-baseline justify-between gap-2">
+          <div className="text-base font-bold tracking-tight text-[#182638] tabular-nums">
             {slot.swimmers}{" "}
-            <span className="text-[10px] font-sans font-normal text-slate-500">swimmers</span>
+            <span className="text-xs font-medium text-[#55657a]">swimmers</span>
           </div>
           {isBusiest && (
-            <span className="text-[10px] font-semibold text-rose-700 inline-flex items-center gap-0.5">
-              <Flame className="w-3 h-3" /> Peak
-            </span>
+            <span className="text-xs font-semibold text-[#245bcb]">Peak slot</span>
           )}
         </div>
-        <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden my-1.5">
+        <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden my-2.5">
           <div
-            className={`h-full rounded-full ${
-              isBusiest
-                ? "bg-rose-500"
+            className={`h-full rounded-full ${isBusiest
+                ? "bg-[#245bcb]"
                 : slot.swimmers > 0
-                ? accent === "teal"
-                  ? "bg-teal-600"
-                  : "bg-[#0284C7]"
-                : "bg-slate-300"
-            }`}
-            style={{ width: `${Math.max(4, fillRatio)}%` }}
+                  ? accent === "teal"
+                    ? "bg-teal-600"
+                    : "bg-[#3b6ad8]"
+                  : "bg-transparent"
+              }`}
+            style={{ width: `${fillRatio}%` }}
           />
         </div>
-        <div className="text-[10px] text-slate-500 flex justify-between items-center">
-          <span>
-            {slot.bookingsCount} online
-            {slot.walkInCount > 0 ? ` · ${slot.walkInCount} walk` : ""}
-            {slot.memberCount > 0 ? ` · ${slot.memberCount} mem` : ""}
-          </span>
-          <span className="font-mono font-semibold text-slate-800">
-            ₹{slot.revenue?.toLocaleString("en-IN") || 0}
+        <div className="text-xs text-[#55657a] flex justify-between items-center gap-2">
+          <span className="truncate">{sources}</span>
+          <span className="font-semibold text-[#182638] tabular-nums shrink-0">
+            {rupees(slot.revenue)}
           </span>
         </div>
       </div>
@@ -312,282 +461,317 @@ export default function AdminReportsPage() {
   };
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto pb-12 text-slate-900">
+    <div
+      id="printable-report"
+      className="space-y-5 max-w-7xl mx-auto pb-12 text-[#182638]"
+    >
       {reportError && (
-        <div className="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-2">
-          <span>{reportError}</span>
+        <div className="px-4 py-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{reportError}</span>
+          </div>
           <button
             type="button"
             onClick={fetchReport}
-            className="px-3 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold hover:bg-rose-700"
+            className="px-3.5 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700"
           >
             Retry
           </button>
         </div>
       )}
-      {/* Top Toolbar & Filters */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-4 py-3.5 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div>
-            <h1 className="text-base font-bold text-slate-900 tracking-tight">
-              Reports &amp; Business Analytics
-            </h1>
-            <p className="text-xs text-slate-500">
-              Revenue, P&amp;L expenses, multi-hour slot occupancy, and regional catchment
-            </p>
-          </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            {canExportCsv && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => handleDownloadCsv("csv")}
-                  className="h-9 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition"
-                >
-                  <Download className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Bookings CSV</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDownloadCsv("payments-csv")}
-                  className="h-9 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition"
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Payments CSV</span>
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="h-9 px-3.5 bg-[#0284C7] hover:bg-[#0369a1] text-white rounded-lg text-xs font-semibold transition"
-            >
-              Print Report
-            </button>
-          </div>
+      {/* Page Heading matching Dashboard */}
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-[#55657a]">
+            <Calendar className="w-4 h-4" />
+            <span>{dateRangeLabel}</span>
+            {activePlaceFilter ? <span>in {activePlaceFilter}</span> : null}
+          </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#182638] leading-tight">
+            Reports &amp; analytics
+          </h1>
         </div>
 
-        {/* Date Presets, Town Filter & Ledger View Tabs */}
-        <div className="px-4 py-3 sm:px-5 border-t border-slate-100 bg-slate-50/50 space-y-3">
-          <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3">
-            {/* Presets */}
-            <div className="flex items-center gap-1 bg-slate-200/60 p-1 rounded-lg text-xs overflow-x-auto w-full xl:w-auto">
-              {[
-                { id: "today", label: "Today" },
-                { id: "yesterday", label: "Yesterday" },
-                { id: "7d", label: "7 Days" },
-                { id: "30d", label: "30 Days" },
-                { id: "this-month", label: "This Month" },
-                { id: "all", label: "All Time" },
-              ].map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => applyPreset(preset.id)}
-                  className={`px-2.5 py-1 rounded-md font-semibold whitespace-nowrap transition ${
-                    activeDatePreset === preset.id
-                      ? "bg-white text-slate-900 shadow-sm"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Custom Dates + Place Filter + Refresh */}
-            <div className="flex items-center gap-2 flex-wrap w-full xl:w-auto">
-              <div className="flex items-center gap-1.5 bg-white px-2.5 h-9 rounded-lg border border-slate-200 text-xs">
-                <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => {
-                    setActiveDatePreset("custom");
-                    setStartDate(e.target.value);
-                  }}
-                  className="bg-transparent font-mono text-slate-800 focus:outline-none"
-                />
-                <span className="text-slate-400">–</span>
-                <input
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => {
-                    setActiveDatePreset("custom");
-                    setEndDate(e.target.value);
-                  }}
-                  className="bg-transparent font-mono text-slate-800 focus:outline-none"
-                />
-              </div>
-
-              <div className="flex items-center gap-1.5 bg-white px-2.5 h-9 rounded-lg border border-slate-200 text-xs">
-                <MapPin className="w-3.5 h-3.5 text-[#0284C7] shrink-0" />
-                <select
-                  value={selectedPlace}
-                  onChange={(e) => setSelectedPlace(e.target.value)}
-                  className="bg-transparent font-semibold text-slate-800 focus:outline-none"
-                >
-                  <option value="ALL">All Towns</option>
-                  {availablePlaces.map((pl: string) => (
-                    <option key={pl} value={pl}>
-                      {pl}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
+        <div className="flex items-center gap-2 flex-wrap">
+          {canExportCsv && (
+            <>
               <button
                 type="button"
-                onClick={fetchReport}
-                disabled={loading}
-                className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 transition"
-                title="Refresh"
+                onClick={() => handleDownloadCsv("csv")}
+                className="min-h-[40px] px-3.5 bg-white hover:border-[#8ca7c6] text-[#182638] border border-[#dfe6ed] rounded-[10px] text-sm font-semibold inline-flex items-center gap-2 transition"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-[#0284C7]" : ""}`} />
+                <Download className="w-4 h-4 text-[#55657a]" />
+                <span>Bookings CSV</span>
               </button>
-            </div>
+              <button
+                type="button"
+                onClick={() => handleDownloadCsv("payments-csv")}
+                className="min-h-[40px] px-3.5 bg-white hover:border-[#8ca7c6] text-[#182638] border border-[#dfe6ed] rounded-[10px] text-sm font-semibold inline-flex items-center gap-2 transition"
+              >
+                <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+                <span>Payments CSV</span>
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={handlePrintReport}
+            className="min-h-[40px] px-4 bg-[#245bcb] hover:bg-[#184ba9] text-white rounded-[10px] text-sm font-semibold inline-flex items-center gap-2 transition"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Print report</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Filter & Section Controls */}
+      <div className="bg-white border border-[#dfe6ed] rounded-2xl overflow-hidden shadow-[0_2px_4px_#21324b05]">
+        <div className="p-4 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-1 bg-[#eff2f6] p-1 rounded-[10px] text-xs overflow-x-auto w-full lg:w-auto">
+            {[
+              { id: "today", label: "Today" },
+              { id: "yesterday", label: "Yesterday" },
+              { id: "7d", label: "7 days" },
+              { id: "30d", label: "30 days" },
+              { id: "this-month", label: "This month" },
+              { id: "all", label: "All time" },
+            ].map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => applyPreset(preset.id)}
+                className={`px-3 py-1.5 rounded-[7px] font-semibold whitespace-nowrap transition ${activeDatePreset === preset.id
+                    ? "bg-white text-[#245bcb] shadow-sm"
+                    : "text-[#55657a] hover:text-[#182638]"
+                  }`}
+              >
+                {preset.label}
+              </button>
+            ))}
           </div>
 
-          {/* Section Switcher & Active Place Pill */}
-          <div className="flex items-center justify-between flex-wrap gap-2 pt-1 border-t border-slate-200/70">
-            <div className="flex items-center gap-4 text-xs overflow-x-auto">
-              {(["Overview", "Bookings", "Walk-ins", "Expenses", "Refunds"] as ReportSection[]).map(
-                (sec) => (
-                  <button
-                    key={sec}
-                    type="button"
-                    onClick={() => setReportSection(sec)}
-                    className={`py-1.5 font-semibold border-b-2 whitespace-nowrap transition ${
-                      reportSection === sec
-                        ? "border-[#0284C7] text-slate-900"
-                        : "border-transparent text-slate-500 hover:text-slate-800"
-                    }`}
-                  >
-                    {sec}
-                  </button>
-                )
-              )}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 bg-slate-50 px-3 h-9 rounded-[10px] border border-[#dfe6ed] text-xs">
+              <Calendar className="w-3.5 h-3.5 text-[#55657a] shrink-0" />
+              <input
+                type="date"
+                aria-label="Start date"
+                value={startDate}
+                onChange={(e) => {
+                  setActiveDatePreset("custom");
+                  setStartDate(e.target.value);
+                }}
+                className="bg-transparent font-medium tabular-nums text-[#182638] focus:outline-none w-[120px]"
+              />
+              <span className="text-[#55657a]">to</span>
+              <input
+                type="date"
+                aria-label="End date"
+                value={endDate}
+                onChange={(e) => {
+                  setActiveDatePreset("custom");
+                  setEndDate(e.target.value);
+                }}
+                className="bg-transparent font-medium tabular-nums text-[#182638] focus:outline-none w-[120px]"
+              />
             </div>
+
+            <div className="flex items-center gap-1.5 bg-slate-50 px-3 h-9 rounded-[10px] border border-[#dfe6ed] text-xs">
+              <MapPin className="w-3.5 h-3.5 text-[#245bcb] shrink-0" />
+              <select
+                aria-label="Filter by town"
+                value={selectedPlace}
+                onChange={(e) => setSelectedPlace(e.target.value)}
+                className="bg-transparent font-semibold text-[#182638] focus:outline-none"
+              >
+                <option value="ALL">All towns</option>
+                {availablePlaces.map((pl: string) => (
+                  <option key={pl} value={pl}>
+                    {pl}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={fetchReport}
+              disabled={loading}
+              className="h-9 px-3 inline-flex items-center gap-1.5 rounded-[10px] border border-[#dfe6ed] bg-white text-[#55657a] hover:text-[#182638] hover:border-[#8ca7c6] text-xs font-semibold transition"
+              title="Refresh analytics"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${loading ? "animate-spin text-[#245bcb]" : ""}`}
+              />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
 
             {activePlaceFilter && (
               <button
                 type="button"
                 onClick={() => setSelectedPlace("ALL")}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-sky-50 border border-sky-200 text-[#0284C7] text-xs font-semibold"
+                className="inline-flex items-center gap-1.5 px-2.5 h-9 rounded-[10px] bg-sky-50 border border-sky-200 text-[#245bcb] text-xs font-semibold"
               >
-                <MapPin className="w-3 h-3" />
-                <span>Town: {activePlaceFilter}</span>
-                <X className="w-3 h-3" />
+                <span>{activePlaceFilter}</span>
+                <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
         </div>
+
+        {/* Section Switcher Bar */}
+        <div className="px-4 sm:px-5 py-2.5 border-t border-slate-100 bg-slate-50/70 flex items-center gap-1.5 overflow-x-auto text-xs">
+          {(
+            [
+              { id: "Overview", label: "Overview" },
+              { id: "Bookings", label: `Bookings (${bookings.length})` },
+              { id: "Walk-ins", label: `Walk-ins (${walkIns.length})` },
+              { id: "Expenses", label: `Expenses (${expenses.length})` },
+              { id: "Refunds", label: `Refunds (${refunds.length})` },
+            ] as { id: ReportSection; label: string }[]
+          ).map((sec) => (
+            <button
+              key={sec.id}
+              type="button"
+              onClick={() => setReportSection(sec.id)}
+              className={`px-3 py-1.5 rounded-lg font-semibold whitespace-nowrap tabular-nums transition ${reportSection === sec.id
+                  ? "bg-[#245bcb] text-white"
+                  : "text-[#55657a] hover:text-[#182638] hover:bg-white border border-transparent hover:border-[#dfe6ed]"
+                }`}
+            >
+              {sec.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {loading ? (
-        <div className="p-12 text-center bg-white rounded-xl border border-slate-200 text-xs text-slate-500">
-          Calculating pool analytics &amp; breakdown...
+        <div className="p-12 text-center bg-white rounded-2xl border border-[#dfe6ed] flex flex-col items-center justify-center gap-3 text-xs font-semibold text-[#55657a]">
+          <div className="w-7 h-7 border-2 border-[#245bcb] border-t-transparent rounded-full animate-spin" />
+          <span>Loading report summary...</span>
         </div>
       ) : (
         <>
-          {/* KPI Summary Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {/* Net Revenue & Net Profit */}
-            <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-1.5">
-              <span className="text-xs font-medium text-slate-500 block">
-                {activePlaceFilter ? `${activePlaceFilter} Revenue` : "Net Revenue & Profit"}
-              </span>
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-2xl font-bold text-slate-900 font-mono tabular-nums">
-                  ₹{(summary.netRevenue || 0).toLocaleString("en-IN")}
+          {/* KPI Summary Strip matching Dashboard card layout */}
+          <section
+            aria-label="Report summary metrics"
+            className="grid grid-cols-2 lg:grid-cols-4 gap-3.5"
+          >
+            {/* Card 1: Net Revenue */}
+            <div className="bg-white border border-[#dfe6ed] rounded-2xl p-4 sm:p-5 flex flex-col shadow-[0_2px_4px_#21324b05]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="w-[34px] h-[34px] rounded-[10px] bg-[#dcf5e9] text-[#217452] grid place-items-center">
+                  <Coins size={17} />
                 </span>
                 {!activePlaceFilter && (
                   <span
-                    className={`text-xs font-mono font-semibold ${
-                      (summary.netProfit ?? 0) >= 0 ? "text-emerald-700" : "text-rose-600"
-                    }`}
+                    className={`px-2 py-0.5 rounded-md text-xs font-semibold tabular-nums ${(summary.netProfit ?? 0) >= 0
+                        ? "bg-emerald-50 text-emerald-700"
+                        : "bg-rose-50 text-rose-700"
+                      }`}
                   >
-                    Profit ₹{(summary.netProfit || 0).toLocaleString("en-IN")} ({summary.profitMarginPct || 0}%)
+                    {summary.profitMarginPct || 0}% margin
                   </span>
                 )}
               </div>
-              <div className="text-[11px] text-slate-500 pt-1.5 border-t border-slate-100 flex justify-between">
-                <span>Gross ₹{(summary.totalRevenue || 0).toLocaleString("en-IN")}</span>
-                {!activePlaceFilter ? (
-                  <span className="text-rose-700 font-mono">
-                    Exp −₹{(summary.totalExpenses || 0).toLocaleString("en-IN")}
-                  </span>
-                ) : (
-                  <span>Ref −₹{summary.refundsApprovedTotal || 0}</span>
-                )}
-              </div>
+              <p className="mt-3.5 text-sm font-semibold text-[#55657a]">
+                {activePlaceFilter ? `${activePlaceFilter} revenue` : "Net revenue"}
+              </p>
+              <strong className="mt-0.5 text-2xl font-bold tracking-tight leading-tight text-[#182638] tabular-nums">
+                {rupees(summary.netRevenue)}
+              </strong>
+              <small className="mt-auto pt-3 text-xs text-[#55657a] tabular-nums">
+                {!activePlaceFilter
+                  ? `Gross ${rupees(summary.totalRevenue)}, expenses ${rupees(summary.totalExpenses)}`
+                  : `Refunds ${rupees(summary.refundsApprovedTotal)}`}
+              </small>
             </div>
 
-            {/* Swimmers Breakdown */}
-            <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-1.5">
-              <span className="text-xs font-medium text-slate-500 block">Total Swimmers</span>
-              <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums">
-                {summary.totalSwimmers || 0}
-              </div>
-              <div className="text-[11px] text-slate-500 pt-1.5 border-t border-slate-100 flex flex-wrap gap-x-2">
-                <span>Fam {summary.familySwimmers || 0}</span>
-                <span>· Pub {summary.publicSwimmers || 0}</span>
-                <span>· Walk {summary.walkInSwimmers || 0}</span>
-                {(summary.memberSwimmers || 0) > 0 && <span>· Mem {summary.memberSwimmers}</span>}
-              </div>
-            </div>
-
-            {/* Sessions & Avg Spend */}
-            <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-1.5">
-              <span className="text-xs font-medium text-slate-500 block">Booked Sessions</span>
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-2xl font-bold text-slate-900 font-mono tabular-nums">
-                  {(summary.familyBookingsCount || 0) + (summary.publicBookingsCount || 0)}
+            {/* Card 2: Total Swimmers */}
+            <div className="bg-white border border-[#dfe6ed] rounded-2xl p-4 sm:p-5 flex flex-col shadow-[0_2px_4px_#21324b05]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="w-[34px] h-[34px] rounded-[10px] bg-[#e6eeff] text-[#2857c0] grid place-items-center">
+                  <Users size={17} />
                 </span>
-                <span className="text-xs text-emerald-700 font-semibold font-mono">
+              </div>
+              <p className="mt-3.5 text-sm font-semibold text-[#55657a]">
+                Total swimmers
+              </p>
+              <strong className="mt-0.5 text-2xl font-bold tracking-tight leading-tight text-[#182638] tabular-nums">
+                {(summary.totalSwimmers || 0).toLocaleString("en-IN")}
+              </strong>
+              <small className="mt-auto pt-3 text-xs text-[#55657a] tabular-nums">
+                Family {summary.familySwimmers || 0}, public {summary.publicSwimmers || 0}, walk-in{" "}
+                {summary.walkInSwimmers || 0}
+                {(summary.memberSwimmers || 0) > 0
+                  ? `, member ${summary.memberSwimmers}`
+                  : ""}
+              </small>
+            </div>
+
+            {/* Card 3: Booked Sessions */}
+            <div className="bg-white border border-[#dfe6ed] rounded-2xl p-4 sm:p-5 flex flex-col shadow-[0_2px_4px_#21324b05]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="w-[34px] h-[34px] rounded-[10px] bg-[#efe8fd] text-[#7345ba] grid place-items-center">
+                  <BarChart3 size={17} />
+                </span>
+                <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-xs font-semibold tabular-nums">
                   {summary.collectionEfficiency || 100}% collected
                 </span>
               </div>
-              <div className="text-[11px] text-slate-500 pt-1.5 border-t border-slate-100 flex justify-between">
-                <span>Avg ₹{summary.avgBookingValue || 0}/session</span>
-                <span>₹{summary.avgSwimmerValue || 0}/swimmer</span>
-              </div>
+              <p className="mt-3.5 text-sm font-semibold text-[#55657a]">
+                Booked sessions
+              </p>
+              <strong className="mt-0.5 text-2xl font-bold tracking-tight leading-tight text-[#182638] tabular-nums">
+                {(
+                  (summary.familyBookingsCount || 0) + (summary.publicBookingsCount || 0)
+                ).toLocaleString("en-IN")}
+              </strong>
+              <small className="mt-auto pt-3 text-xs text-[#55657a] tabular-nums">
+                Avg {rupees(summary.avgBookingValue)} per booking, {rupees(summary.avgSwimmerValue)} per guest
+              </small>
             </div>
 
-            {/* Receivables & Regional Top */}
-            <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-1.5">
-              <span className="text-xs font-medium text-slate-500 block">
-                Receivables &amp; Catchment
-              </span>
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-2xl font-bold text-amber-700 font-mono tabular-nums">
-                  ₹{(summary.outstandingBalanceTotal || 0).toLocaleString("en-IN")}
+            {/* Card 4: Pending Balances */}
+            <div className="bg-white border border-[#dfe6ed] rounded-2xl p-4 sm:p-5 flex flex-col shadow-[0_2px_4px_#21324b05]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="w-[34px] h-[34px] rounded-[10px] bg-[#ffeadb] text-[#995321] grid place-items-center">
+                  <Wallet size={17} />
                 </span>
-                <span className="text-xs text-slate-500 font-medium">
-                  Cancel {statusBreakdown.cancellationRate || 0}%
+                <span className="text-xs font-semibold text-[#55657a] tabular-nums">
+                  {statusBreakdown.cancellationRate || 0}% cancelled
                 </span>
               </div>
-              <div className="text-[11px] text-slate-500 pt-1.5 border-t border-slate-100 flex justify-between">
-                <span>
-                  Top town: <strong className="text-slate-800">{summary.topPlace?.place || "—"}</strong>
-                </span>
-                <span>{summary.uniquePlacesCount || 0} towns</span>
-              </div>
+              <p className="mt-3.5 text-sm font-semibold text-[#55657a]">
+                Pending balances
+              </p>
+              <strong
+                className={`mt-0.5 text-2xl font-bold tracking-tight leading-tight tabular-nums ${(summary.outstandingBalanceTotal || 0) > 0
+                    ? "text-amber-700"
+                    : "text-[#182638]"
+                  }`}
+              >
+                {rupees(summary.outstandingBalanceTotal)}
+              </strong>
+              <small className="mt-auto pt-3 text-xs text-[#55657a] tabular-nums truncate">
+                Top town: {summary.topPlace?.place || "None"} ({summary.uniquePlacesCount || 0} towns)
+              </small>
             </div>
-          </div>
+          </section>
 
           {/* Interactive Analytics Panel */}
           {reportSection === "Overview" && (
-            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <div className="bg-white border border-[#dfe6ed] rounded-2xl overflow-hidden shadow-[0_2px_4px_#21324b05]">
               <div className="px-4 sm:px-5 border-b border-slate-200 bg-slate-50/50 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex gap-4 overflow-x-auto text-xs">
+                <div className="flex gap-5 overflow-x-auto text-sm">
                   {[
                     { id: "timeline", label: "Revenue & P&L", icon: TrendingUp },
-                    { id: "peak-hours", label: "Slots & Duration", icon: Clock },
-                    { id: "places", label: "Places & Slot Matrix", icon: MapPin },
-                    { id: "day-of-week", label: "Day of Week", icon: BarChart3 },
-                    { id: "mix", label: "Channels & Expenses", icon: PieChart },
+                    { id: "peak-hours", label: "Slots & duration", icon: Clock },
+                    { id: "places", label: "Towns & shifts", icon: MapPin },
+                    { id: "day-of-week", label: "Day of week", icon: BarChart3 },
+                    { id: "mix", label: "Channels & expenses", icon: PieChart },
                   ].map((tab) => {
                     const Icon = tab.icon;
                     const isActive = activeAnalyticsTab === tab.id;
@@ -596,13 +780,12 @@ export default function AdminReportsPage() {
                         key={tab.id}
                         type="button"
                         onClick={() => setActiveAnalyticsTab(tab.id as ActiveTab)}
-                        className={`py-3 font-semibold border-b-2 whitespace-nowrap inline-flex items-center gap-1.5 transition ${
-                          isActive
-                            ? "border-[#0284C7] text-slate-900"
-                            : "border-transparent text-slate-500 hover:text-slate-800"
-                        }`}
+                        className={`py-3.5 font-semibold border-b-2 whitespace-nowrap inline-flex items-center gap-1.5 transition ${isActive
+                            ? "border-[#245bcb] text-[#182638]"
+                            : "border-transparent text-[#55657a] hover:text-[#182638]"
+                          }`}
                       >
-                        <Icon className="w-3.5 h-3.5" />
+                        <Icon className="w-4 h-4" />
                         <span>{tab.label}</span>
                       </button>
                     );
@@ -610,165 +793,195 @@ export default function AdminReportsPage() {
                 </div>
 
                 {busiestHour && busiestHour.swimmers > 0 && (
-                  <span className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold">
-                    <Flame className="w-3 h-3" />
-                    Peak: {busiestHour.label} ({busiestHour.swimmers} swimmers)
+                  <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-[#245bcb] text-xs font-semibold tabular-nums">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>
+                      Peak slot: {busiestHour.label} ({busiestHour.swimmers} swimmers)
+                    </span>
                   </span>
                 )}
               </div>
 
               {/* TAB 1: REVENUE & P&L TIMELINE */}
               {activeAnalyticsTab === "timeline" && (
-                <div className="p-4 sm:p-5 space-y-5">
+                <div className="p-5 sm:p-6 space-y-5">
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
                     <div>
-                      <h2 className="text-sm font-bold text-slate-900">
-                        Daily Revenue, Expenses &amp; Attendance
+                      <h2 className="text-base font-bold tracking-tight text-[#182638]">
+                        Daily revenue &amp; expenses
                       </h2>
-                      <p className="text-xs text-slate-500">
-                        Hover or click a day bar to inspect channel collections, expenses, and net profit
+                      <p className="text-xs text-[#55657a]">
+                        Select or hover any day bar to inspect gateway, UPI, cash collections, and net profit.
                       </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-600">
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-sm bg-[#0284C7]" /> Gateway
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-sm bg-emerald-600" /> UPI
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-sm bg-indigo-600" /> Cash
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-sm bg-rose-400" /> Expense
-                      </span>
                     </div>
                   </div>
 
                   {dailyTrends.length === 0 ? (
-                    <div className="py-12 text-center text-slate-400 text-xs">
-                      No transactions or bookings recorded in this date range.
+                    <div className="py-12 text-center bg-[#f7f9fc] rounded-xl text-[#55657a] text-sm">
+                      No revenue or transactions recorded in this date range.
                     </div>
                   ) : (
                     <div className="space-y-4">
-                      <div className="pt-4 pb-2 overflow-x-auto">
-                        <div className="min-w-[600px] flex items-end justify-between gap-2 h-52 border-b border-slate-200 pb-1">
-                          {dailyTrends.map((d: any) => {
-                            const revPct = Math.max(8, Math.round((d.revenue / maxDayRevenue) * 100));
-                            const expPct =
-                              d.expenses > 0
-                                ? Math.max(6, Math.round((d.expenses / maxDayRevenue) * 100))
-                                : 0;
-                            const isSelected = selectedDay?.date === d.date;
+                      <div className="overflow-x-auto pb-1">
+                        <div
+                          style={{ minWidth: `${Math.max(560, dailyTrends.length * 46)}px` }}
+                          className="space-y-2"
+                        >
+                          <div className="flex gap-2.5 h-52">
+                            <div
+                              aria-hidden="true"
+                              className="w-14 shrink-0 flex flex-col justify-between text-xs font-medium text-[#55657a] tabular-nums pr-1 py-0.5 text-right"
+                            >
+                              {[chartScale, Math.round(chartScale / 2), 0].map((v) => (
+                                <span key={v}>{rupees(v)}</span>
+                              ))}
+                            </div>
+                            <div
+                              className="flex-1 grid gap-1.5 items-stretch border-y border-dashed border-[#dce3ec]"
+                              style={{
+                                gridTemplateColumns: `repeat(${dailyTrends.length}, minmax(0, 1fr))`,
+                                background:
+                                  "linear-gradient(transparent calc(50% - 0.5px), #e6ebf0 50%, transparent calc(50% + 0.5px))",
+                              }}
+                            >
+                              {dailyTrends.map((d: any) => {
+                                const isSelected = selectedDay?.date === d.date;
+                                const rev = d.revenue || 0;
+                                const exp = d.expenses || 0;
+                                const onlinePct = (d.onlineRevenue / chartScale) * 100;
+                                const upiPct = (d.upiRevenue / chartScale) * 100;
+                                const cashPct = (d.cashRevenue / chartScale) * 100;
+                                const expPct = exp > 0 ? Math.max(2, (exp / chartScale) * 100) : 0;
 
-                            return (
-                              <div
-                                key={d.date}
-                                onClick={() => setSelectedDay(d)}
-                                onMouseEnter={() => setSelectedDay(d)}
-                                className="flex-1 flex flex-col items-center h-full justify-end cursor-pointer group"
-                              >
-                                <span className="text-[10px] font-mono text-slate-500 mb-1">
-                                  {d.swimmersCount > 0 ? d.swimmersCount : "–"}
-                                </span>
-                                <div className="w-full flex items-end justify-center gap-1 h-full">
-                                  <div
-                                    style={{ height: `${revPct}%` }}
-                                    className={`w-full max-w-[30px] rounded-t transition overflow-hidden flex flex-col justify-end ${
-                                      isSelected ? "ring-2 ring-[#0284C7]" : "opacity-90 group-hover:opacity-100"
-                                    }`}
+                                return (
+                                  <button
+                                    key={d.date}
+                                    type="button"
+                                    aria-pressed={isSelected}
+                                    aria-label={`${d.label}, revenue ${rupees(rev)}, expenses ${rupees(exp)}`}
+                                    onMouseEnter={() => setSelectedDay(d)}
+                                    onFocus={() => setSelectedDay(d)}
+                                    onClick={() => setSelectedDay(d)}
+                                    className={`flex items-end justify-center gap-1 px-[10%] transition-colors focus:outline-none ${isSelected ? "bg-[#ebf1fb]" : "hover:bg-[#f4f7fc]"
+                                      }`}
                                   >
-                                    {d.revenue > 0 ? (
-                                      <>
-                                        <div
-                                          style={{ height: `${(d.onlineRevenue / d.revenue) * 100}%` }}
-                                          className="bg-[#0284C7] w-full"
-                                        />
-                                        <div
-                                          style={{ height: `${(d.upiRevenue / d.revenue) * 100}%` }}
-                                          className="bg-emerald-600 w-full"
-                                        />
-                                        <div
-                                          style={{ height: `${(d.cashRevenue / d.revenue) * 100}%` }}
-                                          className="bg-indigo-600 w-full"
-                                        />
-                                      </>
+                                    {rev > 0 ? (
+                                      <div className="w-full max-w-[28px] h-full flex flex-col justify-end overflow-hidden">
+                                        {cashPct > 0 && (
+                                          <span
+                                            className="block w-full bg-indigo-500 rounded-t-[4px]"
+                                            style={{ height: `${cashPct}%` }}
+                                          />
+                                        )}
+                                        {upiPct > 0 && (
+                                          <span
+                                            className={`block w-full bg-[#60cdb1] ${cashPct === 0 ? "rounded-t-[4px]" : ""
+                                              }`}
+                                            style={{ height: `${upiPct}%` }}
+                                          />
+                                        )}
+                                        {onlinePct > 0 && (
+                                          <span
+                                            className={`block w-full bg-[#3b6ad8] ${cashPct === 0 && upiPct === 0 ? "rounded-t-[4px]" : ""
+                                              }`}
+                                            style={{ height: `${onlinePct}%` }}
+                                          />
+                                        )}
+                                      </div>
                                     ) : (
-                                      <div className="w-full h-full bg-slate-200" />
+                                      <span className="block w-full max-w-[28px] h-[2px] bg-slate-200" />
                                     )}
-                                  </div>
-                                  {expPct > 0 && (
-                                    <div
-                                      style={{ height: `${expPct}%` }}
-                                      className="w-2.5 bg-rose-400 rounded-t"
-                                      title={`Expenses: ₹${d.expenses}`}
-                                    />
-                                  )}
-                                </div>
-                                <div className="mt-1.5 text-center">
-                                  <span className="block text-[10px] font-semibold text-slate-700">
-                                    {d.dayName}
-                                  </span>
-                                  <span className="block text-[9px] text-slate-400 font-mono">
-                                    {d.date.slice(8)}
-                                  </span>
-                                </div>
-                              </div>
-                            );
-                          })}
+                                    {expPct > 0 && (
+                                      <span
+                                        className="block w-2 bg-rose-500 rounded-t-[3px]"
+                                        style={{ height: `${expPct}%` }}
+                                      />
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Date axis aligned under bars */}
+                          <div className="flex gap-2.5">
+                            <div className="w-14 shrink-0" aria-hidden="true" />
+                            <div
+                              className="flex-1 grid gap-1.5 text-center text-xs font-medium text-[#55657a] tabular-nums"
+                              style={{
+                                gridTemplateColumns: `repeat(${dailyTrends.length}, minmax(0, 1fr))`,
+                              }}
+                            >
+                              {dailyTrends.map((d: any) => (
+                                <span
+                                  key={d.date}
+                                  className={`truncate ${selectedDay?.date === d.date
+                                      ? "font-bold text-[#245bcb]"
+                                      : ""
+                                    }`}
+                                >
+                                  {d.dayName} {d.date.slice(8)}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
                         </div>
                       </div>
 
-                      {selectedDay && (
-                        <div className="px-4 py-3 bg-slate-900 text-slate-100 rounded-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-3 text-xs">
-                          <div className="flex items-center gap-3">
-                            <span className="font-semibold text-sky-300">
-                              {selectedDay.label} ({selectedDay.dayName})
-                            </span>
-                            <span className="font-mono font-bold text-white">
-                              Revenue ₹{selectedDay.revenue.toLocaleString("en-IN")}
-                            </span>
-                            {selectedDay.expenses > 0 && (
-                              <span className="font-mono text-rose-300">
-                                − Exp ₹{selectedDay.expenses.toLocaleString("en-IN")} = Net ₹
-                                {selectedDay.netProfit.toLocaleString("en-IN")}
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex flex-wrap gap-3 text-[11px] text-slate-300 font-mono">
-                            <span>GW ₹{selectedDay.onlineRevenue}</span>
-                            <span>UPI ₹{selectedDay.upiRevenue}</span>
-                            <span>Cash ₹{selectedDay.cashRevenue}</span>
-                            <span>{selectedDay.swimmersCount} swimmers</span>
-                            <span>{selectedDay.bookingsCount} bookings</span>
-                          </div>
-                        </div>
-                      )}
+                      {/* Clean Legend & Selected Day Summary matching RevenueChart */}
+                      <div className="pt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#55657a] border-t border-slate-100 tabular-nums">
+                        <span className="inline-flex items-center gap-1.5">
+                          <i className="w-2.5 h-2.5 rounded-[3px] bg-[#3b6ad8]" />
+                          Gateway
+                          {selectedDay ? ` ${rupees(selectedDay.onlineRevenue)}` : ""}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <i className="w-2.5 h-2.5 rounded-[3px] bg-[#60cdb1]" />
+                          UPI
+                          {selectedDay ? ` ${rupees(selectedDay.upiRevenue)}` : ""}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <i className="w-2.5 h-2.5 rounded-[3px] bg-indigo-500" />
+                          Cash
+                          {selectedDay ? ` ${rupees(selectedDay.cashRevenue)}` : ""}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <i className="w-2.5 h-2.5 rounded-[3px] bg-rose-500" />
+                          Expenses
+                          {selectedDay ? ` ${rupees(selectedDay.expenses)}` : ""}
+                        </span>
+                        {selectedDay && (
+                          <span className="ml-auto font-semibold text-[#182638]">
+                            {selectedDay.label} ({selectedDay.dayName}):{" "}
+                            {rupees(selectedDay.revenue)} collected, {selectedDay.swimmersCount}{" "}
+                            swimmers, net {rupees(selectedDay.netProfit)}
+                          </span>
+                        )}
+                      </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                          <span className="text-slate-500 block text-[11px]">Peak Day</span>
-                          <strong className="text-slate-900">
-                            {peakDay ? `${peakDay.label} (₹${peakDay.revenue.toLocaleString("en-IN")})` : "N/A"}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1">
+                        <div className="p-3.5 rounded-xl bg-[#f7f9fc] border border-[#dfe6ed]">
+                          <span className="text-[#55657a] block">Peak revenue day</span>
+                          <strong className="text-[#182638] text-sm font-bold block mt-0.5 tabular-nums">
+                            {peakDay
+                              ? `${peakDay.label} (${rupees(peakDay.revenue)})`
+                              : "No data"}
                           </strong>
                         </div>
-                        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                          <span className="text-slate-500 block text-[11px]">Avg Daily Revenue</span>
-                          <strong className="text-slate-900 font-mono">
-                            ₹
+                        <div className="p-3.5 rounded-xl bg-[#f7f9fc] border border-[#dfe6ed]">
+                          <span className="text-[#55657a] block">Average daily revenue</span>
+                          <strong className="text-[#182638] text-sm font-bold block mt-0.5 tabular-nums">
                             {dailyTrends.length > 0
-                              ? Math.round((summary.totalRevenue || 0) / dailyTrends.length).toLocaleString("en-IN")
-                              : 0}{" "}
-                            / day
+                              ? `${rupees(Math.round((summary.totalRevenue || 0) / dailyTrends.length))} per day`
+                              : "₹0 per day"}
                           </strong>
                         </div>
-                        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                          <span className="text-slate-500 block text-[11px]">Avg Daily Swimmers</span>
-                          <strong className="text-slate-900 font-mono">
+                        <div className="p-3.5 rounded-xl bg-[#f7f9fc] border border-[#dfe6ed]">
+                          <span className="text-[#55657a] block">Average daily swimmers</span>
+                          <strong className="text-[#182638] text-sm font-bold block mt-0.5 tabular-nums">
                             {dailyTrends.length > 0
-                              ? Math.round((summary.totalSwimmers || 0) / dailyTrends.length)
-                              : 0}{" "}
-                            / day
+                              ? `${Math.round((summary.totalSwimmers || 0) / dailyTrends.length)} per day`
+                              : "0 per day"}
                           </strong>
                         </div>
                       </div>
@@ -777,88 +990,94 @@ export default function AdminReportsPage() {
                 </div>
               )}
 
-              {/* TAB 2: SLOTS & DURATION (MULTI-HOUR ACCURATE + WALK-INS + MEMBERS) */}
+              {/* TAB 2: SLOTS & DURATION */}
               {activeAnalyticsTab === "peak-hours" && (
-                <div className="p-4 sm:p-5 space-y-5">
+                <div className="p-5 sm:p-6 space-y-5">
                   <div>
-                    <h2 className="text-sm font-bold text-slate-900">
-                      Hourly Slot Occupancy &amp; Session Durations
+                    <h2 className="text-base font-bold tracking-tight text-[#182638]">
+                      Hourly slot occupancy &amp; durations
                     </h2>
-                    <p className="text-xs text-slate-500">
-                      Counts every hour covered by multi-hour bookings, walk-ins, and member pass visits
+                    <p className="text-xs text-[#55657a]">
+                      Counts every hour covered by multi-hour bookings, walk-ins, and member pass visits.
                     </p>
                   </div>
 
                   {morningSlots.length > 0 && (
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                        <Sun className="w-3.5 h-3.5 text-amber-500" />
-                        <span>
-                          Morning Public (
-                          {formatSlotTime(morningSlots[0].slot)} –{" "}
-                          {formatSlotTime(
-                            `${String(parseInt(morningSlots[morningSlots.length - 1].slot.split(":")[0], 10) + 1).padStart(2, "0")}:00`
-                          )}
-                          )
-                        </span>
-                      </div>
+                    <div className="space-y-2.5">
+                      <h3 className="text-sm font-semibold text-[#182638] tabular-nums">
+                        Morning public ({formatSlotTime(morningSlots[0].slot)} –{" "}
+                        {formatSlotTime(
+                          `${String(parseInt(morningSlots[morningSlots.length - 1].slot.split(":")[0], 10) + 1).padStart(2, "0")}:00`
+                        )}
+                        )
+                      </h3>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         {morningSlots.map((slot: any) =>
-                          formatSlotChip(slot, busiestHour?.slot === slot.slot && slot.swimmers > 0, "cyan")
+                          formatSlotChip(
+                            slot,
+                            busiestHour?.slot === slot.slot && slot.swimmers > 0,
+                            "blue"
+                          )
                         )}
                       </div>
                     </div>
                   )}
 
                   {afternoonSlots.length > 0 && (
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                        <Sunset className="w-3.5 h-3.5 text-orange-500" />
-                        <span>
-                          Afternoon Public (
-                          {formatSlotTime(afternoonSlots[0].slot)} –{" "}
-                          {formatSlotTime(`${String(operatingHours.publicEndHour).padStart(2, "0")}:00`)})
-                        </span>
-                      </div>
+                    <div className="space-y-2.5">
+                      <h3 className="text-sm font-semibold text-[#182638] tabular-nums">
+                        Afternoon public ({formatSlotTime(afternoonSlots[0].slot)} –{" "}
+                        {formatSlotTime(`${String(operatingHours.publicEndHour).padStart(2, "0")}:00`)}
+                        )
+                      </h3>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                         {afternoonSlots.map((slot: any) =>
-                          formatSlotChip(slot, busiestHour?.slot === slot.slot && slot.swimmers > 0, "cyan")
+                          formatSlotChip(
+                            slot,
+                            busiestHour?.slot === slot.slot && slot.swimmers > 0,
+                            "blue"
+                          )
                         )}
                       </div>
                     </div>
                   )}
 
                   {eveningSlots.length > 0 && (
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                        <Moon className="w-3.5 h-3.5 text-indigo-600" />
-                        <span>
-                          Evening Private (
-                          {formatSlotTime(`${String(operatingHours.publicEndHour).padStart(2, "0")}:00`)} –{" "}
-                          {formatSlotTime(`${String(operatingHours.closeHour).padStart(2, "0")}:00`)})
-                        </span>
-                      </div>
+                    <div className="space-y-2.5">
+                      <h3 className="text-sm font-semibold text-[#182638] tabular-nums">
+                        Evening private (
+                        {formatSlotTime(`${String(operatingHours.publicEndHour).padStart(2, "0")}:00`)} –{" "}
+                        {formatSlotTime(`${String(operatingHours.closeHour).padStart(2, "0")}:00`)})
+                      </h3>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                         {eveningSlots.map((slot: any) =>
-                          formatSlotChip(slot, busiestHour?.slot === slot.slot && slot.swimmers > 0, "teal")
+                          formatSlotChip(
+                            slot,
+                            busiestHour?.slot === slot.slot && slot.swimmers > 0,
+                            "teal"
+                          )
                         )}
                       </div>
                     </div>
                   )}
 
-                  {/* Duration Breakdown */}
                   {durationBuckets.length > 0 && (
-                    <div className="pt-3 border-t border-slate-200 space-y-2.5">
-                      <h3 className="text-xs font-bold text-slate-900">Session Duration Breakdown</h3>
+                    <div className="pt-4 border-t border-slate-200 space-y-2.5">
+                      <h3 className="text-sm font-bold text-[#182638]">Session duration breakdown</h3>
                       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
                         {durationBuckets.map((d: any) => (
-                          <div key={d.hours} className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                            <span className="font-semibold text-slate-700 block">{d.durationLabel}</span>
-                            <span className="text-lg font-bold font-mono text-slate-900 block mt-0.5">
-                              ₹{d.revenue.toLocaleString("en-IN")}
+                          <div
+                            key={d.hours}
+                            className="p-3.5 rounded-xl bg-[#f7f9fc] border border-[#dfe6ed]"
+                          >
+                            <span className="font-semibold text-[#182638] block">
+                              {d.durationLabel}
                             </span>
-                            <span className="text-[11px] text-slate-500">
-                              {d.count} sessions ({d.bookingsCount} booked · {d.walkInCount} walk-in) ·{" "}
+                            <span className="text-base font-bold text-[#182638] block mt-0.5 tabular-nums">
+                              {rupees(d.revenue)}
+                            </span>
+                            <span className="text-xs text-[#55657a] tabular-nums">
+                              {d.count} sessions ({d.bookingsCount} booked, {d.walkInCount} walk-in),{" "}
                               {d.swimmers} guests
                             </span>
                           </div>
@@ -869,36 +1088,35 @@ export default function AdminReportsPage() {
                 </div>
               )}
 
-              {/* TAB 3: PLACES & SLOT MATRIX */}
+              {/* TAB 3: TOWNS & SHIFT MATRIX */}
               {activeAnalyticsTab === "places" && (
-                <div className="p-4 sm:p-5 space-y-5">
+                <div className="p-5 sm:p-6 space-y-5">
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                     <div>
-                      <h2 className="text-sm font-bold text-slate-900">
-                        Regional Origin, Repeat Visitors &amp; Preferred Slots
+                      <h2 className="text-base font-bold tracking-tight text-[#182638]">
+                        Town catchment &amp; preferred shifts
                       </h2>
-                      <p className="text-xs text-slate-500">
-                        Click any town row to filter the whole report to that catchment area
+                      <p className="text-xs text-[#55657a]">
+                        Click any town row to filter the entire report by that town.
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs">
+                    <div className="flex items-center gap-1 bg-[#eff2f6] p-1 rounded-[10px] text-xs">
                       {(
                         [
-                          { id: "revenue", label: "By Revenue" },
-                          { id: "bookingsCount", label: "By Bookings" },
-                          { id: "swimmersCount", label: "By Swimmers" },
+                          { id: "revenue", label: "By revenue" },
+                          { id: "bookingsCount", label: "By bookings" },
+                          { id: "swimmersCount", label: "By swimmers" },
                         ] as const
                       ).map((opt) => (
                         <button
                           key={opt.id}
                           type="button"
                           onClick={() => setPlaceSort(opt.id)}
-                          className={`px-2.5 py-1 rounded-md font-semibold transition ${
-                            placeSort === opt.id
-                              ? "bg-white text-slate-900 shadow-sm"
-                              : "text-slate-600 hover:text-slate-900"
-                          }`}
+                          className={`px-2.5 py-1 rounded-[7px] font-semibold transition ${placeSort === opt.id
+                              ? "bg-white text-[#245bcb] shadow-sm"
+                              : "text-[#55657a] hover:text-[#182638]"
+                            }`}
                         >
                           {opt.label}
                         </button>
@@ -908,106 +1126,106 @@ export default function AdminReportsPage() {
 
                   {/* Summary Strip */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                    <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
-                      <span className="text-slate-500 block">Primary Town</span>
-                      <span className="text-lg font-bold text-slate-900 block mt-0.5">
+                    <div className="p-3.5 rounded-xl bg-[#f7f9fc] border border-[#dfe6ed]">
+                      <span className="text-[#55657a] block">Primary town</span>
+                      <span className="text-base font-bold text-[#182638] block mt-0.5">
                         {summary.topPlace?.place || "None"}
                       </span>
-                      <span className="text-[11px] text-slate-500">
-                        {summary.topPlace?.bookingsCount || 0} bookings · ₹
-                        {(summary.topPlace?.revenue || 0).toLocaleString("en-IN")}
+                      <span className="text-xs text-[#55657a] tabular-nums">
+                        {summary.topPlace?.bookingsCount || 0} bookings (
+                        {rupees(summary.topPlace?.revenue)})
                       </span>
                     </div>
 
-                    <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
-                      <span className="text-slate-500 block">Towns Reached</span>
-                      <span className="text-lg font-bold text-slate-900 font-mono block mt-0.5">
+                    <div className="p-3.5 rounded-xl bg-[#f7f9fc] border border-[#dfe6ed]">
+                      <span className="text-[#55657a] block">Towns reached</span>
+                      <span className="text-base font-bold text-[#182638] block mt-0.5 tabular-nums">
                         {summary.uniquePlacesCount || 0}
                       </span>
-                      <span className="text-[11px] text-slate-500">
+                      <span className="text-xs text-[#55657a] tabular-nums">
                         {summary.unspecifiedBookingsCount > 0
-                          ? `+ ${summary.unspecifiedBookingsCount} unspecified`
+                          ? `${summary.unspecifiedBookingsCount} unspecified`
                           : "All bookings tagged with town"}
                       </span>
                     </div>
 
-                    <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
-                      <span className="text-slate-500 block">Top Town Concentration</span>
-                      <span className="text-lg font-bold text-[#0284C7] font-mono block mt-0.5">
+                    <div className="p-3.5 rounded-xl bg-[#f7f9fc] border border-[#dfe6ed]">
+                      <span className="text-[#55657a] block">Top town share</span>
+                      <span className="text-base font-bold text-[#245bcb] block mt-0.5 tabular-nums">
                         {summary.topPlace?.percentage || 0}%
                       </span>
-                      <span className="text-[11px] text-slate-500">
-                        Preferred shift: {summary.topPlace?.preferredShift || "—"} (
-                        {summary.topPlace?.topSlot || "—"})
+                      <span className="text-xs text-[#55657a]">
+                        Preferred shift: {summary.topPlace?.preferredShift || "None"}
+                        {summary.topPlace?.topSlot ? ` at ${summary.topPlace.topSlot}` : ""}
                       </span>
                     </div>
                   </div>
 
                   {sortedPlaces.length === 0 ? (
-                    <div className="py-10 text-center text-slate-400 text-xs">
+                    <div className="py-10 text-center text-[#55657a] text-xs">
                       No customer location data recorded for this date range.
                     </div>
                   ) : (
                     <>
-                      {/* Town × Shift Heatmap Matrix */}
                       {placeSlotMatrix.length > 0 && (
                         <div className="space-y-2">
-                          <h3 className="text-xs font-bold text-slate-900">
-                            Town × Time-of-Day Matrix (Top 8 Towns)
+                          <h3 className="text-sm font-bold text-[#182638]">
+                            Town &amp; shift matrix (top 8 towns)
                           </h3>
-                          <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                          <div className="overflow-x-auto border border-[#dfe6ed] rounded-xl">
                             <table className="w-full text-left text-xs">
-                              <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+                              <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
                                 <tr>
                                   <th className="px-3.5 py-2.5">Town</th>
-                                  <th className="px-3.5 py-2.5 text-center">Morning (9–12)</th>
-                                  <th className="px-3.5 py-2.5 text-center">Afternoon (12–4)</th>
-                                  <th className="px-3.5 py-2.5 text-center">Evening (4–11)</th>
-                                  <th className="px-3.5 py-2.5">Peak Slot</th>
-                                  <th className="px-3.5 py-2.5">Primary Shift</th>
+                                  <th className="px-3.5 py-2.5 text-center">{shiftHeaders.morning}</th>
+                                  <th className="px-3.5 py-2.5 text-center">{shiftHeaders.afternoon}</th>
+                                  <th className="px-3.5 py-2.5 text-center">{shiftHeaders.evening}</th>
+                                  <th className="px-3.5 py-2.5">Peak slot</th>
+                                  <th className="px-3.5 py-2.5">Primary shift</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-100">
                                 {placeSlotMatrix.map((row: any) => (
                                   <tr key={row.place} className="hover:bg-slate-50/70">
-                                    <td className="px-3.5 py-2 font-semibold text-slate-900">
+                                    <td className="px-3.5 py-2.5 font-semibold text-[#182638]">
                                       {row.place}
                                     </td>
-                                    <td className="px-3.5 py-2 text-center font-mono">
+                                    <td className="px-3.5 py-2.5 text-center tabular-nums">
                                       <span
-                                        className={`inline-block min-w-[28px] px-1.5 py-0.5 rounded ${
-                                          row.morningCount > 0
-                                            ? "bg-sky-50 text-[#0284C7] font-semibold"
+                                        className={`inline-block min-w-[28px] px-1.5 py-0.5 rounded ${row.morningCount > 0
+                                            ? "bg-sky-50 text-[#245bcb] font-semibold"
                                             : "text-slate-300"
-                                        }`}
+                                          }`}
                                       >
                                         {row.morningCount}
                                       </span>
                                     </td>
-                                    <td className="px-3.5 py-2 text-center font-mono">
+                                    <td className="px-3.5 py-2.5 text-center tabular-nums">
                                       <span
-                                        className={`inline-block min-w-[28px] px-1.5 py-0.5 rounded ${
-                                          row.afternoonCount > 0
+                                        className={`inline-block min-w-[28px] px-1.5 py-0.5 rounded ${row.afternoonCount > 0
                                             ? "bg-amber-50 text-amber-800 font-semibold"
                                             : "text-slate-300"
-                                        }`}
+                                          }`}
                                       >
                                         {row.afternoonCount}
                                       </span>
                                     </td>
-                                    <td className="px-3.5 py-2 text-center font-mono">
+                                    <td className="px-3.5 py-2.5 text-center tabular-nums">
                                       <span
-                                        className={`inline-block min-w-[28px] px-1.5 py-0.5 rounded ${
-                                          row.eveningCount > 0
+                                        className={`inline-block min-w-[28px] px-1.5 py-0.5 rounded ${row.eveningCount > 0
                                             ? "bg-indigo-50 text-indigo-800 font-semibold"
                                             : "text-slate-300"
-                                        }`}
+                                          }`}
                                       >
                                         {row.eveningCount}
                                       </span>
                                     </td>
-                                    <td className="px-3.5 py-2 font-mono text-slate-700">{row.topSlot}</td>
-                                    <td className="px-3.5 py-2 text-slate-600">{row.preferredShift}</td>
+                                    <td className="px-3.5 py-2.5 tabular-nums text-[#182638]">
+                                      {row.topSlot}
+                                    </td>
+                                    <td className="px-3.5 py-2.5 text-[#55657a]">
+                                      {row.preferredShift}
+                                    </td>
                                   </tr>
                                 ))}
                               </tbody>
@@ -1016,71 +1234,75 @@ export default function AdminReportsPage() {
                         </div>
                       )}
 
-                      {/* Detailed Town Performance Table */}
-                      <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                      <div className="overflow-x-auto border border-[#dfe6ed] rounded-xl">
                         <table className="w-full text-left text-xs">
-                          <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+                          <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
                             <tr>
                               <th className="px-3.5 py-2.5">Town</th>
-                              <th className="px-3.5 py-2.5">Bookings (Fam / Pub)</th>
-                              <th className="px-3.5 py-2.5">Swimmers (Avg Size)</th>
-                              <th className="px-3.5 py-2.5">Unique / Repeat</th>
+                              <th className="px-3.5 py-2.5">Bookings</th>
+                              <th className="px-3.5 py-2.5">Swimmers</th>
+                              <th className="px-3.5 py-2.5">Customers</th>
                               <th className="px-3.5 py-2.5">Collected</th>
-                              <th className="px-3.5 py-2.5">Avg Spend</th>
-                              <th className="px-3.5 py-2.5">Cancel %</th>
+                              <th className="px-3.5 py-2.5">Avg booking</th>
+                              <th className="px-3.5 py-2.5">Cancel rate</th>
                               <th className="px-3.5 py-2.5 text-right">Share</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100 bg-white">
-                            {sortedPlaces.map((item: any) => (
-                              <tr
-                                key={item.place}
-                                onClick={() =>
-                                  setSelectedPlace((prev) =>
-                                    prev === item.place ? "ALL" : item.place
-                                  )
-                                }
-                                className="hover:bg-sky-50/40 cursor-pointer transition-colors"
-                                title="Click to filter report by this town"
-                              >
-                                <td className="px-3.5 py-2.5 font-semibold text-slate-900">
-                                  {item.place}
-                                </td>
-                                <td className="px-3.5 py-2.5 font-mono">
-                                  <strong>{item.bookingsCount}</strong>{" "}
-                                  <span className="text-slate-400 text-[11px]">
-                                    ({item.familyCount}/{item.publicCount})
-                                  </span>
-                                </td>
-                                <td className="px-3.5 py-2.5 font-mono">
-                                  {item.swimmersCount}{" "}
-                                  <span className="text-slate-400 text-[11px]">
-                                    ({item.avgGroupSize}/grp)
-                                  </span>
-                                </td>
-                                <td className="px-3.5 py-2.5 font-mono">
-                                  {item.uniqueCustomers} uniq
-                                  {item.repeatCustomers > 0 && (
-                                    <span className="text-emerald-700 font-semibold">
-                                      {" "}
-                                      · {item.repeatCustomers} rep
+                            {sortedPlaces.map((item: any) => {
+                              const isSelectedTown = selectedPlace === item.place;
+                              return (
+                                <tr
+                                  key={item.place}
+                                  onClick={() =>
+                                    setSelectedPlace((prev) =>
+                                      prev === item.place ? "ALL" : item.place
+                                    )
+                                  }
+                                  className={`cursor-pointer transition-colors ${isSelectedTown
+                                      ? "bg-sky-50 border-l-2 border-[#245bcb]"
+                                      : "hover:bg-slate-50/70"
+                                    }`}
+                                  title="Click to filter report by this town"
+                                >
+                                  <td className="px-3.5 py-2.5 font-semibold text-[#182638]">
+                                    {item.place}
+                                  </td>
+                                  <td className="px-3.5 py-2.5 tabular-nums">
+                                    <strong>{item.bookingsCount}</strong>{" "}
+                                    <span className="text-[#55657a]">
+                                      ({item.familyCount} family, {item.publicCount} public)
                                     </span>
-                                  )}
-                                </td>
-                                <td className="px-3.5 py-2.5 font-mono font-bold text-emerald-700">
-                                  ₹{item.revenue.toLocaleString("en-IN")}
-                                </td>
-                                <td className="px-3.5 py-2.5 font-mono text-slate-700">
-                                  ₹{item.avgBookingValue.toLocaleString("en-IN")}
-                                </td>
-                                <td className="px-3.5 py-2.5 font-mono text-slate-600">
-                                  {item.cancellationRate}%
-                                </td>
-                                <td className="px-3.5 py-2.5 text-right font-mono font-semibold">
-                                  {item.percentage}%
-                                </td>
-                              </tr>
-                            ))}
+                                  </td>
+                                  <td className="px-3.5 py-2.5 tabular-nums">
+                                    {item.swimmersCount}{" "}
+                                    <span className="text-[#55657a]">
+                                      (avg {item.avgGroupSize})
+                                    </span>
+                                  </td>
+                                  <td className="px-3.5 py-2.5 tabular-nums">
+                                    {item.uniqueCustomers} unique
+                                    {item.repeatCustomers > 0 && (
+                                      <span className="text-emerald-700 font-semibold ml-1.5">
+                                        ({item.repeatCustomers} repeat)
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="px-3.5 py-2.5 font-bold text-emerald-700 tabular-nums">
+                                    {rupees(item.revenue)}
+                                  </td>
+                                  <td className="px-3.5 py-2.5 text-[#182638] tabular-nums">
+                                    {rupees(item.avgBookingValue)}
+                                  </td>
+                                  <td className="px-3.5 py-2.5 text-[#55657a] tabular-nums">
+                                    {item.cancellationRate}%
+                                  </td>
+                                  <td className="px-3.5 py-2.5 text-right font-semibold tabular-nums">
+                                    {item.percentage}%
+                                  </td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>
@@ -1091,57 +1313,62 @@ export default function AdminReportsPage() {
 
               {/* TAB 4: DAY OF WEEK */}
               {activeAnalyticsTab === "day-of-week" && (
-                <div className="p-4 sm:p-5 space-y-4">
+                <div className="p-5 sm:p-6 space-y-4">
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                     <div>
-                      <h2 className="text-sm font-bold text-slate-900">Weekday vs Weekend Volume</h2>
-                      <p className="text-xs text-slate-500">
-                        Staff scheduling and water filtration planning across days of the week
+                      <h2 className="text-base font-bold tracking-tight text-[#182638]">
+                        Weekday vs weekend volume
+                      </h2>
+                      <p className="text-xs text-[#55657a]">
+                        Staff scheduling and filtration planning across days of the week.
                       </p>
                     </div>
-                    <div className="flex items-center gap-4 text-xs bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-lg">
+                    <div className="flex items-center gap-3 text-xs bg-[#f7f9fc] border border-[#dfe6ed] px-3.5 py-2 rounded-xl tabular-nums">
                       <span>
-                        Weekend: <strong className="font-mono">₹{weekendRevenue.toLocaleString("en-IN")}</strong>
+                        Weekend:{" "}
+                        <strong className="text-[#182638]">{rupees(weekendRevenue)}</strong>
                       </span>
-                      <span className="text-slate-300">|</span>
+                      <span className="text-slate-300">·</span>
                       <span>
-                        Weekdays: <strong className="font-mono">₹{weekdayRevenue.toLocaleString("en-IN")}</strong>
+                        Weekdays:{" "}
+                        <strong className="text-[#182638]">{rupees(weekdayRevenue)}</strong>
                       </span>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
                     {dayOfWeekTrends.map((d: any) => {
-                      const pct = Math.round((d.revenue / maxDayOfWeekRevenue) * 100);
+                      const pct =
+                        d.revenue > 0
+                          ? Math.max(6, Math.round((d.revenue / maxDayOfWeekRevenue) * 100))
+                          : 0;
                       return (
                         <div
                           key={d.dayName}
-                          className={`p-3.5 rounded-lg border space-y-2 ${
-                            d.isWeekend
+                          className={`p-3.5 rounded-xl border space-y-2 ${d.isWeekend
                               ? "bg-sky-50/40 border-sky-200"
-                              : "bg-slate-50/60 border-slate-200"
-                          }`}
+                              : "bg-[#f7f9fc] border-[#dfe6ed]"
+                            }`}
                         >
                           <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-slate-900">{d.shortName}</span>
+                            <span className="font-bold text-[#182638]">{d.shortName}</span>
                             {d.isWeekend && (
-                              <span className="text-[10px] font-semibold text-[#0284C7]">Wknd</span>
+                              <span className="font-semibold text-[#245bcb]">Weekend</span>
                             )}
                           </div>
-                          <div className="text-base font-bold font-mono text-slate-900">
-                            ₹{d.revenue.toLocaleString("en-IN")}
+                          <div className="text-base font-bold text-[#182638] tabular-nums">
+                            {rupees(d.revenue)}
                           </div>
                           <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
                             <div
-                              className={`h-full rounded-full ${
-                                d.isWeekend ? "bg-[#0284C7]" : "bg-slate-600"
-                              }`}
-                              style={{ width: `${Math.max(5, pct)}%` }}
+                              className={`h-full rounded-full ${d.isWeekend ? "bg-[#245bcb]" : "bg-slate-600"
+                                }`}
+                              style={{ width: `${pct}%` }}
                             />
                           </div>
-                          <div className="text-[11px] text-slate-500 flex justify-between font-mono">
-                            <span>{d.bookingsCount} bkg</span>
-                            <span>{d.swimmersCount} gst</span>
+                          <div className="text-xs text-[#55657a] flex justify-between tabular-nums">
+                            <span>{d.bookingsCount} bookings</span>
+                            <span>{d.swimmersCount} guests</span>
                           </div>
                         </div>
                       );
@@ -1152,93 +1379,121 @@ export default function AdminReportsPage() {
 
               {/* TAB 5: CHANNELS, MIX & EXPENSES P&L */}
               {activeAnalyticsTab === "mix" && (
-                <div className="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-3 gap-4">
-                  {/* Payment Channels */}
-                  <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/40 space-y-3 text-xs">
-                    <h3 className="font-bold text-slate-900">Payment Channels</h3>
+                <div className="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-3 gap-4">
+                  <div className="p-4 rounded-xl border border-[#dfe6ed] bg-[#f7f9fc] space-y-3 text-xs">
+                    <h3 className="text-sm font-bold text-[#182638]">Payment channels</h3>
                     {[
                       {
                         label: "Online Gateway",
                         val: paymentMethods.gateway?.amount || 0,
                         pct: paymentMethods.gateway?.percentage || 0,
-                        color: "bg-[#0284C7]",
+                        color: "bg-[#3b6ad8]",
                       },
                       {
                         label: "Counter UPI",
                         val: paymentMethods.upi?.amount || 0,
                         pct: paymentMethods.upi?.percentage || 0,
-                        color: "bg-emerald-600",
+                        color: "bg-[#60cdb1]",
                       },
                       {
                         label: "Counter Cash",
                         val: paymentMethods.cash?.amount || 0,
                         pct: paymentMethods.cash?.percentage || 0,
-                        color: "bg-indigo-600",
+                        color: "bg-indigo-500",
                       },
                     ].map((ch) => (
-                      <div key={ch.label} className="space-y-1">
+                      <div key={ch.label} className="space-y-1.5">
                         <div className="flex justify-between">
-                          <span className="font-medium text-slate-700">{ch.label}</span>
-                          <span className="font-mono font-bold text-slate-900">
-                            ₹{ch.val.toLocaleString("en-IN")} ({ch.pct}%)
+                          <span className="font-medium text-[#182638]">{ch.label}</span>
+                          <span className="font-bold text-[#182638] tabular-nums">
+                            {rupees(ch.val)} ({ch.pct}%)
                           </span>
                         </div>
                         <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
-                          <div className={`${ch.color} h-full rounded-full`} style={{ width: `${ch.pct}%` }} />
+                          <div
+                            className={`${ch.color} h-full rounded-full`}
+                            style={{ width: `${ch.pct}%` }}
+                          />
                         </div>
                       </div>
                     ))}
                   </div>
 
-                  {/* Complete Income Sources */}
-                  <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/40 space-y-2.5 text-xs">
-                    <h3 className="font-bold text-slate-900">Income by Stream</h3>
+                  <div className="p-4 rounded-xl border border-[#dfe6ed] bg-[#f7f9fc] space-y-2.5 text-xs">
+                    <h3 className="text-sm font-bold text-[#182638]">Income by stream</h3>
                     <div className="flex justify-between py-1.5 border-b border-slate-200/70">
-                      <span className="text-slate-600">Family Exclusive ({sessionMix.family?.count || 0})</span>
-                      <strong className="font-mono">₹{(sessionMix.family?.revenue || 0).toLocaleString("en-IN")}</strong>
+                      <span className="text-[#55657a]">
+                        Family exclusive ({sessionMix.family?.count || 0})
+                      </span>
+                      <strong className="tabular-nums text-[#182638]">
+                        {rupees(sessionMix.family?.revenue)}
+                      </strong>
                     </div>
                     <div className="flex justify-between py-1.5 border-b border-slate-200/70">
-                      <span className="text-slate-600">Online Public ({sessionMix.public?.count || 0})</span>
-                      <strong className="font-mono">₹{(sessionMix.public?.revenue || 0).toLocaleString("en-IN")}</strong>
+                      <span className="text-[#55657a]">
+                        Online public ({sessionMix.public?.count || 0})
+                      </span>
+                      <strong className="tabular-nums text-[#182638]">
+                        {rupees(sessionMix.public?.revenue)}
+                      </strong>
                     </div>
                     <div className="flex justify-between py-1.5 border-b border-slate-200/70">
-                      <span className="text-slate-600">Walk-ins ({sessionMix.walkIn?.count || 0})</span>
-                      <strong className="font-mono">₹{(sessionMix.walkIn?.revenue || 0).toLocaleString("en-IN")}</strong>
+                      <span className="text-[#55657a]">
+                        Walk-ins ({sessionMix.walkIn?.count || 0})
+                      </span>
+                      <strong className="tabular-nums text-[#182638]">
+                        {rupees(sessionMix.walkIn?.revenue)}
+                      </strong>
                     </div>
                     <div className="flex justify-between py-1.5 border-b border-slate-200/70">
-                      <span className="text-slate-600">Member Passes ({sessionMix.membership?.passesSold || 0} sold)</span>
-                      <strong className="font-mono">₹{(sessionMix.membership?.revenue || 0).toLocaleString("en-IN")}</strong>
+                      <span className="text-[#55657a]">
+                        Member passes ({sessionMix.membership?.passesSold || 0} sold)
+                      </span>
+                      <strong className="tabular-nums text-[#182638]">
+                        {rupees(sessionMix.membership?.revenue)}
+                      </strong>
                     </div>
                     <div className="flex justify-between py-1.5">
-                      <span className="text-slate-600">Counter POS Add-ons &amp; Overstay</span>
-                      <strong className="font-mono">₹{(sessionMix.addons?.revenue || 0).toLocaleString("en-IN")}</strong>
+                      <span className="text-[#55657a]">Counter POS add-ons &amp; overstay</span>
+                      <strong className="tabular-nums text-[#182638]">
+                        {rupees(sessionMix.addons?.revenue)}
+                      </strong>
                     </div>
                   </div>
 
-                  {/* Operating Expenses Breakdown */}
-                  <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/40 space-y-2.5 text-xs">
+                  <div className="p-4 rounded-xl border border-[#dfe6ed] bg-[#f7f9fc] space-y-2.5 text-xs">
                     <div className="flex justify-between items-center">
-                      <h3 className="font-bold text-slate-900">Operating Expenses</h3>
-                      <span className="font-mono font-bold text-rose-700">
-                        −₹{(summary.totalExpenses || 0).toLocaleString("en-IN")}
+                      <h3 className="text-sm font-bold text-[#182638]">Operating expenses</h3>
+                      <span className="font-bold text-rose-700 tabular-nums">
+                        {rupees(-(summary.totalExpenses || 0))}
                       </span>
                     </div>
                     {Object.keys(summary.expensesByCategory || {}).length === 0 ? (
-                      <p className="text-slate-400 py-4">No expenses logged in this period.</p>
+                      <p className="text-[#55657a] py-4">No expenses logged in this period.</p>
                     ) : (
-                      Object.entries(summary.expensesByCategory || {}).map(([cat, amt]: [string, any]) => (
-                        <div key={cat} className="flex justify-between py-1.5 border-b border-slate-200/70 last:border-b-0">
-                          <span className="text-slate-600">{EXPENSE_CATEGORY_LABELS[cat] || cat}</span>
-                          <strong className="font-mono text-slate-900">
-                            ₹{Number(amt || 0).toLocaleString("en-IN")}
-                          </strong>
-                        </div>
-                      ))
+                      Object.entries(summary.expensesByCategory || {}).map(
+                        ([cat, amt]: [string, any]) => (
+                          <div
+                            key={cat}
+                            className="flex justify-between py-1.5 border-b border-slate-200/70 last:border-b-0"
+                          >
+                            <span className="text-[#55657a]">
+                              {EXPENSE_CATEGORY_LABELS[cat] || cat}
+                            </span>
+                            <strong className="text-[#182638] tabular-nums">
+                              {rupees(amt)}
+                            </strong>
+                          </div>
+                        )
+                      )
                     )}
-                    <div className="pt-2 border-t border-slate-200 flex justify-between font-bold">
-                      <span>Net Profit</span>
-                      <span className={`font-mono ${(summary.netProfit ?? 0) >= 0 ? "text-emerald-700" : "text-rose-600"}`}>
-                        ₹{(summary.netProfit || 0).toLocaleString("en-IN")}
+                    <div className="pt-2 border-t border-slate-200 flex justify-between font-bold text-sm">
+                      <span>Net profit</span>
+                      <span
+                        className={`tabular-nums ${(summary.netProfit ?? 0) >= 0 ? "text-emerald-700" : "text-rose-600"
+                          }`}
+                      >
+                        {rupees(summary.netProfit)}
                       </span>
                     </div>
                   </div>
@@ -1249,15 +1504,24 @@ export default function AdminReportsPage() {
 
           {/* WALK-INS LEDGER SECTION */}
           {reportSection === "Walk-ins" && (
-            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-              <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-900">
-                  Counter Walk-Ins ({(data?.walkIns || []).length})
+            <div className="bg-white rounded-2xl border border-[#dfe6ed] overflow-hidden shadow-[0_2px_4px_#21324b05]">
+              <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[#182638]">
+                  Counter walk-ins ({walkIns.length})
                 </h3>
+                <span className="font-bold text-xs text-emerald-700 tabular-nums">
+                  Collected:{" "}
+                  {rupees(
+                    walkIns.reduce(
+                      (s: number, w: any) => s + Number(w.collectedAmount || 0),
+                      0
+                    )
+                  )}
+                </span>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-slate-700">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+                <table className="w-full text-left text-xs text-[#182638]">
+                  <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
                     <tr>
                       <th className="px-4 py-2.5">Customer</th>
                       <th className="px-4 py-2.5">Guests</th>
@@ -1268,25 +1532,35 @@ export default function AdminReportsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {(data?.walkIns || []).length === 0 ? (
+                    {walkIns.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-8 text-center text-slate-400">
+                        <td colSpan={6} className="py-8 text-center text-[#55657a]">
                           No walk-ins in selected range.
                         </td>
                       </tr>
                     ) : (
-                      (data?.walkIns || []).map((w: any) => (
+                      walkIns.map((w: any) => (
                         <tr key={w.id} className="hover:bg-slate-50/70">
-                          <td className="px-4 py-2.5 font-semibold text-slate-900">
-                            {w.customerName || `Walk-In (${w.visitorCount} Guests)`}
+                          <td className="px-4 py-2.5 font-semibold text-[#182638]">
+                            {w.customerName ? titleCase(w.customerName) : `Walk-in (${w.visitorCount} guests)`}
                           </td>
-                          <td className="px-4 py-2.5 font-mono">{w.visitorCount}</td>
-                          <td className="px-4 py-2.5 font-mono">{w.durationHours}h</td>
-                          <td className="px-4 py-2.5">{w.paymentMethod}</td>
-                          <td className="px-4 py-2.5 font-mono font-bold text-emerald-700">
-                            ₹{w.collectedAmount}
+                          <td className="px-4 py-2.5 tabular-nums">{w.visitorCount}</td>
+                          <td className="px-4 py-2.5 tabular-nums">
+                            {w.durationHours} {w.durationHours === 1 ? "hr" : "hrs"}
                           </td>
-                          <td className="px-4 py-2.5">{w.status}</td>
+                          <td className="px-4 py-2.5 font-medium">
+                            {formatMethodLabel(w.paymentMethod)}
+                          </td>
+                          <td className="px-4 py-2.5 font-bold text-emerald-700 tabular-nums">
+                            {rupees(w.collectedAmount)}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-xs font-semibold ${statusPillClasses(w.status)}`}
+                            >
+                              {formatStatusLabel(w.status)}
+                            </span>
+                          </td>
                         </tr>
                       ))
                     )}
@@ -1298,50 +1572,60 @@ export default function AdminReportsPage() {
 
           {/* EXPENSES LEDGER SECTION */}
           {reportSection === "Expenses" && (
-            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-              <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-900">
-                  Operating Expenses ({(data?.expenses || []).length})
+            <div className="bg-white rounded-2xl border border-[#dfe6ed] overflow-hidden shadow-[0_2px_4px_#21324b05]">
+              <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[#182638]">
+                  Operating expenses ({expenses.length})
                 </h3>
-                <span className="font-mono font-bold text-xs text-rose-700">
-                  Total: ₹{(summary.totalExpenses || 0).toLocaleString("en-IN")}
+                <span className="font-bold text-xs text-rose-700 tabular-nums">
+                  Total: {rupees(summary.totalExpenses)}
                 </span>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-slate-700">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+                <table className="w-full text-left text-xs text-[#182638]">
+                  <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
                     <tr>
                       <th className="px-4 py-2.5">Date</th>
                       <th className="px-4 py-2.5">Category</th>
-                      <th className="px-4 py-2.5">Title &amp; Vendor</th>
+                      <th className="px-4 py-2.5">Title &amp; vendor</th>
                       <th className="px-4 py-2.5">Channel</th>
                       <th className="px-4 py-2.5 text-right">Amount</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {(data?.expenses || []).length === 0 ? (
+                    {expenses.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="py-8 text-center text-slate-400">
+                        <td colSpan={5} className="py-8 text-center text-[#55657a]">
                           No expenses logged in selected range.
                         </td>
                       </tr>
                     ) : (
-                      (data?.expenses || []).map((e: any) => (
+                      expenses.map((e: any) => (
                         <tr key={e.id} className="hover:bg-slate-50/70">
-                          <td className="px-4 py-2.5 font-mono text-slate-600">{e.expenseDate}</td>
+                          <td className="px-4 py-2.5 text-[#55657a] tabular-nums">
+                            {formatDisplayDate(e.expenseDate)}
+                          </td>
                           <td className="px-4 py-2.5 font-medium">
                             {EXPENSE_CATEGORY_LABELS[e.category] || e.category}
                           </td>
                           <td className="px-4 py-2.5">
-                            <span className="font-semibold text-slate-900">{e.title}</span>
-                            {e.vendor && <span className="text-slate-500"> · {e.vendor}</span>}
+                            <span className="font-semibold text-[#182638]">{e.title}</span>
+                            {e.vendor && (
+                              <span className="ml-2 px-1.5 py-0.5 rounded bg-slate-100 text-[#55657a] text-xs">
+                                {e.vendor}
+                              </span>
+                            )}
                           </td>
                           <td className="px-4 py-2.5">
-                            {e.paymentMethod}
-                            {e.paidFromDrawer ? " (Drawer)" : ""}
+                            <span>{formatMethodLabel(e.paymentMethod)}</span>
+                            {e.paidFromDrawer && (
+                              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-xs font-semibold">
+                                Drawer
+                              </span>
+                            )}
                           </td>
-                          <td className="px-4 py-2.5 text-right font-mono font-bold text-rose-700">
-                            ₹{e.amount.toLocaleString("en-IN")}
+                          <td className="px-4 py-2.5 text-right font-bold text-rose-700 tabular-nums">
+                            {rupees(e.amount)}
                           </td>
                         </tr>
                       ))
@@ -1354,15 +1638,18 @@ export default function AdminReportsPage() {
 
           {/* REFUNDS LEDGER SECTION */}
           {reportSection === "Refunds" && (
-            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-              <div className="px-4 py-3.5 border-b border-slate-100">
-                <h3 className="text-sm font-bold text-slate-900">
-                  Refunds Ledger ({(data?.refunds || []).length})
+            <div className="bg-white rounded-2xl border border-[#dfe6ed] overflow-hidden shadow-[0_2px_4px_#21324b05]">
+              <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[#182638]">
+                  Refunds ledger ({refunds.length})
                 </h3>
+                <span className="font-bold text-xs text-[#182638] tabular-nums">
+                  Approved: {rupees(summary.refundsApprovedTotal)}
+                </span>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-slate-700">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+                <table className="w-full text-left text-xs text-[#182638]">
+                  <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
                     <tr>
                       <th className="px-4 py-2.5">Booking ID</th>
                       <th className="px-4 py-2.5">Requested</th>
@@ -1372,22 +1659,37 @@ export default function AdminReportsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {(data?.refunds || []).length === 0 ? (
+                    {refunds.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="py-8 text-center text-slate-400">
+                        <td colSpan={5} className="py-8 text-center text-[#55657a]">
                           No refunds in selected date range.
                         </td>
                       </tr>
                     ) : (
-                      (data?.refunds || []).map((r: any) => (
+                      refunds.map((r: any) => (
                         <tr key={r.id} className="hover:bg-slate-50/70">
-                          <td className="px-4 py-2.5 font-mono font-semibold text-[#0284C7]">{r.bookingId}</td>
-                          <td className="px-4 py-2.5 font-mono">₹{r.requestedAmount}</td>
-                          <td className="px-4 py-2.5 font-mono font-bold text-emerald-700">
-                            ₹{r.approvedAmount}
+                          <td className="px-4 py-2.5 tabular-nums text-xs font-semibold text-[#245bcb]">
+                            <Link
+                              href={`/admin/bookings?focus=${encodeURIComponent(r.bookingId)}`}
+                              className="hover:underline"
+                            >
+                              {r.bookingId}
+                            </Link>
                           </td>
-                          <td className="px-4 py-2.5">{r.status}</td>
-                          <td className="px-4 py-2.5 text-slate-600">{r.reason}</td>
+                          <td className="px-4 py-2.5 tabular-nums">
+                            {rupees(r.requestedAmount)}
+                          </td>
+                          <td className="px-4 py-2.5 font-bold text-emerald-700 tabular-nums">
+                            {rupees(r.approvedAmount)}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-xs font-semibold ${statusPillClasses(r.status)}`}
+                            >
+                              {formatStatusLabel(r.status)}
+                            </span>
+                          </td>
+                          <td className="px-4 py-2.5 text-[#55657a]">{r.reason}</td>
                         </tr>
                       ))
                     )}
@@ -1399,25 +1701,24 @@ export default function AdminReportsPage() {
 
           {/* BOOKINGS AUDIT LEDGER */}
           {(reportSection === "Overview" || reportSection === "Bookings") && (
-            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-100 flex flex-col md:flex-row justify-between items-start md:items-center gap-3 bg-slate-50/40">
+            <div className="bg-white rounded-2xl border border-[#dfe6ed] overflow-hidden shadow-[0_2px_4px_#21324b05]">
+              <div className="px-4 sm:px-5 py-3 border-b border-slate-100 flex flex-col md:flex-row justify-between items-start md:items-center gap-3 bg-[#f7f9fc]">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {[
                     { id: "ALL", label: `All (${bookings.length})` },
                     { id: "FAMILY", label: `Family (${summary.familyBookingsCount || 0})` },
                     { id: "PUBLIC", label: `Public (${summary.publicBookingsCount || 0})` },
-                    { id: "PENDING_BALANCE", label: "Pending Balances" },
+                    { id: "PENDING_BALANCE", label: `Pending balances (${pendingBalanceBookingsCount})` },
                     { id: "CANCELLED", label: `Cancelled (${statusBreakdown.cancelled || 0})` },
                   ].map((tab) => (
                     <button
                       key={tab.id}
                       type="button"
                       onClick={() => setTableFilter(tab.id as TableFilter)}
-                      className={`px-2.5 py-1 rounded-md text-xs font-semibold transition ${
-                        tableFilter === tab.id
-                          ? "bg-slate-900 text-white"
-                          : "bg-white border border-slate-200 text-slate-600 hover:text-slate-900"
-                      }`}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition ${tableFilter === tab.id
+                          ? "bg-[#245bcb] text-white"
+                          : "bg-white border border-[#dfe6ed] text-[#55657a] hover:text-[#182638]"
+                        }`}
                     >
                       {tab.label}
                     </button>
@@ -1431,19 +1732,19 @@ export default function AdminReportsPage() {
                     placeholder="Search ID, name, phone or town..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full h-9 pl-8 pr-3 bg-white border border-slate-200 rounded-lg text-xs"
+                    className="w-full h-9 pl-8 pr-3 bg-white border border-[#dfe6ed] rounded-[10px] text-xs"
                   />
                 </div>
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-slate-700">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+                <table className="w-full text-left text-xs text-[#182638]">
+                  <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
                     <tr>
                       <th className="px-4 py-2.5">Booking ID</th>
-                      <th className="px-4 py-2.5">Date &amp; Slot</th>
+                      <th className="px-4 py-2.5">Date &amp; slot</th>
                       <th className="px-4 py-2.5">Type</th>
-                      <th className="px-4 py-2.5">Customer &amp; Town</th>
+                      <th className="px-4 py-2.5">Customer &amp; town</th>
                       <th className="px-4 py-2.5">Guests</th>
                       <th className="px-4 py-2.5">Total</th>
                       <th className="px-4 py-2.5">Paid</th>
@@ -1454,67 +1755,73 @@ export default function AdminReportsPage() {
                   <tbody className="divide-y divide-slate-100">
                     {filteredBookings.length === 0 ? (
                       <tr>
-                        <td colSpan={9} className="py-10 text-center text-slate-400">
+                        <td colSpan={9} className="py-10 text-center text-[#55657a]">
                           No bookings match the current filter.
                         </td>
                       </tr>
                     ) : (
                       filteredBookings.map((b: any) => (
                         <tr key={b.id} className="hover:bg-slate-50/70">
-                          <td className="px-4 py-2.5 font-mono font-semibold text-[#0284C7]">{b.id}</td>
-                          <td className="px-4 py-2.5 whitespace-nowrap">
-                            <span className="font-semibold text-slate-900 block">{b.bookingDate}</span>
-                            <span className="text-[11px] text-slate-500 font-mono">
+                          <td className="px-4 py-2.5 tabular-nums text-xs font-semibold text-[#245bcb]">
+                            <Link
+                              href={`/admin/bookings?focus=${encodeURIComponent(b.id)}`}
+                              className="hover:underline"
+                            >
+                              {b.id}
+                            </Link>
+                          </td>
+                          <td className="px-4 py-2.5 whitespace-nowrap tabular-nums">
+                            <span className="font-semibold text-[#182638] block">
+                              {formatDisplayDate(b.bookingDate)}
+                            </span>
+                            <span className="text-xs text-[#55657a]">
                               {formatSlotTime(b.startTime)} – {formatSlotTime(b.endTime)}
                             </span>
                           </td>
                           <td className="px-4 py-2.5">
                             <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
-                                b.type === "FAMILY"
-                                  ? "bg-indigo-50 text-indigo-800"
-                                  : "bg-sky-50 text-sky-800"
-                              }`}
+                              className={`px-2 py-0.5 rounded-md text-xs font-semibold ${b.type === "FAMILY"
+                                  ? "bg-indigo-50 text-indigo-700"
+                                  : "bg-sky-50 text-sky-700"
+                                }`}
                             >
-                              {b.type}
+                              {b.type === "FAMILY" ? "Family" : "Public"}
                             </span>
                           </td>
                           <td className="px-4 py-2.5">
-                            <div className="font-semibold text-slate-900">{b.customerName}</div>
-                            <div className="text-[11px] text-slate-500 font-mono">
-                              {b.customerPhone}
+                            <div className="font-semibold text-[#182638]">
+                              {titleCase(b.customerName)}
+                            </div>
+                            <div className="text-xs text-[#55657a] tabular-nums flex items-center gap-1.5 flex-wrap mt-0.5">
+                              <span>{b.customerPhone}</span>
                               {b.customerPlace && (
-                                <span className="ml-1.5 font-sans font-medium text-[#0284C7]">
-                                  · {b.customerPlace}
+                                <span className="px-1.5 py-0.5 rounded bg-sky-50 text-[#245bcb] font-medium">
+                                  {titleCase(b.customerPlace)}
                                 </span>
                               )}
                             </div>
                           </td>
-                          <td className="px-4 py-2.5 font-mono">{b.guestCount}</td>
-                          <td className="px-4 py-2.5 font-mono font-semibold">₹{b.totalAmount}</td>
-                          <td className="px-4 py-2.5 font-mono font-semibold text-emerald-700">
-                            ₹{b.totalPaid}
+                          <td className="px-4 py-2.5 tabular-nums">{b.guestCount}</td>
+                          <td className="px-4 py-2.5 font-semibold tabular-nums">
+                            {rupees(b.totalAmount)}
                           </td>
-                          <td className="px-4 py-2.5 font-mono">
+                          <td className="px-4 py-2.5 font-semibold text-emerald-700 tabular-nums">
+                            {rupees(b.totalPaid)}
+                          </td>
+                          <td className="px-4 py-2.5 tabular-nums">
                             {b.balanceAmount > 0 ? (
-                              <span className="text-amber-700 font-semibold">₹{b.balanceAmount}</span>
+                              <span className="text-amber-700 font-semibold">
+                                {rupees(b.balanceAmount)}
+                              </span>
                             ) : (
                               <span className="text-slate-400">₹0</span>
                             )}
                           </td>
                           <td className="px-4 py-2.5">
                             <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
-                                b.status === "CONFIRMED"
-                                  ? "bg-emerald-50 text-emerald-700"
-                                  : b.status === "COMPLETED"
-                                  ? "bg-sky-50 text-sky-700"
-                                  : b.status === "CANCELLED"
-                                  ? "bg-rose-50 text-rose-700"
-                                  : "bg-slate-100 text-slate-700"
-                              }`}
+                              className={`px-2 py-0.5 rounded-md text-xs font-semibold ${statusPillClasses(b.status)}`}
                             >
-                              {b.status}
+                              {formatStatusLabel(b.status)}
                             </span>
                           </td>
                         </tr>
@@ -1522,20 +1829,18 @@ export default function AdminReportsPage() {
                     )}
                   </tbody>
                   {filteredBookings.length > 0 && (
-                    <tfoot className="bg-slate-50 border-t border-slate-200 text-xs font-bold text-slate-900">
+                    <tfoot className="bg-[#f7f9fc] border-t border-[#dfe6ed] text-xs font-bold text-[#182638] tabular-nums">
                       <tr>
-                        <td colSpan={4} className="px-4 py-2.5 text-right text-[11px] text-slate-500">
+                        <td colSpan={4} className="px-4 py-2.5 text-right text-[#55657a]">
                           Totals ({filteredBookings.length}):
                         </td>
-                        <td className="px-4 py-2.5 font-mono">{tableTotals.guests}</td>
-                        <td className="px-4 py-2.5 font-mono">
-                          ₹{tableTotals.total.toLocaleString("en-IN")}
+                        <td className="px-4 py-2.5">{tableTotals.guests}</td>
+                        <td className="px-4 py-2.5">{rupees(tableTotals.total)}</td>
+                        <td className="px-4 py-2.5 text-emerald-700">
+                          {rupees(tableTotals.paid)}
                         </td>
-                        <td className="px-4 py-2.5 font-mono text-emerald-700">
-                          ₹{tableTotals.paid.toLocaleString("en-IN")}
-                        </td>
-                        <td className="px-4 py-2.5 font-mono text-amber-700">
-                          ₹{tableTotals.balance.toLocaleString("en-IN")}
+                        <td className="px-4 py-2.5 text-amber-700">
+                          {rupees(tableTotals.balance)}
                         </td>
                         <td />
                       </tr>

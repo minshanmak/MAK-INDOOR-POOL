@@ -410,7 +410,7 @@ export default function EditBookingModal({
                   <button
                     type="button"
                     onClick={handleCopyId}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-blue-400 text-[11px] font-semibold transition"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-blue-400 text-xs font-semibold transition"
                     title="Click to copy Pass ID"
                   >
                     <span>{booking.id}</span>
@@ -421,7 +421,7 @@ export default function EditBookingModal({
                     )}
                   </button>
                 </div>
-                <p className="text-[11px] text-slate-400 mt-0.5">
+                <p className="text-xs text-slate-400 mt-0.5">
                   Counter modification &bull; Auto recalculates balance &amp; dispatches updated pass
                 </p>
               </div>
@@ -440,7 +440,7 @@ export default function EditBookingModal({
           {/* Sub Header Badges */}
           <div className="mt-3 pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span
-              className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase ${
+              className={`px-2.5 py-0.5 rounded-full text-xs font-bold tracking-wide uppercase ${
                 isFamily
                   ? "bg-purple-900/60 text-purple-200 border border-purple-700/50"
                   : "bg-blue-900/60 text-blue-200 border border-blue-700/50"
@@ -449,7 +449,7 @@ export default function EditBookingModal({
               {isFamily ? "Family (Exclusive Session)" : "Public Swimming"}
             </span>
 
-            <div className="flex items-center gap-3 text-[11px] text-slate-300">
+            <div className="flex items-center gap-3 text-xs text-slate-300">
               <span>
                 Original Total:{" "}
                 <strong className="text-white tabular-nums">₹{booking.totalAmount}</strong>
@@ -474,7 +474,7 @@ export default function EditBookingModal({
           {/* SECTION 1: Session Date with Quick Jump Chips */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5 text-[#1D68BD]" />
                 <span>1. Session Date</span>
               </label>
@@ -484,7 +484,7 @@ export default function EditBookingModal({
                 <button
                   type="button"
                   onClick={() => setDate(todayStr)}
-                  className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold transition ${
+                  className={`px-2.5 py-0.5 rounded-lg text-xs font-bold transition ${
                     date === todayStr
                       ? "bg-[#1D68BD] text-white shadow-sm"
                       : "bg-slate-100 hover:bg-slate-200 text-slate-700"
@@ -495,7 +495,7 @@ export default function EditBookingModal({
                 <button
                   type="button"
                   onClick={() => setDate(tomorrowStr)}
-                  className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold transition ${
+                  className={`px-2.5 py-0.5 rounded-lg text-xs font-bold transition ${
                     date === tomorrowStr
                       ? "bg-[#1D68BD] text-white shadow-sm"
                       : "bg-slate-100 hover:bg-slate-200 text-slate-700"
@@ -506,7 +506,7 @@ export default function EditBookingModal({
                 <button
                   type="button"
                   onClick={() => setDate(dayAfterStr)}
-                  className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold transition ${
+                  className={`px-2.5 py-0.5 rounded-lg text-xs font-bold transition ${
                     date === dayAfterStr
                       ? "bg-[#1D68BD] text-white shadow-sm"
                       : "bg-slate-100 hover:bg-slate-200 text-slate-700"
@@ -532,7 +532,7 @@ export default function EditBookingModal({
           {/* SECTION 2: Visual Interactive Slot Selector */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-[#1D68BD]" />
                 <span>2. Select Time Slot</span>
               </label>
@@ -541,7 +541,7 @@ export default function EditBookingModal({
                 type="button"
                 onClick={fetchAvailability}
                 disabled={loadingSlots}
-                className="text-[10px] font-bold text-[#1D68BD] hover:text-blue-800 flex items-center gap-1"
+                className="text-xs font-bold text-[#1D68BD] hover:text-blue-800 flex items-center gap-1"
               >
                 <RefreshCw className={`w-3 h-3 ${loadingSlots ? "animate-spin" : ""}`} />
                 <span>Refresh Live Slots</span>
@@ -579,12 +579,12 @@ export default function EditBookingModal({
                           : "bg-slate-100/70 border-slate-200 text-slate-400 cursor-not-allowed opacity-60"
                       }`}
                     >
-                      <div className="font-extrabold text-[11px] leading-tight flex items-center justify-between">
+                      <div className="font-bold text-xs leading-tight flex items-center justify-between">
                         <span>{format12Hour(key)}</span>
                         {isSelected && <Check className="w-3.5 h-3.5 text-white stroke-[2.5]" />}
                       </div>
 
-                      <div className="flex items-center justify-between mt-1 text-[9px] font-bold">
+                      <div className="flex items-center justify-between mt-1 text-xs font-bold">
                         <span
                           className={`px-1.5 py-0.5 rounded-md uppercase tracking-wider ${
                             isSelected
@@ -607,7 +607,7 @@ export default function EditBookingModal({
 
                         {!isFamily && isAvailable && remainingSpots !== undefined && (
                           <span
-                            className={`tabular-nums text-[9px] ${
+                            className={`tabular-nums text-xs ${
                               isSelected ? "text-blue-100" : "text-slate-500"
                             }`}
                           >
@@ -624,10 +624,10 @@ export default function EditBookingModal({
             {/* SECTION 3: Duration Selector with Quick Pills */}
             <div className="pt-2">
               <div className="flex items-center justify-between mb-1">
-                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">
                   Session Duration
                 </label>
-                <span className="text-[11px] font-bold text-[#1D68BD]">
+                <span className="text-xs font-bold text-[#1D68BD]">
                   {formatSlotTime(startTime)} &rarr; {formatSlotTime(calculatedEndTime)} ({durationHours}{" "}
                   {durationHours === 1 ? "Hour" : "Hours"})
                 </span>
@@ -656,7 +656,7 @@ export default function EditBookingModal({
               </div>
 
               {slotConflict && (
-                <div className="mt-1.5 p-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl flex items-center gap-2 text-[11px] font-medium">
+                <div className="mt-1.5 p-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl flex items-center gap-2 text-xs font-medium">
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                   <span>
                     {slotConflict.message || `Cannot extend to ${durationHours} hours: Slot ${slotConflict.label} is already ${slotConflict.status}.`}
@@ -669,12 +669,12 @@ export default function EditBookingModal({
           {/* SECTION 4: Swimmers Count Stepper + Fast Presets */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
                 <Users className="w-3.5 h-3.5 text-[#1D68BD]" />
                 <span>3. Number of Swimmers (Guests)</span>
               </label>
 
-              <span className="text-[10px] font-medium text-slate-500">
+              <span className="text-xs font-medium text-slate-500">
                 {isFamily
                   ? `Base ₹${(pricingConfig.defaultFamilyBaseRate || 1500).toLocaleString("en-IN")}/hr (${pricingConfig.familyBaseGuests || 12} guests) + ₹${pricingConfig.familyExtraRate || 100}/extra guest`
                   : `₹${pricingConfig.defaultPublicRate || 150} per swimmer per hour`}
@@ -712,7 +712,7 @@ export default function EditBookingModal({
                     type="button"
                     disabled={cnt > maxGuestsForSelection}
                     onClick={() => setGuestCount(cnt)}
-                    className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition disabled:opacity-40 disabled:cursor-not-allowed ${
+                    className={`px-2.5 py-1 rounded-xl text-xs font-bold transition disabled:opacity-40 disabled:cursor-not-allowed ${
                       guestCount === cnt
                         ? "bg-[#1D68BD] text-white shadow-sm"
                         : "bg-slate-100 hover:bg-slate-200 text-slate-700"
@@ -724,7 +724,7 @@ export default function EditBookingModal({
               </div>
             </div>
             {!loadingSlots && guestCount > maxGuestsForSelection && (
-              <p className="text-[11px] font-semibold text-rose-600">
+              <p className="text-xs font-semibold text-rose-600">
                 Selected swimmers ({guestCount}) exceed available capacity ({maxGuestsForSelection}).
               </p>
             )}
@@ -734,7 +734,7 @@ export default function EditBookingModal({
           <div className="p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200/90 space-y-2.5">
             <div className="grid grid-cols-3 gap-2 text-center divide-x divide-slate-200">
               <div>
-                <span className="text-[10px] text-slate-400 font-bold uppercase block tracking-wider">
+                <span className="text-xs text-slate-400 font-bold uppercase block tracking-wider">
                   Original Total
                 </span>
                 <span className="font-bold text-slate-700 text-sm tabular-nums">
@@ -743,7 +743,7 @@ export default function EditBookingModal({
               </div>
 
               <div>
-                <span className="text-[10px] text-slate-500 font-bold uppercase block tracking-wider">
+                <span className="text-xs text-slate-500 font-bold uppercase block tracking-wider">
                   New Total
                 </span>
                 <span className="font-bold text-slate-900 text-sm tabular-nums">
@@ -752,7 +752,7 @@ export default function EditBookingModal({
               </div>
 
               <div>
-                <span className="text-[10px] text-emerald-600 font-bold uppercase block tracking-wider">
+                <span className="text-xs text-emerald-600 font-bold uppercase block tracking-wider">
                   Paid Online
                 </span>
                 <span className="font-bold text-emerald-700 text-sm tabular-nums">
@@ -792,7 +792,7 @@ export default function EditBookingModal({
 
           {/* SECTION 6: Customer Details (Typo corrections) */}
           <div className="space-y-1.5">
-            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
               <User className="w-3.5 h-3.5 text-[#1D68BD]" />
               <span>4. Customer Information</span>
             </label>
@@ -844,11 +844,11 @@ export default function EditBookingModal({
           {/* SECTION 7: 1-Tap Quick Reason Chips for Audit Trail */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
                 <Edit3 className="w-3.5 h-3.5 text-[#1D68BD]" />
                 <span>5. Reason for Update (Audit Log - Required)</span>
               </label>
-              <span className="text-[10px] text-slate-400 font-medium">1-tap to fill</span>
+              <span className="text-xs text-slate-400 font-medium">1-tap to fill</span>
             </div>
 
             {/* Quick Reason Chips */}
@@ -858,7 +858,7 @@ export default function EditBookingModal({
                   key={chip}
                   type="button"
                   onClick={() => handleSelectReasonChip(chip)}
-                  className="px-2.5 py-1 rounded-xl text-[10px] font-bold bg-slate-100 hover:bg-blue-50 hover:text-[#1D68BD] border border-slate-200/80 text-slate-700 transition active:scale-95"
+                  className="px-2.5 py-1 rounded-xl text-xs font-bold bg-slate-100 hover:bg-blue-50 hover:text-[#1D68BD] border border-slate-200/80 text-slate-700 transition active:scale-95"
                 >
                   {chip}
                 </button>
@@ -876,7 +876,7 @@ export default function EditBookingModal({
           </div>
 
           {/* Notification Assurance Banner */}
-          <div className="p-2.5 rounded-2xl bg-blue-50/80 border border-blue-200/80 text-blue-900 text-[11px] flex items-center gap-2">
+          <div className="p-2.5 rounded-2xl bg-blue-50/80 border border-blue-200/80 text-blue-900 text-xs flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-[#1D68BD] shrink-0" />
             <span>
               Customer will automatically receive an updated confirmation pass via WhatsApp and SMS

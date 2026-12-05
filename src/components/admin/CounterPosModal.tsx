@@ -244,10 +244,10 @@ export default function CounterPosModal({
               <ShoppingBag className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-extrabold text-slate-900">
+              <h3 className="text-sm font-bold text-slate-900">
                 {session ? `Counter POS · ${session.customerName}` : "Quick Counter POS Sale"}
               </h3>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-slate-500">
                 {session
                   ? `Attach gear sales, rentals, or deposits to ${session.source} session`
                   : "Sell shampoo, goggles, tubes, or rentals directly without swim admission"}
@@ -279,7 +279,7 @@ export default function CounterPosModal({
                   className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs"
                 />
               </div>
-              <div className="flex items-center gap-1 overflow-x-auto text-[11px]">
+              <div className="flex items-center gap-1 overflow-x-auto text-xs">
                 {(["ALL", "SALE", "RENTAL", "DEPOSIT"] as const).map((tab) => (
                   <button
                     key={tab}
@@ -332,7 +332,7 @@ export default function CounterPosModal({
                           </div>
                           <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
                             <span
-                              className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
+                              className={`text-xs font-bold px-1.5 py-0.5 rounded ${
                                 item.category === "SALE"
                                   ? "bg-emerald-50 text-emerald-700"
                                   : item.category === "RENTAL"
@@ -344,7 +344,7 @@ export default function CounterPosModal({
                             </span>
                             {item.trackStock && (
                               <span
-                                className={`text-[9px] font-bold px-1.5 py-0.5 rounded tabular-nums ${
+                                className={`text-xs font-bold px-1.5 py-0.5 rounded tabular-nums ${
                                   stockStatus === "OUT"
                                     ? "bg-rose-100 text-rose-700"
                                     : stockStatus === "LOW"
@@ -359,11 +359,11 @@ export default function CounterPosModal({
                         </div>
 
                         <div className="text-right shrink-0">
-                          <div className="text-xs font-mono font-extrabold text-slate-900">
+                          <div className="text-xs tabular-nums font-bold text-slate-900">
                             ₹{unitTotal}
                           </div>
                           {item.depositAmount > 0 && (
-                            <div className="text-[9px] text-slate-500">
+                            <div className="text-xs text-slate-500">
                               +₹{item.depositAmount} dep
                             </div>
                           )}
@@ -375,7 +375,7 @@ export default function CounterPosModal({
                           type="button"
                           disabled={isOut || atMax}
                           onClick={() => setItemQty(item, qty + 1)}
-                          className="text-[11px] font-bold text-[#0284C7] hover:underline disabled:opacity-40 disabled:no-underline"
+                          className="text-xs font-bold text-[#0284C7] hover:underline disabled:opacity-40 disabled:no-underline"
                         >
                           {isOut ? "Out of stock" : qty === 0 ? "+ Quick Add" : `${qty} selected`}
                         </button>
@@ -389,7 +389,7 @@ export default function CounterPosModal({
                           >
                             -
                           </button>
-                          <span className="w-6 text-center font-mono font-bold text-xs tabular-nums">
+                          <span className="w-6 text-center tabular-nums font-bold text-xs tabular-nums">
                             {qty}
                           </span>
                           <button
@@ -411,7 +411,7 @@ export default function CounterPosModal({
             {/* Existing Session Add-ons & Quick Deposit Return */}
             {session && sessionOrders.length > 0 && (
               <div className="pt-2 border-t border-slate-200 space-y-2">
-                <div className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
+                <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                   <Package className="w-3.5 h-3.5 text-slate-500" />
                   <span>Already Attached to {session.customerName} ({sessionOrders.length})</span>
                 </div>
@@ -419,18 +419,18 @@ export default function CounterPosModal({
                   {sessionOrders.map((ord) => (
                     <div
                       key={ord.id}
-                      className="px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-[11px]"
+                      className="px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs"
                     >
                       <div className="min-w-0">
                         <span className="font-bold text-slate-800">
                           {ord.itemName} ×{ord.quantity}
                         </span>
                         {ord.lockerNumber && (
-                          <span className="ml-1.5 font-mono text-[10px] text-slate-500">
+                          <span className="ml-1.5 tabular-nums text-xs text-slate-500">
                             (#{ord.lockerNumber})
                           </span>
                         )}
-                        <div className="text-[10px] text-slate-500 font-mono">
+                        <div className="text-xs text-slate-500 tabular-nums">
                           Fee ₹{ord.feeTotal} · Deposit ₹{ord.depositTotal} ({ord.depositStatus})
                         </div>
                       </div>
@@ -442,7 +442,7 @@ export default function CounterPosModal({
                             onClick={() =>
                               handleSettleExistingOrder(ord.id, "RETURN_DEPOSIT", "CASH")
                             }
-                            className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px]"
+                            className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
                           >
                             Cash
                           </button>
@@ -452,7 +452,7 @@ export default function CounterPosModal({
                             onClick={() =>
                               handleSettleExistingOrder(ord.id, "RETURN_DEPOSIT", "UPI")
                             }
-                            className="px-2 py-1 rounded border border-emerald-200 text-emerald-700 hover:bg-emerald-50 font-bold text-[10px]"
+                            className="px-2 py-1 rounded border border-emerald-200 text-emerald-700 hover:bg-emerald-50 font-bold text-xs"
                           >
                             UPI
                           </button>
@@ -462,7 +462,7 @@ export default function CounterPosModal({
                             onClick={() =>
                               handleSettleExistingOrder(ord.id, "FORFEIT_DEPOSIT")
                             }
-                            className="px-2 py-1 rounded border border-rose-200 text-rose-700 hover:bg-rose-50 font-bold text-[10px]"
+                            className="px-2 py-1 rounded border border-rose-200 text-rose-700 hover:bg-rose-50 font-bold text-xs"
                           >
                             Forfeit
                           </button>
@@ -479,14 +479,14 @@ export default function CounterPosModal({
           <div className="md:col-span-5 p-4 bg-slate-50/70 flex flex-col justify-between gap-4">
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold text-slate-900">
+                <span className="text-xs font-bold text-slate-900">
                   Order Summary ({cartSummary.lines.length})
                 </span>
                 {cartSummary.lines.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setQuantities({})}
-                    className="text-[11px] font-semibold text-slate-500 hover:text-rose-600 inline-flex items-center gap-1"
+                    className="text-xs font-semibold text-slate-500 hover:text-rose-600 inline-flex items-center gap-1"
                   >
                     <RotateCcw className="w-3 h-3" />
                     Clear
@@ -510,13 +510,13 @@ export default function CounterPosModal({
                           {line.item.name} ×{line.qty}
                         </div>
                         {line.deposit > 0 && (
-                          <div className="text-[10px] text-amber-700">
+                          <div className="text-xs text-amber-700">
                             Fee ₹{line.fee} + Dep ₹{line.deposit}
                           </div>
                         )}
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-mono font-bold text-slate-900">
+                        <span className="tabular-nums font-bold text-slate-900">
                           ₹{line.fee + line.deposit}
                         </span>
                         <button
@@ -537,7 +537,7 @@ export default function CounterPosModal({
               <div className="space-y-2.5 text-xs">
                 {!session && (
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
                       Customer Label (Optional)
                     </label>
                     <input
@@ -551,13 +551,13 @@ export default function CounterPosModal({
                 )}
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1 flex items-center justify-between">
+                  <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center justify-between">
                     <span className="inline-flex items-center gap-1">
                       <KeyRound className="w-3 h-3 text-slate-500" />
                       Locker / Band #
                     </span>
                     {cartSummary.requiresLockerHint && !lockerNumber.trim() && (
-                      <span className="text-[10px] text-amber-700 font-semibold inline-flex items-center gap-0.5">
+                      <span className="text-xs text-amber-700 font-semibold inline-flex items-center gap-0.5">
                         <AlertTriangle className="w-3 h-3" /> Recommended
                       </span>
                     )}
@@ -567,7 +567,7 @@ export default function CounterPosModal({
                     placeholder="e.g. L-14"
                     value={lockerNumber}
                     onChange={(e) => setLockerNumber(e.target.value)}
-                    className={`w-full h-9 px-3 bg-white border rounded-lg font-mono font-bold ${
+                    className={`w-full h-9 px-3 bg-white border rounded-lg tabular-nums font-bold ${
                       cartSummary.requiresLockerHint && !lockerNumber.trim()
                         ? "border-amber-300"
                         : "border-slate-200"
@@ -576,7 +576,7 @@ export default function CounterPosModal({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
                     Payment Method
                   </label>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -604,19 +604,19 @@ export default function CounterPosModal({
               <div className="space-y-1">
                 <div className="flex justify-between text-slate-500">
                   <span>Sales &amp; Rental Fees</span>
-                  <span className="font-mono font-semibold text-slate-800">
+                  <span className="tabular-nums font-semibold text-slate-800">
                     ₹{cartSummary.feeTotal}
                   </span>
                 </div>
                 <div className="flex justify-between text-slate-500">
                   <span>Refundable Deposit Held</span>
-                  <span className="font-mono font-semibold text-amber-700">
+                  <span className="tabular-nums font-semibold text-amber-700">
                     ₹{cartSummary.depositTotal}
                   </span>
                 </div>
-                <div className="flex justify-between text-sm font-extrabold text-slate-900 pt-1 border-t border-slate-200">
+                <div className="flex justify-between text-sm font-bold text-slate-900 pt-1 border-t border-slate-200">
                   <span>Collect Now ({method})</span>
-                  <span className="font-mono">₹{cartSummary.grandTotal}</span>
+                  <span className="tabular-nums">₹{cartSummary.grandTotal}</span>
                 </div>
               </div>
 

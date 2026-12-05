@@ -8,7 +8,7 @@ interface TimelineBooking {
   id: string;
   type: "PUBLIC" | "FAMILY";
   startTime: string; // "10:00"
-  endTime: string;   // "12:00"
+  endTime: string; // "12:00"
   guestCount: number;
   customerName?: string;
   status: string;
@@ -88,14 +88,14 @@ export default function CounterTimeline({
             <h3 className="text-sm font-bold text-slate-900 tracking-tight">
               Today&apos;s Schedule &amp; Lanes
             </h3>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-xs text-slate-500">
               Public {publicWindowLabel} • Private {privateWindowLabel} ({bufferMinutes}m buffer)
             </p>
           </div>
         </div>
 
         {/* Legend */}
-        <div className="flex items-center gap-3 text-[10px] font-bold text-slate-600">
+        <div className="flex items-center gap-3 text-xs font-bold text-slate-600">
           <span className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-sm bg-[#0284C7]" />
             <span>Public</span>
@@ -115,7 +115,7 @@ export default function CounterTimeline({
       <div className="hidden sm:block relative pt-6 pb-2 overflow-x-auto">
         <div className="min-w-[650px] relative">
           {/* Hour Labels */}
-          <div className="flex justify-between text-[10px] font-mono font-bold text-slate-400 mb-2 px-1">
+          <div className="flex justify-between text-xs tabular-nums font-bold text-slate-400 mb-2 px-1">
             {hours.map((h) => {
               const displayH = h % 12 === 0 ? 12 : h % 12;
               const ampm = h >= 12 ? "PM" : "AM";
@@ -129,7 +129,7 @@ export default function CounterTimeline({
 
           {/* Lane 1: Public Swimming Lane */}
           <div className="space-y-1 mb-3">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-sky-800 flex items-center gap-1">
+            <div className="text-xs font-bold uppercase tracking-wider text-sky-800 flex items-center gap-1">
               <span>Public Lane ({publicWindowLabel})</span>
             </div>
             <div className="relative h-11 bg-slate-100/80 rounded-2xl overflow-hidden border border-slate-200/60">
@@ -148,12 +148,12 @@ export default function CounterTimeline({
                 return (
                   <div
                     key={b.id}
-                    className="absolute top-1 bottom-1 rounded-xl bg-[#0284C7] text-white px-2 flex items-center justify-between text-[11px] font-bold shadow-sm truncate"
+                    className="absolute top-1 bottom-1 rounded-xl bg-[#0284C7] text-white px-2 flex items-center justify-between text-xs font-bold shadow-sm truncate"
                     style={{ left: `${left}%`, width: `${width}%` }}
                     title={`${b.customerName || "Public Swimmers"} (${b.guestCount} guests)`}
                   >
                     <span className="truncate">{b.customerName || "Public"}</span>
-                    <span className="font-mono text-[10px] ml-1 shrink-0">{b.guestCount}p</span>
+                    <span className="tabular-nums text-xs ml-1 shrink-0">{b.guestCount}p</span>
                   </div>
                 );
               })}
@@ -170,7 +170,7 @@ export default function CounterTimeline({
                   return (
                     <div
                       key={`lock-${b.id}`}
-                      className="absolute top-1 bottom-1 rounded-xl border border-dashed border-purple-400 bg-purple-100/80 text-purple-800 px-2 flex items-center text-[10px] font-bold truncate"
+                      className="absolute top-1 bottom-1 rounded-xl border border-dashed border-purple-400 bg-purple-100/80 text-purple-800 px-2 flex items-center text-xs font-bold truncate"
                       style={{ left: `${left}%`, width: `${width}%` }}
                       title={`Exclusive private booking (${b.startTime}–${b.endTime})`}
                     >
@@ -183,7 +183,7 @@ export default function CounterTimeline({
 
           {/* Lane 2: Private Family Lane + Turnover Buffers */}
           <div className="space-y-1">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-purple-800 flex items-center gap-1">
+            <div className="text-xs font-bold uppercase tracking-wider text-purple-800 flex items-center gap-1">
               <span>Private Family Lane ({privateWindowLabel} + daytime exclusive slots)</span>
             </div>
             <div className="relative h-11 bg-slate-100/80 rounded-2xl overflow-hidden border border-slate-200/60">
@@ -195,7 +195,7 @@ export default function CounterTimeline({
               {/* Pre-turnover Hatched Buffer before evening Private window */}
               {preTurnoverLeftPct >= 0 && preTurnoverLeftPct < 100 && (
                 <div
-                  className="absolute top-0 bottom-0 border border-dashed border-amber-400 bg-[repeating-linear-gradient(45deg,#fef3c7,#fef3c7_4px,#fffbeb_4px,#fffbeb_8px)] flex items-center justify-center text-[9px] font-bold text-amber-800"
+                  className="absolute top-0 bottom-0 border border-dashed border-amber-400 bg-[repeating-linear-gradient(45deg,#fef3c7,#fef3c7_4px,#fffbeb_4px,#fffbeb_8px)] flex items-center justify-center text-xs font-bold text-amber-800"
                   style={{
                     left: `${preTurnoverLeftPct}%`,
                     width: `${bufferWidthPct}%`,
@@ -217,18 +217,18 @@ export default function CounterTimeline({
                 return (
                   <React.Fragment key={b.id}>
                     <div
-                      className="absolute top-1 bottom-1 rounded-xl bg-[#7E22CE] text-white px-2 flex items-center justify-between text-[11px] font-bold shadow-sm truncate z-10"
+                      className="absolute top-1 bottom-1 rounded-xl bg-[#7E22CE] text-white px-2 flex items-center justify-between text-xs font-bold shadow-sm truncate z-10"
                       style={{ left: `${left}%`, width: `${width}%` }}
                       title={`${b.customerName || "Family Session"} (${b.guestCount} guests)`}
                     >
                       <span className="truncate">{b.customerName || "Private Family"}</span>
-                      <span className="font-mono text-[10px] ml-1 shrink-0">{b.guestCount}p</span>
+                      <span className="tabular-nums text-xs ml-1 shrink-0">{b.guestCount}p</span>
                     </div>
 
                     {/* Hatched Buffer Zone */}
                     {bufferLeft + bufferWidthPct <= 100 && (
                       <div
-                        className="absolute top-1 bottom-1 rounded-lg border border-dashed border-amber-400 bg-[repeating-linear-gradient(45deg,#fef3c7,#fef3c7_4px,#fffbeb_4px,#fffbeb_8px)] z-0 flex items-center justify-center text-[8px] font-bold text-amber-800"
+                        className="absolute top-1 bottom-1 rounded-lg border border-dashed border-amber-400 bg-[repeating-linear-gradient(45deg,#fef3c7,#fef3c7_4px,#fffbeb_4px,#fffbeb_8px)] z-0 flex items-center justify-center text-xs font-bold text-amber-800"
                         style={{ left: `${bufferLeft}%`, width: `${bufferWidthPct}%` }}
                         title={`${bufferMinutes}m Filter & Clean Buffer`}
                       />
@@ -266,11 +266,11 @@ export default function CounterTimeline({
               >
                 <div>
                   <span className="font-bold text-slate-900 block">{b.customerName || "Public Swimmers"}</span>
-                  <span className="text-slate-500 font-mono text-[11px]">
+                  <span className="text-slate-500 tabular-nums text-xs">
                     {formatSlotTime(b.startTime)} – {formatSlotTime(b.endTime)}
                   </span>
                 </div>
-                <span className="font-mono font-bold text-[#0284C7] bg-white px-2 py-0.5 rounded-full">
+                <span className="tabular-nums font-bold text-[#0284C7] bg-white px-2 py-0.5 rounded-full">
                   {b.guestCount} Guests
                 </span>
               </div>
@@ -292,11 +292,11 @@ export default function CounterTimeline({
               >
                 <div>
                   <span className="font-bold text-slate-900 block">{b.customerName || "Family Session"}</span>
-                  <span className="text-slate-500 font-mono text-[11px]">
+                  <span className="text-slate-500 tabular-nums text-xs">
                     {formatSlotTime(b.startTime)} – {formatSlotTime(b.endTime)}
                   </span>
                 </div>
-                <span className="font-mono font-bold text-purple-700 bg-white px-2 py-0.5 rounded-full">
+                <span className="tabular-nums font-bold text-purple-700 bg-white px-2 py-0.5 rounded-full">
                   {b.guestCount} Guests
                 </span>
               </div>
