@@ -695,7 +695,7 @@ describe("System Remediation Regressions", () => {
       expect(fetchSpy).not.toHaveBeenCalled();
 
       process.env.FAST2SMS_OTP_TEMPLATE_ID = "123456";
-      fetchSpy.mockResolvedValue(
+      fetchSpy.mockImplementation(async () =>
         new Response(JSON.stringify({ return: true, request_id: "f2s_req_1" }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
@@ -719,6 +719,23 @@ describe("System Remediation Regressions", () => {
         sender_id: "MAKPOL",
         message: "123456",
         variables_values: "4321",
+        numbers: testPhone,
+      });
+
+      // 5. Fast2SMS Quick SMS route ("q") dispatches plain-text message without DLT IDs
+      process.env.FAST2SMS_ROUTE = "q";
+      const quickRes = await notificationService.send({
+        recipient: `+91${testPhone}`,
+        channel: "SMS",
+        templateName: "PASS_VERIFICATION_OTP",
+        payload: { code: "4321", message: "Your MAK verification code is 4321." },
+      });
+      expect(quickRes.success).toBe(true);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      const [, quickInit] = fetchSpy.mock.calls[1];
+      expect(JSON.parse(String((quickInit as RequestInit).body))).toEqual({
+        route: "q",
+        message: "Your MAK verification code is 4321.",
         numbers: testPhone,
       });
     } finally {
