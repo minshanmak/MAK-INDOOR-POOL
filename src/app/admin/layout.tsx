@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { POOL_TIMEZONE } from "@/lib/timezone";
 import { hasPermission, PERMISSIONS, PermissionCode } from "@/lib/permissions";
-import MakLogo from "@/components/MakLogo";
 import "./admin.css";
 import {
   Waves,
@@ -95,37 +94,32 @@ const PoolIstClock = React.memo(function PoolIstClock({ compact = false }: { com
   if (compact) {
     if (!clock.time) return null;
     return (
-      <span className="tabular-nums text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md tabular-nums">
+      <span className="tabular-nums text-xs font-semibold text-[#182638] bg-white/80 border border-slate-200/80 px-2.5 py-1 rounded-lg">
         {clock.time}
       </span>
     );
   }
 
   return (
-    <div className="px-2 py-2.5 flex flex-col items-center justify-center text-center">
-      {/* Digital Time: e.g. 1:25 PM */}
-      <div className="flex items-baseline justify-center gap-1.5 tabular-nums">
-        <span className="text-2xl font-bold text-[#0B2545] tracking-tight">
-          {clock.clockTime || "--:--"}
-        </span>
-        <span className="text-base font-bold text-slate-500 tracking-wide">
-          {clock.period || ""}
-        </span>
-      </div>
-
-      {/* Light blue line divider with calendar icon */}
-      <div className="flex items-center justify-center gap-2.5 w-full my-2 px-1">
-        <div className="h-[1.5px] flex-1 bg-sky-300 rounded-full" />
-        <div className="text-[#0B2545] shrink-0">
-          <CalendarDays className="w-4 h-4 text-[#0B2545] stroke-[2]" />
-        </div>
-        <div className="h-[1.5px] flex-1 bg-sky-300 rounded-full" />
-      </div>
-
-      {/* Date display */}
-      <div className="text-xs sm:text-sm font-bold text-[#0B2545] tracking-tight">
-        {clock.date || "Today"}
-      </div>
+    <div
+      className="h-9 px-3 rounded-xl bg-white/80 backdrop-blur-md border border-slate-200/80 shadow-sm flex items-center gap-2.5 text-xs tabular-nums select-none"
+      title="Pool Facility Time (IST)"
+    >
+      <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+      </span>
+      <span className="font-bold text-[#182638] tracking-tight">
+        {clock.time || "--:--"}
+      </span>
+      <span className="h-3.5 w-px bg-slate-200 hidden xl:block" aria-hidden="true" />
+      <span className="hidden xl:flex items-center gap-1.5 font-medium text-[#4d5f75]">
+        <CalendarDays className="w-3.5 h-3.5 text-[#245bcb]" />
+        <span>{clock.date || "Today"}</span>
+      </span>
+      <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-[#4d5f75] font-semibold">
+        IST
+      </span>
     </div>
   );
 });
@@ -143,6 +137,19 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   });
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setNotificationsOpen(false);
+        setProfileOpen(false);
+        setSidebarOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   useEffect(() => {
     if (pathname === "/admin/login") return;
@@ -165,7 +172,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       .then((cfg) => {
         if (cfg?.poolName) setPoolName(cfg.poolName);
       })
-      .catch(() => {});
+      .catch(() => { });
     const interval = setInterval(fetchNotificationsSummary, 30000);
     return () => clearInterval(interval);
   }, [pathname]);
@@ -469,24 +476,26 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     user?.role === "SUPER_ADMIN"
       ? "Super Admin"
       : user?.role === "POOL_OWNER"
-      ? "Owner (Full Access)"
-      : "Front Desk Staff";
+        ? "Owner (Full Access)"
+        : "Front Desk Staff";
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row text-slate-900 font-sans antialiased selection:bg-[#245bcb] selection:text-white">
+    <div className="admin-shell min-h-screen flex flex-col lg:flex-row text-slate-900 font-sans antialiased selection:bg-[#245bcb] selection:text-white">
       {/* Mobile Header */}
-      <div className="lg:hidden bg-white text-slate-900 px-4 py-3 flex justify-between items-center border-b border-slate-200 sticky top-0 z-50">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <MakLogo variant="mark" size="sm" />
-          <div className="min-w-0">
-            <span className="font-bold text-sm tracking-tight block leading-tight text-slate-900 truncate">
-              {poolName}
+      <div className="lg:hidden admin-chrome-glass text-slate-900 px-4 py-3 flex justify-between items-center border-b sticky top-0 z-50">
+        <Link href="/admin" className="flex items-center gap-2 min-w-0 select-none">
+          <div className="flex flex-col leading-none">
+            <span className="text-base font-extrabold tracking-[0.06em] text-[#002F67]">
+              M.A.K
             </span>
-            <span className="text-xs text-slate-500 font-medium block leading-tight">
-              Admin Console
+            <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#0284C7]">
+              Indoor Pool
             </span>
           </div>
-        </div>
+          <span className="text-xs font-semibold text-[#4d5f75] bg-white/80 border border-slate-200/80 px-2 py-0.5 rounded-md shrink-0">
+            Admin
+          </span>
+        </Link>
         <div className="flex items-center gap-2 shrink-0">
           <PoolIstClock compact />
           <button
@@ -510,62 +519,102 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
       {/* Grounded Full-Height Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 bg-white border-r border-slate-200 flex flex-col justify-between transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 transition-transform duration-200 ease-out shrink-0 ${
-          sidebarOpen ? "translate-x-0" : "-translate-x-full"
-        }`}
+        className={`fixed inset-y-0 left-0 z-40 w-64 admin-chrome-glass border-r flex flex-col justify-between transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 transition-transform duration-200 ease-out shrink-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
       >
-        <div className="p-4 border-b border-slate-100 shrink-0">
-          <PoolIstClock />
+        <div className="px-4 py-3.5 border-b border-slate-200/70 shrink-0">
+          <Link
+            href="/admin"
+            onClick={() => setSidebarOpen(false)}
+            className="flex flex-col items-center justify-center text-center select-none group"
+            title={`${poolName} Admin Console`}
+          >
+            <span className="text-2xl font-extrabold tracking-[0.06em] leading-none text-[#002F67] group-hover:text-[#245bcb] transition-colors">
+              M.A.K
+            </span>
+            <span className="mt-1.5 flex items-center justify-center gap-2 w-full">
+              <span className="h-[2px] w-7 rounded-full bg-gradient-to-r from-transparent to-[#0284C7]" />
+              <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#002F67] leading-none whitespace-nowrap">
+                INDOOR POOL
+              </span>
+              <span className="h-[2px] w-7 rounded-full bg-gradient-to-l from-transparent to-[#0284C7]" />
+            </span>
+          </Link>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-5">
-          {navigationGroups.map((group) => (
-            <div key={group.label}>
-              <div className="px-2.5 mb-1.5 text-xs font-semibold text-[#55657a]">
-                {group.label}
-              </div>
-              <div className="space-y-0.5">
-                {group.items.map((item) => {
-                  const isActive =
-                    item.href === "/admin"
-                      ? pathname === "/admin"
-                      : pathname.startsWith(item.href);
-                  const Icon = item.icon;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setSidebarOpen(false)}
-                      aria-current={isActive ? "page" : undefined}
-                      className={`flex items-center justify-between px-3 py-2 rounded-[10px] text-sm font-semibold transition-colors ${
-                        isActive
-                          ? "bg-[#e9efff] text-[#245bcb]"
-                          : "text-[#55657a] hover:text-[#182638] hover:bg-slate-50"
+        <nav className="admin-nav-scroll flex-1 overflow-y-auto px-3 py-3 space-y-3">
+          {navigationGroups.map((group, groupIdx) => {
+            const isCollapsed = Boolean(collapsedGroups[group.label]);
+            return (
+              <div
+                key={group.label}
+                className={groupIdx > 0 ? "pt-2.5 border-t border-slate-200/55" : undefined}
+              >
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCollapsedGroups((prev) => ({
+                      ...prev,
+                      [group.label]: !prev[group.label],
+                    }))
+                  }
+                  aria-expanded={!isCollapsed}
+                  className="w-full flex items-center justify-between px-2 mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-600 transition-colors"
+                >
+                  <span>{group.label}</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-150 ${isCollapsed ? "-rotate-90" : ""
                       }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-[#245bcb]" : "text-[#55657a]"}`} />
-                        <span className="truncate">{item.name}</span>
-                      </div>
-
-                      {item.badge !== undefined && item.badge > 0 && (
-                        <span
-                          className={`px-1.5 py-0.5 rounded-full text-xs font-bold leading-none tabular-nums ${
-                            isActive ? "bg-white text-[#245bcb]" : "bg-rose-600 text-white"
-                          }`}
+                  />
+                </button>
+                {!isCollapsed && (
+                  <div className="space-y-1">
+                    {group.items.map((item) => {
+                      const isActive =
+                        item.href === "/admin"
+                          ? pathname === "/admin"
+                          : item.href === "/admin/operations"
+                            ? pathname.startsWith("/admin/operations") ||
+                            pathname.startsWith("/admin/walkins")
+                            : pathname.startsWith(item.href);
+                      const Icon = item.icon;
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          onClick={() => setSidebarOpen(false)}
+                          aria-current={isActive ? "page" : undefined}
+                          data-active={isActive ? "true" : "false"}
+                          className="admin-nav-link"
                         >
-                          {item.badge > 99 ? "99+" : item.badge}
-                        </span>
-                      )}
-                    </Link>
-                  );
-                })}
+                          <div className={`flex items-center gap-2.5 min-w-0 ${isActive ? "pl-1.5" : ""}`}>
+                            <span className="admin-nav-icon">
+                              <Icon className="w-4 h-4 shrink-0" />
+                            </span>
+                            <span className="truncate">{item.name}</span>
+                          </div>
+
+                          {item.badge !== undefined && item.badge > 0 && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full text-xs font-bold leading-none tabular-nums ${isActive
+                                ? "bg-sky-400/20 text-sky-200 border border-sky-300/30"
+                                : "bg-rose-600 text-white"
+                                }`}
+                            >
+                              {item.badge > 99 ? "99+" : item.badge}
+                            </span>
+                          )}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </nav>
 
-        <div className="px-4 py-3 border-t border-slate-100 text-center text-xs text-slate-400 shrink-0">
+        <div className="px-4 py-2.5 border-t border-slate-200/70 text-center text-xs text-slate-400 shrink-0">
           Powered by{" "}
           <a
             href="https://mishga.in"
@@ -581,7 +630,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Clean Utility Top Bar */}
-        <header className="bg-white border-b border-[#dfe6ed] px-4 sm:px-6 py-3 flex justify-between items-center gap-3 lg:sticky lg:top-0 z-20">
+        <header className="admin-chrome-glass border-b px-4 sm:px-6 py-3 flex justify-between items-center gap-3 lg:sticky lg:top-0 z-20">
           <div className="min-w-0 flex items-center gap-2 text-sm text-[#55657a]">
             <LayoutDashboard className="w-4 h-4 shrink-0 text-[#55657a]" />
             <Link href="/admin" className="hover:text-[#245bcb] font-medium transition-colors">
@@ -592,6 +641,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <div className="hidden lg:flex items-center">
+              <PoolIstClock />
+            </div>
             {/* Notifications Bell */}
             <div className="relative">
               <button
@@ -600,7 +652,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                   setProfileOpen(false);
                   setNotificationsOpen(!notificationsOpen);
                 }}
-                className="w-9 h-9 rounded-lg bg-white border border-slate-200 flex items-center justify-center relative text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
+                className="w-9 h-9 rounded-xl bg-white/80 backdrop-blur-md border border-slate-200/80 shadow-sm flex items-center justify-center relative text-slate-600 hover:text-slate-900 hover:bg-white transition"
                 title="Operational Notifications"
                 aria-label="Operational Notifications"
               >
@@ -618,7 +670,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     onClick={() => setNotificationsOpen(false)}
                     className="fixed inset-0 z-40 bg-transparent"
                   />
-                  <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-xl p-4 shadow-lg border border-slate-200 z-50 space-y-3">
+                  <div className="absolute right-0 mt-2 w-80 sm:w-96 admin-popover-glass p-4 z-50 space-y-3">
                     <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
                       <div className="flex items-center gap-2">
                         <Bell className="w-4 h-4 text-[#245bcb]" />
@@ -652,11 +704,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span
-                                className={`text-xs font-bold uppercase px-1.5 py-0.5 rounded ${
-                                  n.priority === "URGENT"
-                                    ? "bg-rose-100 text-rose-700"
-                                    : "bg-slate-200 text-slate-700"
-                                }`}
+                                className={`text-xs font-bold uppercase px-1.5 py-0.5 rounded ${n.priority === "URGENT"
+                                  ? "bg-rose-100 text-rose-700"
+                                  : "bg-slate-200 text-slate-700"
+                                  }`}
                               >
                                 {n.priority}
                               </span>
@@ -692,7 +743,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                   setNotificationsOpen(false);
                   setProfileOpen(!profileOpen);
                 }}
-                className="h-9 pl-1.5 pr-2.5 rounded-lg bg-white border border-slate-200 flex items-center gap-2 hover:bg-slate-50 transition"
+                className="h-9 pl-1.5 pr-2.5 rounded-xl bg-white/80 backdrop-blur-md border border-slate-200/80 shadow-sm flex items-center gap-2 hover:bg-white transition"
                 title="Account & Sign Out"
               >
                 <div className="w-6 h-6 rounded-md bg-slate-800 text-white font-bold text-xs flex items-center justify-center shrink-0">
@@ -710,7 +761,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     onClick={() => setProfileOpen(false)}
                     className="fixed inset-0 z-40 bg-transparent"
                   />
-                  <div className="absolute right-0 mt-2 w-60 bg-white rounded-xl p-3.5 shadow-lg border border-slate-200 z-50 space-y-2.5">
+                  <div className="absolute right-0 mt-2 w-60 admin-popover-glass p-3.5 z-50 space-y-2.5">
                     <div className="px-1 pb-2.5 border-b border-slate-100">
                       <div className="flex items-center gap-2.5">
                         <div className="w-9 h-9 rounded-lg bg-slate-900 text-white font-bold text-xs flex items-center justify-center shrink-0">

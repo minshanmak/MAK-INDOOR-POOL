@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
 import {
   IndianRupee,
   TrendingUp,
@@ -79,7 +80,10 @@ export default function AdminPaymentsPage() {
       // Search filter
       if (search.trim()) {
         const q = search.toLowerCase();
-        const matchId = t.id?.toLowerCase().includes(q) || t.bookingId?.toLowerCase().includes(q);
+        const matchId =
+          t.ref?.toLowerCase().includes(q) ||
+          t.bookingId?.toLowerCase().includes(q) ||
+          t.id?.toLowerCase().includes(q);
         const matchCustomer = t.customer?.toLowerCase().includes(q) || t.phone?.toLowerCase().includes(q);
         if (!matchId && !matchCustomer) return false;
       }
@@ -255,8 +259,24 @@ export default function AdminPaymentsPage() {
                   const isCash = t.method?.toLowerCase().includes("cash");
                   return (
                     <tr key={t.id + idx} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="px-5 py-3 tabular-nums font-semibold text-[#245bcb]">
-                        {t.id}
+                      <td className="px-5 py-3">
+                        <div className="tabular-nums font-semibold text-[#182638]">
+                          {t.ref && t.ref !== "-" ? t.ref : t.bookingId}
+                        </div>
+                        <div className="text-xs text-[#55657a] tabular-nums mt-0.5 flex items-center gap-1.5">
+                          {t.type === "BOOKING" && t.bookingId ? (
+                            <Link
+                              href={`/admin/bookings?focus=${encodeURIComponent(t.bookingId)}`}
+                              className="text-[#245bcb] hover:underline font-medium"
+                            >
+                              {t.bookingId}
+                            </Link>
+                          ) : (
+                            <span>{t.bookingId}</span>
+                          )}
+                          <span>·</span>
+                          <span>{formatPoolDate(t.date)}</span>
+                        </div>
                       </td>
                       <td className="px-5 py-3">
                         <div className="font-semibold text-[#182638]">{t.customer}</div>

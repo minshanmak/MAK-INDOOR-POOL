@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
-import RevenueChart from "@/components/admin/RevenueChart";
 import "./overview.css";
 import { formatSlotTime, getPoolDate } from "@/lib/timezone";
 import {
@@ -24,14 +23,6 @@ import {
 } from "lucide-react";
 
 const currency = (value = 0) => `₹${value.toLocaleString("en-IN")}`;
-
-function formatHourRangeLabel(openHour = 9, publicEndHour = 16, closeHour = 23) {
-  const toSlot = (h: number) => formatSlotTime(`${String(h).padStart(2, "0")}:00`);
-  return {
-    fullHours: `${toSlot(openHour)} – ${toSlot(closeHour)}`,
-    publicCutoff: `Public until ${toSlot(publicEndHour)}`,
-  };
-}
 
 export default function AdminOverviewPage() {
   const todayStr = useMemo(() => getPoolDate(), []);
@@ -62,7 +53,7 @@ export default function AdminOverviewPage() {
 
   if (loading) {
     return (
-      <div className="max-w-7xl mx-auto p-12 text-center text-slate-500 bg-white rounded-xl border border-slate-200 flex flex-col items-center justify-center gap-3">
+      <div className="admin-page admin-card p-12 text-center text-slate-500 flex flex-col items-center justify-center gap-3">
         <div className="w-7 h-7 border-2 border-[#245bcb] border-t-transparent rounded-full animate-spin" />
         <span className="text-xs font-semibold text-slate-600">Loading operations summary...</span>
       </div>
@@ -88,25 +79,12 @@ export default function AdminOverviewPage() {
   }
 
   const {
-    currentMode = "PUBLIC",
-    modeChangeInfo = "Operating normally",
     maintenanceMode = false,
     maintenanceMessage = null,
     metrics,
     todayBookings = [],
     currentTimeStr = "12:00",
   } = data || {};
-
-  const operatingHours = metrics?.operatingHours || {
-    openHour: 9,
-    publicEndHour: 16,
-    closeHour: 23,
-  };
-  const hoursSummary = formatHourRangeLabel(
-    operatingHours.openHour,
-    operatingHours.publicEndHour,
-    operatingHours.closeHour
-  );
 
   const publicBookings = todayBookings.filter((b: any) => b.type === "PUBLIC");
   const familyBookings = todayBookings.filter((b: any) => b.type === "FAMILY");
@@ -128,13 +106,6 @@ export default function AdminOverviewPage() {
   const allBookingPeriods: any[] = data?.slotStatuses || metrics?.slotStatuses || [];
   const openSlotCount = allBookingPeriods.filter((s: any) => s.status === "Available").length;
   const recentActivities = metrics?.recentActivities || [];
-
-  const modeLabel =
-    currentMode === "PRIVATE"
-      ? "Private family session"
-      : currentMode === "CLOSED"
-      ? "Pool closed"
-      : "Public session active";
 
   return (
     <div className="pool-overview admin-page space-y-5">
@@ -231,49 +202,7 @@ export default function AdminOverviewPage() {
         ))}
       </section>
 
-      <div className="overview-analytics">
-        <RevenueChart days={metrics?.revenueBars || []} />
-        <section className="capacity-panel" aria-label="Current pool session">
-          <div className="capacity-cover">
-            <h2>Pool occupancy</h2>
-            <span>{modeLabel}</span>
-          </div>
-          <div className="capacity-body">
-            <div className="capacity-reading">
-              <strong>
-                {metrics?.liveOccupancy?.current ?? 0}
-                <small> / {metrics?.liveOccupancy?.maxCapacity ?? 25}</small>
-              </strong>
-              <span>{metrics?.liveOccupancy?.percentage ?? 0}% full</span>
-            </div>
-            <div className="capacity-meter" aria-hidden="true">
-              <div
-                style={{
-                  width: `${Math.max(0, Math.min(100, metrics?.liveOccupancy?.percentage ?? 0))}%`,
-                }}
-              />
-            </div>
-            <div className="capacity-hours">
-              <Clock size={15} />
-              {hoursSummary.fullHours}
-            </div>
-            <p>
-              {hoursSummary.publicCutoff} · {modeChangeInfo}
-            </p>
-            <div className="capacity-links">
-              <Link href="/admin/maintenance">
-                Water log <ArrowUpRight size={13} />
-              </Link>
-              <Link href="/admin/payments">
-                {metrics?.totalOutstanding > 0 ? "Collect payment" : "Payments"}{" "}
-                <ArrowUpRight size={13} />
-              </Link>
-            </div>
-          </div>
-        </section>
-      </div>
-
-      {/* 3. Middle Row: Today's Schedule, Hourly Slots & Water Safety */}
+      {/* 2. Middle Row: Today's Schedule, Hourly Slots & Water Safety */}
       <section className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         {/* Today's Schedule */}
         <div className="xl:col-span-5 overview-card p-5 space-y-4">

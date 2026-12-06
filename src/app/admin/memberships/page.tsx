@@ -507,7 +507,7 @@ export default function AdminMembershipsPage() {
 
       {/* Tab Content */}
       {tab === "IN_POOL" ? (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="admin-card overflow-hidden">
           <div className="p-4 border-b border-slate-100 font-bold text-sm text-slate-900">
             Active Members Currently In Pool ({activeCheckIns.length})
           </div>
@@ -543,7 +543,7 @@ export default function AdminMembershipsPage() {
         </div>
       ) : tab === "PLANS" ? (
         <div className="space-y-4">
-          <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-sm space-y-4">
+          <div className="admin-card p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">Membership Plans</h3>
@@ -606,7 +606,7 @@ export default function AdminMembershipsPage() {
             )}
           </div>
 
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm divide-y divide-slate-100">
+          <div className="admin-card divide-y divide-slate-100">
             {plans.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-400">
                 No membership plans found. Click &ldquo;Add New Plan&rdquo; to create your first plan.
@@ -706,7 +706,7 @@ export default function AdminMembershipsPage() {
           </div>
         </div>
       ) : (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="admin-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-700">
               <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] text-xs font-semibold text-[#55657a]">

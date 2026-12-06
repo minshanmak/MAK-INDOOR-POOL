@@ -463,7 +463,7 @@ export default function AdminReportsPage() {
   return (
     <div
       id="printable-report"
-      className="space-y-5 max-w-7xl mx-auto pb-12 text-[#182638]"
+      className="admin-page space-y-5 text-[#182638]"
     >
       {reportError && (
         <div className="px-4 py-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-2">
@@ -500,7 +500,7 @@ export default function AdminReportsPage() {
               <button
                 type="button"
                 onClick={() => handleDownloadCsv("csv")}
-                className="min-h-[40px] px-3.5 bg-white hover:border-[#8ca7c6] text-[#182638] border border-[#dfe6ed] rounded-[10px] text-sm font-semibold inline-flex items-center gap-2 transition"
+                className="admin-btn-secondary"
               >
                 <Download className="w-4 h-4 text-[#55657a]" />
                 <span>Bookings CSV</span>
@@ -508,7 +508,7 @@ export default function AdminReportsPage() {
               <button
                 type="button"
                 onClick={() => handleDownloadCsv("payments-csv")}
-                className="min-h-[40px] px-3.5 bg-white hover:border-[#8ca7c6] text-[#182638] border border-[#dfe6ed] rounded-[10px] text-sm font-semibold inline-flex items-center gap-2 transition"
+                className="admin-btn-secondary"
               >
                 <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
                 <span>Payments CSV</span>
@@ -518,7 +518,7 @@ export default function AdminReportsPage() {
           <button
             type="button"
             onClick={handlePrintReport}
-            className="min-h-[40px] px-4 bg-[#245bcb] hover:bg-[#184ba9] text-white rounded-[10px] text-sm font-semibold inline-flex items-center gap-2 transition"
+            className="admin-btn-primary"
           >
             <Printer className="w-4 h-4" />
             <span>Print report</span>
@@ -527,9 +527,9 @@ export default function AdminReportsPage() {
       </header>
 
       {/* Filter & Section Controls */}
-      <div className="bg-white border border-[#dfe6ed] rounded-2xl overflow-hidden shadow-[0_2px_4px_#21324b05]">
+      <div className="admin-card overflow-hidden">
         <div className="p-4 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-1 bg-[#eff2f6] p-1 rounded-[10px] text-xs overflow-x-auto w-full lg:w-auto">
+          <div className="admin-tabs overflow-x-auto w-full lg:w-auto">
             {[
               { id: "today", label: "Today" },
               { id: "yesterday", label: "Yesterday" },
@@ -542,10 +542,8 @@ export default function AdminReportsPage() {
                 key={preset.id}
                 type="button"
                 onClick={() => applyPreset(preset.id)}
-                className={`px-3 py-1.5 rounded-[7px] font-semibold whitespace-nowrap transition ${activeDatePreset === preset.id
-                    ? "bg-white text-[#245bcb] shadow-sm"
-                    : "text-[#55657a] hover:text-[#182638]"
-                  }`}
+                data-active={activeDatePreset === preset.id ? "true" : "false"}
+                className="admin-tab"
               >
                 {preset.label}
               </button>
@@ -622,7 +620,7 @@ export default function AdminReportsPage() {
         </div>
 
         {/* Section Switcher Bar */}
-        <div className="px-4 sm:px-5 py-2.5 border-t border-slate-100 bg-slate-50/70 flex items-center gap-1.5 overflow-x-auto text-xs">
+        <div className="px-4 sm:px-5 py-2.5 border-t border-white/70 bg-white/45 flex items-center gap-1.5 overflow-x-auto text-xs">
           {(
             [
               { id: "Overview", label: "Overview" },
@@ -648,21 +646,21 @@ export default function AdminReportsPage() {
       </div>
 
       {loading ? (
-        <div className="p-12 text-center bg-white rounded-2xl border border-[#dfe6ed] flex flex-col items-center justify-center gap-3 text-xs font-semibold text-[#55657a]">
+        <div className="admin-card p-12 text-center flex flex-col items-center justify-center gap-3 text-xs font-semibold text-[#55657a]">
           <div className="w-7 h-7 border-2 border-[#245bcb] border-t-transparent rounded-full animate-spin" />
           <span>Loading report summary...</span>
         </div>
       ) : (
         <>
-          {/* KPI Summary Strip matching Dashboard card layout */}
+          {/* KPI Summary Strip matching Dashboard Liquid Glass cards */}
           <section
             aria-label="Report summary metrics"
             className="grid grid-cols-2 lg:grid-cols-4 gap-3.5"
           >
             {/* Card 1: Net Revenue */}
-            <div className="bg-white border border-[#dfe6ed] rounded-2xl p-4 sm:p-5 flex flex-col shadow-[0_2px_4px_#21324b05]">
+            <div className="admin-kpi">
               <div className="flex items-center justify-between gap-2">
-                <span className="w-[34px] h-[34px] rounded-[10px] bg-[#dcf5e9] text-[#217452] grid place-items-center">
+                <span className="admin-kpi-icon mint">
                   <Coins size={17} />
                 </span>
                 {!activePlaceFilter && (
@@ -690,9 +688,9 @@ export default function AdminReportsPage() {
             </div>
 
             {/* Card 2: Total Swimmers */}
-            <div className="bg-white border border-[#dfe6ed] rounded-2xl p-4 sm:p-5 flex flex-col shadow-[0_2px_4px_#21324b05]">
+            <div className="admin-kpi">
               <div className="flex items-center justify-between gap-2">
-                <span className="w-[34px] h-[34px] rounded-[10px] bg-[#e6eeff] text-[#2857c0] grid place-items-center">
+                <span className="admin-kpi-icon blue">
                   <Users size={17} />
                 </span>
               </div>
@@ -712,9 +710,9 @@ export default function AdminReportsPage() {
             </div>
 
             {/* Card 3: Booked Sessions */}
-            <div className="bg-white border border-[#dfe6ed] rounded-2xl p-4 sm:p-5 flex flex-col shadow-[0_2px_4px_#21324b05]">
+            <div className="admin-kpi">
               <div className="flex items-center justify-between gap-2">
-                <span className="w-[34px] h-[34px] rounded-[10px] bg-[#efe8fd] text-[#7345ba] grid place-items-center">
+                <span className="admin-kpi-icon violet">
                   <BarChart3 size={17} />
                 </span>
                 <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-xs font-semibold tabular-nums">
@@ -735,9 +733,9 @@ export default function AdminReportsPage() {
             </div>
 
             {/* Card 4: Pending Balances */}
-            <div className="bg-white border border-[#dfe6ed] rounded-2xl p-4 sm:p-5 flex flex-col shadow-[0_2px_4px_#21324b05]">
+            <div className="admin-kpi">
               <div className="flex items-center justify-between gap-2">
-                <span className="w-[34px] h-[34px] rounded-[10px] bg-[#ffeadb] text-[#995321] grid place-items-center">
+                <span className="admin-kpi-icon apricot">
                   <Wallet size={17} />
                 </span>
                 <span className="text-xs font-semibold text-[#55657a] tabular-nums">
@@ -763,8 +761,8 @@ export default function AdminReportsPage() {
 
           {/* Interactive Analytics Panel */}
           {reportSection === "Overview" && (
-            <div className="bg-white border border-[#dfe6ed] rounded-2xl overflow-hidden shadow-[0_2px_4px_#21324b05]">
-              <div className="px-4 sm:px-5 border-b border-slate-200 bg-slate-50/50 flex flex-wrap items-center justify-between gap-2">
+            <div className="admin-card overflow-hidden">
+              <div className="px-4 sm:px-5 border-b border-white/70 bg-white/45 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex gap-5 overflow-x-auto text-sm">
                   {[
                     { id: "timeline", label: "Revenue & P&L", icon: TrendingUp },
@@ -1248,7 +1246,7 @@ export default function AdminReportsPage() {
                               <th className="px-3.5 py-2.5 text-right">Share</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-100 bg-white">
+                          <tbody className="divide-y divide-slate-100">
                             {sortedPlaces.map((item: any) => {
                               const isSelectedTown = selectedPlace === item.place;
                               return (
@@ -1504,7 +1502,7 @@ export default function AdminReportsPage() {
 
           {/* WALK-INS LEDGER SECTION */}
           {reportSection === "Walk-ins" && (
-            <div className="bg-white rounded-2xl border border-[#dfe6ed] overflow-hidden shadow-[0_2px_4px_#21324b05]">
+            <div className="admin-card overflow-hidden">
               <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
                 <h3 className="text-sm font-bold text-[#182638]">
                   Counter walk-ins ({walkIns.length})
@@ -1572,7 +1570,7 @@ export default function AdminReportsPage() {
 
           {/* EXPENSES LEDGER SECTION */}
           {reportSection === "Expenses" && (
-            <div className="bg-white rounded-2xl border border-[#dfe6ed] overflow-hidden shadow-[0_2px_4px_#21324b05]">
+            <div className="admin-card overflow-hidden">
               <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
                 <h3 className="text-sm font-bold text-[#182638]">
                   Operating expenses ({expenses.length})
@@ -1638,7 +1636,7 @@ export default function AdminReportsPage() {
 
           {/* REFUNDS LEDGER SECTION */}
           {reportSection === "Refunds" && (
-            <div className="bg-white rounded-2xl border border-[#dfe6ed] overflow-hidden shadow-[0_2px_4px_#21324b05]">
+            <div className="admin-card overflow-hidden">
               <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
                 <h3 className="text-sm font-bold text-[#182638]">
                   Refunds ledger ({refunds.length})
@@ -1701,9 +1699,9 @@ export default function AdminReportsPage() {
 
           {/* BOOKINGS AUDIT LEDGER */}
           {(reportSection === "Overview" || reportSection === "Bookings") && (
-            <div className="bg-white rounded-2xl border border-[#dfe6ed] overflow-hidden shadow-[0_2px_4px_#21324b05]">
-              <div className="px-4 sm:px-5 py-3 border-b border-slate-100 flex flex-col md:flex-row justify-between items-start md:items-center gap-3 bg-[#f7f9fc]">
-                <div className="flex flex-wrap items-center gap-1.5">
+            <div className="admin-card overflow-hidden">
+              <div className="px-4 sm:px-5 py-3 border-b border-white/70 flex flex-col md:flex-row justify-between items-start md:items-center gap-3 bg-white/45">
+                <div className="admin-tabs">
                   {[
                     { id: "ALL", label: `All (${bookings.length})` },
                     { id: "FAMILY", label: `Family (${summary.familyBookingsCount || 0})` },
@@ -1715,10 +1713,8 @@ export default function AdminReportsPage() {
                       key={tab.id}
                       type="button"
                       onClick={() => setTableFilter(tab.id as TableFilter)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition ${tableFilter === tab.id
-                          ? "bg-[#245bcb] text-white"
-                          : "bg-white border border-[#dfe6ed] text-[#55657a] hover:text-[#182638]"
-                        }`}
+                      data-active={tableFilter === tab.id ? "true" : "false"}
+                      className="admin-tab tabular-nums"
                     >
                       {tab.label}
                     </button>

@@ -26,6 +26,10 @@ import { POST as walkInsAdminPost } from "@/app/api/admin/walkins/route";
 import { POST as scanAdminPost } from "@/app/api/admin/bookings/scan/route";
 import { POST as verifyOtpPost } from "@/app/api/bookings/verify-otp/route";
 import {
+  formatDisplayTransactionRef,
+  normalizeTransactionRef,
+} from "@/lib/payment-ref";
+import {
   GET as holdGet,
   POST as holdPost,
   DELETE as holdDelete,
@@ -813,5 +817,28 @@ describe("System Remediation Regressions", () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  it("validates transaction references and formats readable payment IDs instead of raw UUIDs", () => {
+    expect(normalizeTransactionRef(undefined)).toEqual({ valid: true, value: undefined });
+    expect(normalizeTransactionRef("  UPI-4092817263  ")).toEqual({
+      valid: true,
+      value: "UPI-4092817263",
+    });
+    expect(normalizeTransactionRef("ab").valid).toBe(false);
+    expect(normalizeTransactionRef("bad ref with spaces!").valid).toBe(false);
+
+    expect(
+      formatDisplayTransactionRef("TRX-1796531633433-BEFA00", "b3ff1962-0f92-4fb7-8a63-73241d27d82b")
+    ).toBe("TRX-1796531633433-BEFA00");
+    expect(
+      formatDisplayTransactionRef(null, "b3ff1962-0f92-4fb7-8a63-73241d27d82b")
+    ).toBe("PAY-B3FF1962");
+    expect(
+      formatDisplayTransactionRef(
+        "b3ff1962-0f92-4fb7-8a63-73241d27d82b",
+        "b3ff1962-0f92-4fb7-8a63-73241d27d82b"
+      )
+    ).toBe("PAY-B3FF1962");
   });
 });

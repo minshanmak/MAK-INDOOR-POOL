@@ -254,7 +254,7 @@ export default function AuditLogsView({
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${
                 isActive
                   ? "bg-[#245bcb] text-white shadow-sm"
-                  : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200/80 hover:bg-slate-50"
+                  : "bg-white/70 backdrop-blur-md text-slate-600 hover:text-slate-900 border border-white/85 hover:bg-white/90"
               }`}
             >
               <span>{tab.label}</span>
@@ -273,7 +273,7 @@ export default function AuditLogsView({
       </div>
 
       {/* Search & Detail Filters Bar */}
-      <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-100 shadow-sm space-y-3">
+      <div className="admin-card p-3.5 sm:p-4 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
           {/* Search Box */}
           <div className="sm:col-span-6 relative">
@@ -373,7 +373,7 @@ export default function AuditLogsView({
       )}
 
       {/* Audit Logs Table / Feed */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+      <div className="admin-card overflow-hidden">
         {loading && logs.length === 0 ? (
           <div className="p-12 text-center text-slate-400 text-xs flex flex-col items-center justify-center gap-2">
             <div className="w-6 h-6 border-2 border-[#245bcb] border-t-transparent rounded-full animate-spin" />

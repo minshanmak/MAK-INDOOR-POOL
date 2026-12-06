@@ -446,13 +446,13 @@ function ClosingAndExpensesContent() {
       {/* TAB 1: DAILY CLOSING */}
       {activeTab === "CLOSING" && (
         closingLoading ? (
-          <div className="p-8 text-center bg-white rounded-xl border border-slate-200 text-slate-400 text-xs">
+          <div className="admin-card p-8 text-center text-slate-500 text-xs">
             Calculating daily financial totals...
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             {/* Main Reconciliation Sheet */}
-            <div className="lg:col-span-8 bg-white rounded-xl border border-slate-200 p-5 space-y-5">
+            <div className="lg:col-span-8 admin-card p-5 space-y-5">
               <div className="border-b border-slate-100 pb-3 flex justify-between items-center text-xs">
                 <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                   <FileCheck2 className="w-4 h-4 text-[#245bcb]" />
@@ -613,7 +613,7 @@ function ClosingAndExpensesContent() {
             </div>
 
             {/* Operational Day Summary + Recent Closings */}
-            <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 p-5 space-y-4 text-xs">
+            <div className="lg:col-span-4 admin-card p-5 space-y-4 text-xs">
               <h3 className="font-bold text-slate-900 text-sm border-b border-slate-100 pb-2">
                 Day Summary ({targetDate})
               </h3>

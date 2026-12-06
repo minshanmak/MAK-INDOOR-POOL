@@ -1,15 +1,54 @@
 .admin-shell {
   --admin-ink: #182638;
-  --admin-muted: #55657a;
+  --admin-muted: #4d5f75;
   --admin-blue: #245bcb;
   --admin-blue-hover: #184ba9;
-  --admin-line: #dfe6ed;
-  --admin-surface: #ffffff;
-  --admin-canvas: #f5f7fa;
-  --admin-subtle: #f7f9fc;
-  --admin-track: #eff2f6;
+  --admin-line: rgba(255, 255, 255, 0.86);
+  --admin-surface: rgba(255, 255, 255, 0.74);
+  --admin-canvas: #eef4fb;
+  --admin-subtle: rgba(244, 249, 255, 0.62);
+  --admin-track: rgba(226, 236, 248, 0.72);
+  position: relative;
+  isolation: isolate;
+  background-color: #f3f7fc;
   color: var(--admin-ink);
   font-family: var(--font-sans);
+}
+
+/* Soft ambient coastal water backdrop across all admin tabs so Liquid Glass cards refract depth */
+.admin-shell::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    radial-gradient(720px 460px at 18% 12%, rgba(56, 189, 248, 0.17), transparent 68%),
+    radial-gradient(620px 420px at 86% 20%, rgba(20, 184, 166, 0.15), transparent 65%),
+    radial-gradient(680px 460px at 60% 82%, rgba(59, 130, 246, 0.12), transparent 68%);
+}
+
+.admin-chrome-glass {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.95), rgba(246, 250, 255, 0.9));
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+  border-color: rgba(255, 255, 255, 0.94);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 8px 24px -10px rgba(24, 38, 56, 0.08);
+}
+
+/* High-opacity Liquid Glass for floating menus (Profile, Notifications) so underlying text never bleeds through */
+.admin-popover-glass {
+  border-radius: 20px;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.97) 0%, rgba(246, 250, 255, 0.95) 100%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid rgba(226, 234, 244, 0.95);
+  box-shadow:
+    inset 0 1px 1px #ffffff,
+    0 20px 44px -12px rgba(24, 38, 56, 0.2),
+    0 4px 12px rgba(24, 38, 56, 0.08);
 }
 
 .admin-page {
@@ -42,52 +81,100 @@
   color: var(--admin-ink);
 }
 
+/* Liquid Glass Cards & KPI Surfaces */
 .admin-card {
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-line);
-  border-radius: 16px;
-  box-shadow: 0 2px 4px #21324b05;
+  border-radius: 22px;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.93) 0%,
+    rgba(246, 250, 255, 0.86) 55%,
+    rgba(255, 255, 255, 0.9) 100%
+  );
+  -webkit-backdrop-filter: blur(22px) saturate(175%);
+  backdrop-filter: blur(22px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.98),
+    inset 0 -1px 1px rgba(154, 182, 214, 0.2),
+    inset 1px 0 0 rgba(255, 255, 255, 0.78),
+    0 12px 32px -12px rgba(24, 38, 56, 0.1),
+    0 2px 6px rgba(24, 38, 56, 0.04);
 }
 
 .admin-kpi {
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-line);
-  border-radius: 16px;
-  padding: 16px 20px;
+  border-radius: 22px;
+  padding: clamp(14px, 1.5vw, 20px);
   display: flex;
   flex-direction: column;
-  box-shadow: 0 2px 4px #21324b05;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.93) 0%,
+    rgba(246, 250, 255, 0.86) 55%,
+    rgba(255, 255, 255, 0.9) 100%
+  );
+  -webkit-backdrop-filter: blur(22px) saturate(175%);
+  backdrop-filter: blur(22px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.98),
+    inset 0 -1px 1px rgba(154, 182, 214, 0.22),
+    inset 1px 0 0 rgba(255, 255, 255, 0.78),
+    0 12px 32px -12px rgba(24, 38, 56, 0.1),
+    0 2px 6px rgba(24, 38, 56, 0.04);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), background 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+.admin-kpi:hover {
+  transform: translateY(-2px);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.97) 0%,
+    rgba(242, 248, 255, 0.91) 60%,
+    rgba(255, 255, 255, 0.95) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.98);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 1),
+    inset 0 -1px 1px rgba(132, 168, 212, 0.28),
+    0 18px 38px -12px rgba(36, 91, 203, 0.16),
+    0 4px 10px rgba(24, 38, 56, 0.05);
 }
 
 .admin-kpi-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
   display: grid;
   place-items: center;
   flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.84), 0 4px 10px -4px rgba(24, 38, 56, 0.12);
 }
 
-.admin-kpi-icon.blue { background: #e6eeff; color: #2857c0; }
-.admin-kpi-icon.mint { background: #dcf5e9; color: #217452; }
-.admin-kpi-icon.violet { background: #efe8fd; color: #7345ba; }
-.admin-kpi-icon.apricot { background: #ffeadb; color: #995321; }
-.admin-kpi-icon.rose { background: #fee2e2; color: #b91c1c; }
+.admin-kpi-icon.blue { background: linear-gradient(145deg, rgba(224, 236, 255, 0.92), rgba(204, 224, 255, 0.68)); color: #245bcb; }
+.admin-kpi-icon.mint { background: linear-gradient(145deg, rgba(214, 247, 232, 0.92), rgba(186, 238, 214, 0.68)); color: #19704e; }
+.admin-kpi-icon.violet { background: linear-gradient(145deg, rgba(235, 226, 255, 0.92), rgba(220, 204, 252, 0.68)); color: #6c3fb6; }
+.admin-kpi-icon.apricot { background: linear-gradient(145deg, rgba(255, 232, 214, 0.94), rgba(254, 215, 186, 0.7)); color: #995321; }
+.admin-kpi-icon.rose { background: linear-gradient(145deg, rgba(254, 226, 226, 0.92), rgba(254, 202, 202, 0.68)); color: #b91c1c; }
 
 .admin-tabs {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  background: var(--admin-track);
+  background: rgba(230, 238, 248, 0.72);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.82);
   padding: 4px;
-  border-radius: 10px;
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
 }
 
 .admin-tab {
   min-height: 34px;
   padding: 0 12px;
-  border-radius: 7px;
+  border-radius: 8px;
   font-size: var(--admin-text-caption, 0.75rem);
   font-weight: 600;
   color: var(--admin-muted);
@@ -100,9 +187,9 @@
 }
 
 .admin-tab[data-active="true"] {
-  background: var(--admin-surface);
+  background: rgba(255, 255, 255, 0.92);
   color: var(--admin-blue);
-  box-shadow: 0 1px 4px #20304724;
+  box-shadow: inset 0 1px 0 #ffffff, 0 2px 6px rgba(32, 48, 71, 0.12);
 }
 
 .admin-btn-primary,
@@ -113,27 +200,125 @@
   gap: 8px;
   min-height: 40px;
   padding: 0 15px;
-  border-radius: 10px;
+  border-radius: 12px;
   font-size: var(--admin-text-body, 0.875rem);
   font-weight: 600;
-  transition: background 0.15s, border-color 0.15s;
+  transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .admin-btn-primary {
-  background: var(--admin-blue);
+  background: linear-gradient(135deg, rgba(44, 107, 229, 0.94), rgba(28, 79, 186, 0.96));
   color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    0 10px 22px -8px rgba(36, 91, 203, 0.42);
 }
 
 .admin-btn-primary:hover {
-  background: var(--admin-blue-hover);
+  transform: translateY(-1px);
+  background: linear-gradient(135deg, rgba(36, 91, 203, 0.98), rgba(24, 69, 165, 1));
+  border-color: rgba(255, 255, 255, 0.48);
 }
 
 .admin-btn-secondary {
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-line);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.56));
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.88);
   color: var(--admin-ink);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 6px 16px -6px rgba(24, 38, 56, 0.08);
 }
 
 .admin-btn-secondary:hover {
-  border-color: #8ca7c6;
+  transform: translateY(-1px);
+  border-color: rgba(140, 167, 198, 0.78);
+}
+
+/* Keep translucent tables and strips crisp over the ambient canvas */
+.admin-card thead tr {
+  background: rgba(241, 246, 253, 0.65);
+}
+.admin-card tbody {
+  background: transparent;
+}
+
+/* Premium Architectural Sidebar Navigation */
+.admin-nav-scroll::-webkit-scrollbar {
+  width: 3px;
+}
+.admin-nav-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.admin-nav-scroll::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.14);
+  border-radius: 9999px;
+}
+
+.admin-nav-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: var(--admin-text-body, 0.875rem);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: #475569;
+  border: 1px solid transparent;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, color 0.16s ease;
+}
+
+.admin-nav-link:hover {
+  color: #0f172a;
+  background: rgba(255, 255, 255, 0.86);
+  border-color: rgba(15, 23, 42, 0.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 2px 8px -2px rgba(15, 23, 42, 0.06);
+  transform: translateX(2px);
+}
+
+.admin-nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #64748b;
+  transition: color 0.16s ease, transform 0.18s ease;
+}
+
+.admin-nav-link:hover .admin-nav-icon {
+  color: #0f172a;
+}
+
+.admin-nav-link[data-active="true"] {
+  color: #ffffff;
+  font-weight: 600;
+  background: linear-gradient(135deg, #0b2239 0%, #133557 100%);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 10px 22px -8px rgba(11, 34, 57, 0.44),
+    0 2px 6px -1px rgba(11, 34, 57, 0.2);
+}
+
+.admin-nav-link[data-active="true"]::before {
+  content: "";
+  width: 3px;
+  height: 16px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #7dd3fc 0%, #38bdf8 100%);
+  position: absolute;
+  left: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.admin-nav-link[data-active="true"] .admin-nav-icon {
+  color: #7dd3fc;
 }

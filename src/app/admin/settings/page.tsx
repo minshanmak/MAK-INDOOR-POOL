@@ -1597,7 +1597,7 @@ export default function AdminSettingsPage() {
                     return (
                       <div
                         key={photo.id}
-                        className="bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col justify-between"
+                        className="admin-card overflow-hidden flex flex-col justify-between"
                       >
                         <div className="relative aspect-[16/10] bg-slate-100 overflow-hidden">
                           <img

@@ -13,6 +13,7 @@ import { calculateBookingPrice, resolvePricingConfig } from "@/lib/pricing";
 import { notificationService } from "@/lib/notifications";
 import { isValidIsoDate, isValidTimeSlot, normalizeIndianPhone10 } from "@/lib/phone";
 import { settleHeldAddonDepositsTx } from "@/lib/counter-addons";
+import { normalizeTransactionRef } from "@/lib/payment-ref";
 
 export const dynamic = "force-dynamic";
 
@@ -173,6 +174,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const refCheck = normalizeTransactionRef(transactionRef);
+    if (!refCheck.valid) {
+      return NextResponse.json(
+        { error: refCheck.error },
+        { status: 400 }
+      );
+    }
+
     const allowedMethod =
       paymentMethod === "UPI" || paymentMethod === "GATEWAY" ? paymentMethod : "CASH";
 
@@ -211,7 +220,7 @@ export async function POST(req: NextRequest) {
         });
 
         const trxRef =
-          transactionRef ||
+          refCheck.value ||
           `CTR-${Date.now()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
 
         const p = await tx.payment.create({

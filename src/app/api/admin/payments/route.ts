@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { getPoolDate, getPoolDayBounds } from "@/lib/timezone";
+import { formatDisplayTransactionRef, isUuidLikeRef } from "@/lib/payment-ref";
 
 export const dynamic = "force-dynamic";
 
@@ -127,6 +128,8 @@ export async function GET(req: NextRequest) {
 
     for (const p of payments) {
       const istDate = getPoolDate(p.createdAt);
+      const displayRef = formatDisplayTransactionRef(p.transactionRef, p.id);
+      const refValidated = Boolean(p.transactionRef && !isUuidLikeRef(p.transactionRef));
       if (p.booking) {
         seenBookingsWithPayments.add(p.booking.id);
         const hasApprovedRefund = (p.booking.refunds || []).length > 0;
@@ -147,7 +150,8 @@ export async function GET(req: NextRequest) {
               : "Partial",
           date: istDate,
           type: "BOOKING",
-          ref: p.transactionRef || p.id,
+          ref: displayRef,
+          refValidated,
         });
       } else if (p.walkIn) {
         transactions.push({
@@ -161,7 +165,8 @@ export async function GET(req: NextRequest) {
           status: "Paid",
           date: istDate,
           type: "WALKIN",
-          ref: p.transactionRef || p.id,
+          ref: displayRef,
+          refValidated,
         });
       } else if (p.memberPass) {
         transactions.push({
@@ -174,7 +179,8 @@ export async function GET(req: NextRequest) {
           status: "Paid",
           date: istDate,
           type: "MEMBERSHIP",
-          ref: p.transactionRef || p.id,
+          ref: displayRef,
+          refValidated,
         });
       } else {
         const addonSummary =
@@ -189,7 +195,8 @@ export async function GET(req: NextRequest) {
           status: "Paid",
           date: istDate,
           type: "POS",
-          ref: p.transactionRef || p.id,
+          ref: displayRef,
+          refValidated,
         });
       }
     }
@@ -208,6 +215,7 @@ export async function GET(req: NextRequest) {
           date: b.bookingDate,
           type: "BOOKING",
           ref: "-",
+          refValidated: false,
         });
       }
     }

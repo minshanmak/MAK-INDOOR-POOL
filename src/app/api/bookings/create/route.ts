@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/session";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { isValidIsoDate, isValidTimeSlot, normalizeIndianPhone10 } from "@/lib/phone";
 import { isValidContactEmail } from "@/lib/settings-validation";
+import { normalizeTransactionRef } from "@/lib/payment-ref";
 import { getPoolDate, getPoolHour } from "@/lib/timezone";
 
 export async function POST(req: NextRequest) {
@@ -126,6 +127,10 @@ export async function POST(req: NextRequest) {
           { status: 403 }
         );
       }
+      const refCheck = normalizeTransactionRef(transactionRef);
+      if (!refCheck.valid) {
+        return NextResponse.json({ error: refCheck.error }, { status: 400 });
+      }
       const allowedMethods = ["CASH", "UPI", "GATEWAY"] as const;
       const cleanMethod = allowedMethods.includes(paymentMethod)
         ? paymentMethod
@@ -134,7 +139,7 @@ export async function POST(req: NextRequest) {
       initialPayment = {
         amount: cleanAmt,
         method: cleanMethod,
-        transactionRef: transactionRef || `STAFF-COLL-${Date.now()}`,
+        transactionRef: refCheck.value || `STAFF-COLL-${Date.now()}`,
       };
     }
 
