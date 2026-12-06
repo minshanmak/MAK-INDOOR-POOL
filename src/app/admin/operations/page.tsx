@@ -854,7 +854,7 @@ function AdminCounterDashboardContent() {
                 const hardCapStart = Math.max(busyStart, Math.floor(publicGauge.maxCapacity * 0.92) + 1);
                 const busyEnd = Math.max(busyStart, hardCapStart - 1);
                 return (
-                  <div className="flex items-center gap-4 text-xs text-slate-400">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
                     <span className="inline-flex items-center gap-1.5">
                       <span className="w-2 h-2 rounded-sm bg-[#245bcb]" />
                       1–{normalEnd} normal
@@ -959,7 +959,7 @@ function AdminCounterDashboardContent() {
 
         {/* Right: Today's Net Drawer Collections */}
         <div className="lg:col-span-5 p-4 sm:p-5 flex flex-col justify-center">
-          <div className="grid grid-cols-3 gap-3 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
             <div>
               <span className="text-slate-500 font-medium block">Cash Net</span>
               <span className="text-base font-bold text-slate-900 tabular-nums mt-0.5 block">

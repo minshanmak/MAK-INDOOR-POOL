@@ -453,7 +453,7 @@ function ClosingAndExpensesContent() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             {/* Main Reconciliation Sheet */}
             <div className="lg:col-span-8 admin-card p-5 space-y-5">
-              <div className="border-b border-slate-100 pb-3 flex justify-between items-center text-xs">
+              <div className="border-b border-slate-100 pb-3 flex flex-wrap justify-between items-center gap-2 text-xs">
                 <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                   <FileCheck2 className="w-4 h-4 text-[#245bcb]" />
                   Collection Reconciliation ({targetDate})

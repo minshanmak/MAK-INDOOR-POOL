@@ -203,9 +203,9 @@ export default function AdminOverviewPage() {
       </section>
 
       {/* 2. Middle Row: Today's Schedule, Hourly Slots & Water Safety */}
-      <section className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+      <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-4">
         {/* Today's Schedule */}
-        <div className="xl:col-span-5 overview-card p-5 space-y-4">
+        <div className="md:col-span-1 xl:col-span-5 overview-card p-4 sm:p-5 space-y-4">
           <div className="flex justify-between items-center gap-2">
             <div className="flex items-center gap-2 font-bold text-[#182638] text-base tracking-tight">
               <Clock className="w-4 h-4 text-[#245bcb]" />
@@ -271,7 +271,7 @@ export default function AdminOverviewPage() {
                   <Link
                     key={b.id || i}
                     href={`/admin/bookings?focus=${encodeURIComponent(b.id)}`}
-                    className="liquid-subsurface flex items-center justify-between gap-2 p-2.5 rounded-xl transition"
+                    className="liquid-subsurface flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 p-2.5 rounded-xl transition"
                   >
                     <div className="min-w-0">
                       <div className="tabular-nums font-semibold text-slate-900 tabular-nums">
@@ -312,7 +312,7 @@ export default function AdminOverviewPage() {
         </div>
 
         {/* Hourly Slot Availability */}
-        <div className="xl:col-span-4 overview-card p-5 space-y-3.5 flex flex-col">
+        <div className="md:col-span-1 xl:col-span-4 overview-card p-4 sm:p-5 space-y-3.5 flex flex-col">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-bold text-[#182638] text-base tracking-tight">
               <Calendar className="w-4 h-4 text-[#245bcb]" />
@@ -389,14 +389,14 @@ export default function AdminOverviewPage() {
         </div>
 
         {/* Maintenance & Water Safety Check */}
-        <div className="xl:col-span-3 overview-card p-5 flex flex-col justify-between space-y-4">
+        <div className="md:col-span-2 xl:col-span-3 overview-card p-4 sm:p-5 flex flex-col justify-between space-y-4">
           <div>
             <div className="flex items-center gap-2 font-bold text-[#182638] text-base tracking-tight mb-3.5">
               <Droplets className="w-4 h-4 text-[#245bcb]" />
               <span>Water &amp; Safety Check</span>
             </div>
 
-            <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-3 text-xs">
               {[
                 {
                   label: "Daily Cleaning",
@@ -456,8 +456,8 @@ export default function AdminOverviewPage() {
       {/* 4. Bottom Row: Booking Mix & Recent Activity */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Booking Mix Donut */}
-        <div className="lg:col-span-5 overview-card p-5 space-y-4">
-          <div className="flex items-center justify-between">
+        <div className="lg:col-span-5 overview-card p-4 sm:p-5 space-y-4">
+          <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2 font-bold text-[#182638] text-base tracking-tight">
               <Calendar className="w-4 h-4 text-[#245bcb]" />
               <span>Today&apos;s Booking Mix</span>
@@ -467,8 +467,8 @@ export default function AdminOverviewPage() {
             </span>
           </div>
 
-          <div className="flex items-center justify-around gap-4 py-3">
-            <div className="relative w-36 h-36 flex items-center justify-center shrink-0">
+          <div className="flex flex-col sm:flex-row items-center justify-around gap-5 py-3">
+            <div className="relative w-32 h-32 sm:w-36 sm:h-36 flex items-center justify-center shrink-0">
               <svg className="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
                 <path
                   className="text-slate-100"
@@ -539,9 +539,9 @@ export default function AdminOverviewPage() {
         </div>
 
         {/* Recent Activity */}
-        <div className="lg:col-span-7 overview-card p-5 flex flex-col justify-between space-y-4">
+        <div className="lg:col-span-7 overview-card p-4 sm:p-5 flex flex-col justify-between space-y-4">
           <div>
-            <div className="flex items-center justify-between mb-3.5">
+            <div className="flex items-center justify-between flex-wrap gap-2 mb-3.5">
               <div className="flex items-center gap-2 font-bold text-[#182638] text-base tracking-tight">
                 <Activity className="w-4 h-4 text-[#245bcb]" />
                 <span>Recent Counter Activity</span>

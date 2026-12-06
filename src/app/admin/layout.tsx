@@ -140,6 +140,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
+    setSidebarOpen(false);
+    setNotificationsOpen(false);
+    setProfileOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setNotificationsOpen(false);
@@ -150,6 +156,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [sidebarOpen]);
 
   useEffect(() => {
     if (pathname === "/admin/login") return;
@@ -481,48 +496,29 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <div className="admin-shell min-h-screen flex flex-col lg:flex-row text-slate-900 font-sans antialiased selection:bg-[#245bcb] selection:text-white">
-      {/* Mobile Header */}
-      <div className="lg:hidden admin-topbar-glass text-slate-900 mx-3 mt-3 px-4 py-2.5 rounded-[20px] flex justify-between items-center sticky top-3 z-50">
-        <Link href="/admin" className="flex items-center gap-2 min-w-0 select-none">
-          <div className="flex flex-col leading-none">
-            <span className="text-base font-extrabold tracking-[0.06em] text-[#002F67]">
-              M.A.K
-            </span>
-            <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#0284C7]">
-              Indoor Pool
-            </span>
-          </div>
-          <span className="text-xs font-semibold text-[#4d5f75] bg-white/80 border border-slate-200/80 px-2 py-0.5 rounded-md shrink-0">
-            Admin
-          </span>
-        </Link>
-        <div className="flex items-center gap-2 shrink-0">
-          <PoolIstClock compact />
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition"
-            aria-label="Toggle navigation"
-          >
-            {sidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-          </button>
-        </div>
-      </div>
-
-      {/* Mobile Backdrop */}
+      {/* Mobile / Tablet Backdrop */}
       {sidebarOpen && (
         <div
           onClick={() => setSidebarOpen(false)}
-          className="fixed inset-0 bg-slate-900/40 z-30 lg:hidden transition-opacity"
+          className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] z-40 lg:hidden transition-opacity"
         />
       )}
 
-      {/* Floating Ice-Glass Sidebar */}
+      {/* Floating Ice-Glass Sidebar (Slide-over drawer on mobile & tablet) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-60 admin-sidebar-glass flex flex-col justify-between transform lg:sticky lg:top-3 lg:my-3 lg:ml-3 lg:h-[calc(100vh-1.5rem)] lg:rounded-[24px] lg:translate-x-0 transition-transform duration-200 ease-out shrink-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"
-          }`}
+        className={`fixed inset-y-3 left-3 z-50 w-[min(17rem,calc(100vw-1.5rem))] admin-sidebar-glass rounded-[24px] flex flex-col justify-between transform lg:sticky lg:top-3 lg:inset-auto lg:my-3 lg:ml-3 lg:w-60 lg:h-[calc(100vh-1.5rem)] lg:rounded-[24px] lg:translate-x-0 transition-transform duration-200 ease-out shrink-0 ${
+          sidebarOpen ? "translate-x-0" : "-translate-x-[calc(100%+1.5rem)]"
+        }`}
       >
-        <div className="px-4 pt-4 pb-3 border-b border-white/60 shrink-0">
+        <div className="relative px-4 pt-4 pb-3 border-b border-white/60 shrink-0">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            className="lg:hidden absolute right-3 top-3 w-8 h-8 rounded-xl bg-white/80 hover:bg-white text-slate-600 hover:text-slate-900 border border-white shadow-sm flex items-center justify-center transition"
+            aria-label="Close navigation"
+          >
+            <X className="w-4 h-4" />
+          </button>
           <Link
             href="/admin"
             onClick={() => setSidebarOpen(false)}
@@ -626,20 +622,34 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Floating Ice-Glass Top Bar */}
-        <header className="admin-topbar-glass mx-4 sm:mx-6 mt-3 px-4 sm:px-5 py-2.5 rounded-[20px] flex justify-between items-center gap-3 lg:sticky lg:top-3 z-20">
+        {/* Unified Floating Ice-Glass Top Bar */}
+        <header className="admin-topbar-glass mx-3 sm:mx-6 mt-3 px-3 sm:px-5 py-2.5 rounded-[20px] flex justify-between items-center gap-2 sm:gap-3 sticky top-3 z-30">
           <div className="min-w-0 flex items-center gap-2 text-sm text-[#55657a]">
-            <LayoutDashboard className="w-4 h-4 shrink-0 text-[#55657a]" />
-            <Link href="/admin" className="hover:text-[#245bcb] font-medium transition-colors">
-              Workspace
-            </Link>
-            <ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+              className="lg:hidden w-9 h-9 rounded-xl bg-white/85 hover:bg-white text-slate-700 border border-slate-200/80 shadow-sm flex items-center justify-center shrink-0 transition"
+              aria-label="Toggle navigation"
+              aria-expanded={sidebarOpen}
+            >
+              {sidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
+            <div className="hidden sm:flex items-center gap-2 shrink-0">
+              <LayoutDashboard className="w-4 h-4 shrink-0 text-[#55657a]" />
+              <Link href="/admin" className="hover:text-[#245bcb] font-medium transition-colors">
+                Workspace
+              </Link>
+              <ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+            </div>
             <span className="font-semibold text-[#182638] truncate">{headerInfo.title}</span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden lg:flex items-center">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="hidden md:flex items-center">
               <PoolIstClock />
+            </div>
+            <div className="md:hidden flex items-center">
+              <PoolIstClock compact />
             </div>
             {/* Notifications Bell */}
             <div className="relative">
@@ -667,7 +677,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     onClick={() => setNotificationsOpen(false)}
                     className="fixed inset-0 z-40 bg-transparent"
                   />
-                  <div className="absolute right-0 mt-2 w-80 sm:w-96 admin-popover-glass p-4 z-50 space-y-3">
+                  <div className="fixed inset-x-3 top-[4.5rem] sm:inset-auto sm:absolute sm:right-0 sm:top-auto sm:mt-2 sm:w-96 admin-popover-glass p-4 z-50 space-y-3">
                     <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
                       <div className="flex items-center gap-2">
                         <Bell className="w-4 h-4 text-[#245bcb]" />
@@ -758,7 +768,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     onClick={() => setProfileOpen(false)}
                     className="fixed inset-0 z-40 bg-transparent"
                   />
-                  <div className="absolute right-0 mt-2 w-60 admin-popover-glass p-3.5 z-50 space-y-2.5">
+                  <div className="fixed right-3 top-[4.5rem] w-[min(15.5rem,calc(100vw-1.5rem))] sm:inset-auto sm:absolute sm:right-0 sm:top-auto sm:mt-2 sm:w-60 admin-popover-glass p-3.5 z-50 space-y-2.5">
                     <div className="px-1 pb-2.5 border-b border-slate-100">
                       <div className="flex items-center gap-2.5">
                         <div className="w-9 h-9 rounded-lg bg-slate-900 text-white font-bold text-xs flex items-center justify-center shrink-0">
@@ -826,7 +836,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </header>
 
         {/* Page Children Content */}
-        <main className="flex-1 px-4 sm:px-6 pt-5 pb-6">
+        <main className="flex-1 min-w-0 px-3 sm:px-6 pt-4 sm:pt-5 pb-6">
           {children}
         </main>
       </div>

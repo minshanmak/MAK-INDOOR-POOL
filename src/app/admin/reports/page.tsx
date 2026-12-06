@@ -529,7 +529,7 @@ export default function AdminReportsPage() {
       {/* Filter & Section Controls */}
       <div className="admin-card overflow-hidden">
         <div className="p-4 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="admin-tabs overflow-x-auto w-full lg:w-auto">
+          <div className="admin-tabs w-full lg:w-auto">
             {[
               { id: "today", label: "Today" },
               { id: "yesterday", label: "Yesterday" },
@@ -551,7 +551,7 @@ export default function AdminReportsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 bg-slate-50 px-3 h-9 rounded-[10px] border border-[#dfe6ed] text-xs">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 bg-slate-50 px-3 py-1.5 sm:py-0 sm:h-9 rounded-[10px] border border-[#dfe6ed] text-xs w-full sm:w-auto">
               <Calendar className="w-3.5 h-3.5 text-[#55657a] shrink-0" />
               <input
                 type="date"
@@ -561,7 +561,7 @@ export default function AdminReportsPage() {
                   setActiveDatePreset("custom");
                   setStartDate(e.target.value);
                 }}
-                className="bg-transparent font-medium tabular-nums text-[#182638] focus:outline-none w-[120px]"
+                className="bg-transparent font-medium tabular-nums text-[#182638] focus:outline-none min-w-[110px] flex-1 sm:flex-none sm:w-[120px]"
               />
               <span className="text-[#55657a]">to</span>
               <input
@@ -572,7 +572,7 @@ export default function AdminReportsPage() {
                   setActiveDatePreset("custom");
                   setEndDate(e.target.value);
                 }}
-                className="bg-transparent font-medium tabular-nums text-[#182638] focus:outline-none w-[120px]"
+                className="bg-transparent font-medium tabular-nums text-[#182638] focus:outline-none min-w-[110px] flex-1 sm:flex-none sm:w-[120px]"
               />
             </div>
 

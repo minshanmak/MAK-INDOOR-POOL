@@ -238,11 +238,11 @@ export default function Navbar() {
           </Link>
         </div>
 
-        {/* 4. Mobile Quick Action & Hamburger Toggle */}
-        <div className="flex sm:hidden items-center gap-1.5 shrink-0">
+        {/* 4. Mobile & Tablet Quick Action & Hamburger Toggle */}
+        <div className="flex lg:hidden items-center gap-1.5 shrink-0">
           <Link
             href="/book"
-            className="px-3 py-1.5 rounded-full text-xs font-bold text-white bg-slate-950 shadow-sm active:scale-95 transition"
+            className="sm:hidden px-3 py-1.5 rounded-full text-xs font-bold text-white bg-slate-950 shadow-sm active:scale-95 transition"
           >
             Book
           </Link>
@@ -250,8 +250,9 @@ export default function Navbar() {
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-1.5 rounded-full bg-slate-100 text-slate-700 hover:text-slate-950 hover:bg-slate-200/80 transition active:scale-95 border border-slate-200/60"
+            className="p-2 rounded-full bg-slate-100 text-slate-700 hover:text-slate-950 hover:bg-slate-200/80 transition active:scale-95 border border-slate-200/60"
             aria-label="Toggle navigation"
+            aria-expanded={mobileMenuOpen}
           >
             {mobileMenuOpen ? (
               <X className="w-4 h-4" />
@@ -262,9 +263,9 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* Mobile Glass Dropdown (Anchored directly under the floating island) */}
+      {/* Mobile & Tablet Glass Dropdown (Anchored directly under the floating island) */}
       {mobileMenuOpen && (
-        <div className="pointer-events-auto mt-2 w-full max-w-xs sm:hidden rounded-3xl bg-white/95 backdrop-blur-3xl border border-white/90 shadow-[0_16px_40px_rgba(0,0,0,0.15)] p-3 space-y-2 transition-all">
+        <div className="pointer-events-auto mt-2 w-full max-w-xs lg:hidden rounded-3xl bg-white/95 backdrop-blur-3xl border border-white/90 shadow-[0_16px_40px_rgba(0,0,0,0.15)] p-3 space-y-2 transition-all">
           <nav className="flex flex-col space-y-0.5">
             {navItems.map((item) => {
               const isActive = pathname === "/" && activeSection === item.id;

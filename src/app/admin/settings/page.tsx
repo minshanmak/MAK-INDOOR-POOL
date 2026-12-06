@@ -629,7 +629,7 @@ export default function AdminSettingsPage() {
       {/* Main Two-Column Shell */}
       <form noValidate onSubmit={handleSave} className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left Navigation */}
-        <div className="lg:col-span-3 admin-card p-2.5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-1 gap-1">
+        <div className="lg:col-span-3 admin-card p-2.5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-1 gap-1.5">
           {sections.map((sec) => {
             const Icon = sec.icon;
             const isActive = activeSection === sec.id;

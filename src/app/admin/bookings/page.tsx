@@ -443,7 +443,7 @@ function AdminBookingsContent() {
           }`}
           title="Click to filter bookings with pending balance"
         >
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="admin-kpi-icon apricot">
               <IndianRupee className="w-4 h-4" />
             </span>

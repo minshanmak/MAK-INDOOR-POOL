@@ -229,9 +229,20 @@
   background: rgba(255, 255, 255, 0.82);
 }
 
-@media (max-width: 767px) {
-  .overview-heading { align-items: flex-start; flex-direction: column; }
-  .overview-kpis { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
-  .overview-analytics { grid-template-columns: minmax(0,1fr); }
+@media (max-width: 1023px) {
+  .overview-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .overview-analytics { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 639px) {
+  .overview-heading { align-items: stretch; flex-direction: column; }
+  .overview-actions { width: 100%; }
+  .overview-actions a { flex: 1 1 0%; }
+  .overview-kpis { gap: 10px; }
+  .plot-dates { margin-left: 2rem; }
   .revenue-plot { min-height: 140px; }
+}
+
+@media (max-width: 359px) {
+  .overview-kpis { grid-template-columns: minmax(0, 1fr); }
 }
