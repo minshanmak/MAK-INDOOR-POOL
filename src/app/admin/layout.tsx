@@ -482,7 +482,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   return (
     <div className="admin-shell min-h-screen flex flex-col lg:flex-row text-slate-900 font-sans antialiased selection:bg-[#245bcb] selection:text-white">
       {/* Mobile Header */}
-      <div className="lg:hidden admin-chrome-glass text-slate-900 px-4 py-3 flex justify-between items-center border-b sticky top-0 z-50">
+      <div className="lg:hidden admin-topbar-glass text-slate-900 mx-3 mt-3 px-4 py-2.5 rounded-[20px] flex justify-between items-center sticky top-3 z-50">
         <Link href="/admin" className="flex items-center gap-2 min-w-0 select-none">
           <div className="flex flex-col leading-none">
             <span className="text-base font-extrabold tracking-[0.06em] text-[#002F67]">
@@ -517,39 +517,36 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         />
       )}
 
-      {/* Grounded Full-Height Sidebar */}
+      {/* Floating Ice-Glass Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 admin-chrome-glass border-r flex flex-col justify-between transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 transition-transform duration-200 ease-out shrink-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"
+        className={`fixed inset-y-0 left-0 z-40 w-60 admin-sidebar-glass flex flex-col justify-between transform lg:sticky lg:top-3 lg:my-3 lg:ml-3 lg:h-[calc(100vh-1.5rem)] lg:rounded-[24px] lg:translate-x-0 transition-transform duration-200 ease-out shrink-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"
           }`}
       >
-        <div className="px-4 py-3.5 border-b border-slate-200/70 shrink-0">
+        <div className="px-4 pt-4 pb-3 border-b border-white/60 shrink-0">
           <Link
             href="/admin"
             onClick={() => setSidebarOpen(false)}
             className="flex flex-col items-center justify-center text-center select-none group"
             title={`${poolName} Admin Console`}
           >
-            <span className="text-2xl font-extrabold tracking-[0.06em] leading-none text-[#002F67] group-hover:text-[#245bcb] transition-colors">
+            <span className="text-2xl font-extrabold tracking-[0.06em] leading-none text-[#002F67] group-hover:text-[#2563eb] transition-colors">
               M.A.K
             </span>
             <span className="mt-1.5 flex items-center justify-center gap-2 w-full">
-              <span className="h-[2px] w-7 rounded-full bg-gradient-to-r from-transparent to-[#0284C7]" />
+              <span className="h-[2px] w-6 rounded-full bg-gradient-to-r from-transparent to-[#0284C7]" />
               <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#002F67] leading-none whitespace-nowrap">
                 INDOOR POOL
               </span>
-              <span className="h-[2px] w-7 rounded-full bg-gradient-to-l from-transparent to-[#0284C7]" />
+              <span className="h-[2px] w-6 rounded-full bg-gradient-to-l from-transparent to-[#0284C7]" />
             </span>
           </Link>
         </div>
 
-        <nav className="admin-nav-scroll flex-1 overflow-y-auto px-3 py-3 space-y-3">
-          {navigationGroups.map((group, groupIdx) => {
+        <nav className="admin-nav-scroll flex-1 overflow-y-auto px-3 py-3 space-y-3.5">
+          {navigationGroups.map((group) => {
             const isCollapsed = Boolean(collapsedGroups[group.label]);
             return (
-              <div
-                key={group.label}
-                className={groupIdx > 0 ? "pt-2.5 border-t border-slate-200/55" : undefined}
-              >
+              <div key={group.label}>
                 <button
                   type="button"
                   onClick={() =>
@@ -559,16 +556,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     }))
                   }
                   aria-expanded={!isCollapsed}
-                  className="w-full flex items-center justify-between px-2 mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-600 transition-colors"
+                  className="group/grp w-full flex items-center justify-between px-3 mb-1 text-xs font-semibold uppercase tracking-wider text-slate-400/90 hover:text-slate-600 transition-colors"
                 >
                   <span>{group.label}</span>
                   <ChevronDown
-                    className={`w-3.5 h-3.5 transition-transform duration-150 ${isCollapsed ? "-rotate-90" : ""
+                    className={`w-3.5 h-3.5 opacity-0 group-hover/grp:opacity-100 transition-all duration-150 ${isCollapsed ? "-rotate-90 opacity-100" : ""
                       }`}
                   />
                 </button>
                 {!isCollapsed && (
-                  <div className="space-y-1">
+                  <div className="space-y-0.5">
                     {group.items.map((item) => {
                       const isActive =
                         item.href === "/admin"
@@ -587,7 +584,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                           data-active={isActive ? "true" : "false"}
                           className="admin-nav-link"
                         >
-                          <div className={`flex items-center gap-2.5 min-w-0 ${isActive ? "pl-1.5" : ""}`}>
+                          <div className="flex items-center gap-2.5 min-w-0">
                             <span className="admin-nav-icon">
                               <Icon className="w-4 h-4 shrink-0" />
                             </span>
@@ -597,7 +594,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                           {item.badge !== undefined && item.badge > 0 && (
                             <span
                               className={`px-1.5 py-0.5 rounded-full text-xs font-bold leading-none tabular-nums ${isActive
-                                ? "bg-sky-400/20 text-sky-200 border border-sky-300/30"
+                                ? "bg-sky-50 text-[#2563eb] border border-sky-200"
                                 : "bg-rose-600 text-white"
                                 }`}
                             >
@@ -614,7 +611,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           })}
         </nav>
 
-        <div className="px-4 py-2.5 border-t border-slate-200/70 text-center text-xs text-slate-400 shrink-0">
+        <div className="px-4 py-2.5 border-t border-white/60 text-center text-xs text-slate-500 shrink-0">
           Powered by{" "}
           <a
             href="https://mishga.in"
@@ -629,8 +626,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Clean Utility Top Bar */}
-        <header className="admin-chrome-glass border-b px-4 sm:px-6 py-3 flex justify-between items-center gap-3 lg:sticky lg:top-0 z-20">
+        {/* Floating Ice-Glass Top Bar */}
+        <header className="admin-topbar-glass mx-4 sm:mx-6 mt-3 px-4 sm:px-5 py-2.5 rounded-[20px] flex justify-between items-center gap-3 lg:sticky lg:top-3 z-20">
           <div className="min-w-0 flex items-center gap-2 text-sm text-[#55657a]">
             <LayoutDashboard className="w-4 h-4 shrink-0 text-[#55657a]" />
             <Link href="/admin" className="hover:text-[#245bcb] font-medium transition-colors">
@@ -829,7 +826,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </header>
 
         {/* Page Children Content */}
-        <main className="flex-1 p-4 sm:p-6">
+        <main className="flex-1 px-4 sm:px-6 pt-5 pb-6">
           {children}
         </main>
       </div>
