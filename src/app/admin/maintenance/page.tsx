@@ -530,14 +530,14 @@ export default function AdminMaintenancePage() {
               required
               value={issueTitle}
               onChange={(e) => setIssueTitle(e.target.value)}
-              placeholder="Issue title e.g. Skimmer leak"
+              placeholder="e.g. Skimmer leak"
               className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
             />
             <input
               type="text"
               value={issueDesc}
               onChange={(e) => setIssueDesc(e.target.value)}
-              placeholder="Description"
+              placeholder="Describe the issue..."
               className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
             />
             <button

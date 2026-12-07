@@ -515,7 +515,7 @@ export default function WalkInSheetModal({
                         </label>
                         <input
                           type="text"
-                          placeholder="e.g. Shameer"
+                          placeholder="Customer name (optional)"
                           value={customerName}
                           onChange={(e) => setCustomerName(e.target.value)}
                           className="w-full min-h-[40px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800"
@@ -527,7 +527,7 @@ export default function WalkInSheetModal({
                         </label>
                         <input
                           type="tel"
-                          placeholder="10-digit"
+                          placeholder="10-digit mobile"
                           value={customerPhone}
                           onChange={(e) => setCustomerPhone(e.target.value)}
                           className="w-full min-h-[40px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs tabular-nums font-semibold text-slate-800"

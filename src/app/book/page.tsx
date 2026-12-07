@@ -1693,14 +1693,14 @@ function BookingContent() {
                       required
                       autoComplete="name"
                       autoCapitalize="words"
-                      placeholder="e.g. Rahul Sharma"
+                      placeholder="Enter your full name"
                       value={customerName}
                       onChange={(e) => {
                         setCustomerName(e.target.value);
                         if (fieldErrors.name) setFieldErrors((prev) => ({ ...prev, name: undefined }));
                         if (error) setError(null);
                       }}
-                      className={`w-full pl-9 pr-3.5 py-3 sm:py-2.5 rounded-xl text-base sm:text-xs font-normal transition focus:outline-none focus:ring-2 ${fieldErrors.name
+                      className={`w-full pl-10 pr-3.5 py-3 sm:py-2.5 rounded-xl text-base sm:text-xs font-normal transition focus:outline-none focus:ring-2 ${fieldErrors.name
                         ? "bg-rose-50/80 border-2 border-rose-500 text-rose-950 focus:ring-rose-400/30"
                         : "bg-slate-50 border border-slate-200 text-slate-900 focus:ring-[#1D68BD]"
                         }`}
@@ -1746,7 +1746,7 @@ function BookingContent() {
                         required
                         inputMode="tel"
                         autoComplete="tel"
-                        placeholder="99477XXXXX"
+                        placeholder="Enter 10-digit mobile number"
                         value={customerPhone}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -1758,7 +1758,7 @@ function BookingContent() {
                           if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: undefined }));
                           if (error) setError(null);
                         }}
-                        className={`w-full pl-9 pr-3.5 py-3 sm:py-2.5 rounded-xl text-base sm:text-xs font-medium tracking-normal tabular-nums transition focus:outline-none focus:ring-2 ${fieldErrors.phone
+                        className={`w-full pl-10 pr-3.5 py-3 sm:py-2.5 rounded-xl text-base sm:text-xs font-medium tracking-normal tabular-nums transition focus:outline-none focus:ring-2 ${fieldErrors.phone
                           ? "bg-rose-50/80 border-2 border-rose-500 text-rose-950 focus:ring-rose-400/30"
                           : isPhoneVerified && customerPhone === verifiedPhone
                             ? "bg-emerald-50/40 border border-emerald-300 text-slate-900 focus:ring-emerald-400/30"
@@ -1811,10 +1811,10 @@ function BookingContent() {
                         type="email"
                         inputMode="email"
                         autoComplete="email"
-                        placeholder="name@example.com"
+                        placeholder="Enter email address (optional)"
                         value={customerEmail}
                         onChange={(e) => setCustomerEmail(e.target.value)}
-                        className="w-full pl-9 pr-3.5 py-3 sm:py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-normal text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D68BD] transition"
+                        className="w-full pl-10 pr-3.5 py-3 sm:py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-normal text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D68BD] transition"
                       />
                       <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3.5 sm:top-3 pointer-events-none" />
                     </div>
@@ -1840,7 +1840,7 @@ function BookingContent() {
                         if (fieldErrors.place) setFieldErrors((prev) => ({ ...prev, place: undefined }));
                         if (error) setError(null);
                       }}
-                      className={`w-full pl-9 pr-3.5 py-3 sm:py-2.5 rounded-xl text-base sm:text-xs font-normal transition focus:outline-none focus:ring-2 ${fieldErrors.place
+                      className={`w-full pl-10 pr-3.5 py-3 sm:py-2.5 rounded-xl text-base sm:text-xs font-normal transition focus:outline-none focus:ring-2 ${fieldErrors.place
                         ? "bg-rose-50/80 border-2 border-rose-500 text-rose-950 focus:ring-rose-400/30"
                         : "bg-slate-50 border border-slate-200 text-slate-900 focus:ring-[#1D68BD]"
                         }`}
@@ -1883,7 +1883,7 @@ function BookingContent() {
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. Small children with party, require swim rings"
+                    placeholder="Any special notes or requests (optional)"
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     className="w-full px-3.5 py-3 sm:py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-normal text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D68BD] transition"
@@ -2249,7 +2249,7 @@ function BookingContent() {
                     maxLength={4}
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
-                    placeholder="••••"
+                    placeholder="Enter 4-digit OTP"
                     className="w-full py-2.5 px-3 bg-slate-50 border border-slate-200 rounded-xl text-center text-xl font-bold tracking-widest text-slate-900 focus:bg-white focus:border-[#1D68BD] focus:ring-2 focus:ring-[#1D68BD]/20 tabular-nums transition"
                   />
                 </div>

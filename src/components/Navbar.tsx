@@ -161,9 +161,9 @@ export default function Navbar() {
   };
 
   return (
-    <header className="fixed top-3.5 sm:top-5 inset-x-0 z-50 flex flex-col items-center px-3 sm:px-4 pointer-events-none">
+    <header className="fixed top-3.5 sm:top-5 inset-x-0 z-50 flex flex-col items-center px-2.5 sm:px-4 pointer-events-none">
       {/* Haven-Style Unified Floating Island Capsule */}
-      <div className="pointer-events-auto flex items-center justify-between gap-4 sm:gap-6 lg:gap-8 px-3.5 sm:px-5 py-2 rounded-full transition-all duration-300 max-w-fit w-auto text-slate-900 bg-white/95 backdrop-blur-xl border border-white/90 shadow-[0_6px_28px_rgba(0,0,0,0.08),0_1px_3px_rgba(0,0,0,0.04)]">
+      <div className="pointer-events-auto flex items-center justify-between gap-2.5 sm:gap-6 lg:gap-8 px-3 sm:px-5 py-1.5 sm:py-2 rounded-full transition-all duration-300 max-w-full sm:max-w-fit w-auto text-slate-900 bg-white/95 backdrop-blur-xl border border-white/90 shadow-[0_6px_28px_rgba(0,0,0,0.08),0_1px_3px_rgba(0,0,0,0.04)]">
         {/* 1. Brand Logo inside the floating island */}
         <Link
           href="/"
@@ -241,8 +241,19 @@ export default function Navbar() {
         {/* 4. Mobile & Tablet Quick Action & Hamburger Toggle */}
         <div className="flex lg:hidden items-center gap-1.5 shrink-0">
           <Link
+            href="/booking-status"
+            className={`sm:hidden px-2.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition active:scale-95 ${
+              pathname === "/booking-status"
+                ? "bg-sky-50 text-[#0284C7] border border-sky-200 font-bold"
+                : "bg-slate-100 text-slate-700 hover:text-slate-950 hover:bg-slate-200/80 border border-slate-200/70"
+            }`}
+          >
+            Find Booking
+          </Link>
+
+          <Link
             href="/book"
-            className="sm:hidden px-3 py-1.5 rounded-full text-xs font-bold text-white bg-slate-950 shadow-sm active:scale-95 transition"
+            className="sm:hidden px-3 py-1.5 rounded-full text-xs font-bold text-white bg-slate-950 shadow-sm active:scale-95 transition whitespace-nowrap"
           >
             Book
           </Link>

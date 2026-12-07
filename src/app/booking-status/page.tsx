@@ -304,7 +304,7 @@ function BookingStatusContent() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 pb-24 pt-4 sm:pt-6 selection:bg-[#1D68BD] selection:text-white">
+    <div className="min-h-screen bg-slate-50 text-slate-800 pb-24 pt-24 sm:pt-28 selection:bg-[#1D68BD] selection:text-white">
       <div className="max-w-2xl mx-auto px-4 sm:px-6 space-y-5">
         {/* Top Navigation */}
         <div className="flex items-center justify-between">
@@ -433,7 +433,7 @@ function BookingStatusContent() {
                           maxLength={10}
                           value={mobileNumber}
                           onChange={(e) => setMobileNumber(e.target.value.replace(/\D/g, ""))}
-                          placeholder="9037818750"
+                          placeholder="Enter 10-digit mobile number"
                           className="w-full px-3 py-2.5 bg-transparent text-xs font-semibold text-slate-900 focus:outline-none tabular-nums"
                         />
                       </div>
@@ -522,7 +522,7 @@ function BookingStatusContent() {
                         maxLength={4}
                         value={otpCode}
                         onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
-                        placeholder="••••"
+                        placeholder="Enter 4-digit OTP"
                         className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-center text-lg font-bold tracking-widest text-slate-900 focus:bg-white focus:border-[#1D68BD] focus:ring-2 focus:ring-[#1D68BD]/20 tabular-nums transition"
                       />
                     </div>
@@ -561,7 +561,7 @@ function BookingStatusContent() {
                     required
                     value={bookingId}
                     onChange={(e) => setBookingId(e.target.value)}
-                    placeholder="e.g. MAK-20261124-001"
+                    placeholder="Enter booking reference ID"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:border-[#1D68BD] focus:ring-2 focus:ring-[#1D68BD]/20 tabular-nums transition"
                   />
                 </div>
@@ -575,7 +575,7 @@ function BookingStatusContent() {
                     required
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="e.g. 9037818750"
+                    placeholder="Enter 10-digit mobile number"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:border-[#1D68BD] focus:ring-2 focus:ring-[#1D68BD]/20 tabular-nums transition"
                   />
                 </div>
@@ -907,7 +907,7 @@ function BookingStatusContent() {
                       rows={2}
                       value={cancelReason}
                       onChange={(e) => setCancelReason(e.target.value)}
-                      placeholder="e.g. Travel change or emergency"
+                      placeholder="Enter reason for cancellation..."
                       className="w-full px-3 py-2 bg-white border border-rose-200 rounded-lg text-xs resize-none"
                     />
                   </div>

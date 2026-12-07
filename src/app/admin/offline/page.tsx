@@ -338,7 +338,7 @@ export default function AdminOfflineSyncPage() {
                   type="text"
                   value={offlineCustName}
                   onChange={(e) => setOfflineCustName(e.target.value)}
-                  placeholder="Walk-in Swimmer"
+                  placeholder="Customer name (optional)"
                   className="w-full px-2.5 py-2 border border-slate-300 rounded-lg"
                 />
               </div>
@@ -350,7 +350,7 @@ export default function AdminOfflineSyncPage() {
                   type="tel"
                   value={offlineCustPhone}
                   onChange={(e) => setOfflineCustPhone(e.target.value)}
-                  placeholder="10-digit mobile"
+                  placeholder="Enter 10-digit mobile number"
                   className="w-full px-2.5 py-2 border border-slate-300 rounded-lg tabular-nums"
                 />
               </div>

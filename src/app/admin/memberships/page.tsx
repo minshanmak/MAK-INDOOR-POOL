@@ -488,10 +488,10 @@ export default function AdminMembershipsPage() {
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#55657a]" />
             <input
               type="text"
-              placeholder="Search Pass ID, Name, Phone..."
+              placeholder="Search by Pass ID, name, or phone..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full h-9 pl-8 pr-3 bg-slate-50 border border-[#dfe6ed] rounded-[10px] text-xs"
+              className="w-full h-9 pl-9 pr-3 bg-slate-50 border border-[#dfe6ed] rounded-[10px] text-xs"
             />
           </div>
           <button
@@ -907,7 +907,7 @@ export default function AdminMembershipsPage() {
                   <input
                     type="tel"
                     required
-                    placeholder="10-digit mobile"
+                    placeholder="Enter 10-digit mobile number"
                     value={issueForm.customerPhone}
                     onChange={(e) => setIssueForm({ ...issueForm, customerPhone: e.target.value })}
                     className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl tabular-nums font-bold"

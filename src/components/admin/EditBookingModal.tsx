@@ -803,12 +803,12 @@ export default function EditBookingModal({
                   <input
                     type="text"
                     required
-                    placeholder="Customer Name"
+                    placeholder="Customer name"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
-                    className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200/90 rounded-2xl font-bold text-slate-800 text-xs focus:bg-white focus:ring-2 focus:ring-[#1D68BD]/20 transition"
+                    className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200/90 rounded-2xl font-bold text-slate-800 text-xs focus:bg-white focus:ring-2 focus:ring-[#1D68BD]/20 transition"
                   />
-                  <User className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" />
+                  <User className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
                 </div>
               </div>
 
@@ -817,12 +817,12 @@ export default function EditBookingModal({
                   <input
                     type="tel"
                     required
-                    placeholder="Mobile Number"
+                    placeholder="10-digit mobile number"
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
-                    className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200/90 rounded-2xl font-bold text-slate-800 text-xs focus:bg-white focus:ring-2 focus:ring-[#1D68BD]/20 transition tabular-nums"
+                    className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200/90 rounded-2xl font-bold text-slate-800 text-xs focus:bg-white focus:ring-2 focus:ring-[#1D68BD]/20 transition tabular-nums"
                   />
-                  <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" />
+                  <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
                 </div>
               </div>
 
@@ -830,12 +830,12 @@ export default function EditBookingModal({
                 <div className="relative">
                   <input
                     type="text"
-                    placeholder="Place / Town"
+                    placeholder="Place or town"
                     value={customerPlace}
                     onChange={(e) => setCustomerPlace(e.target.value)}
-                    className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200/90 rounded-2xl font-semibold text-slate-800 text-xs focus:bg-white focus:ring-2 focus:ring-[#1D68BD]/20 transition"
+                    className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200/90 rounded-2xl font-semibold text-slate-800 text-xs focus:bg-white focus:ring-2 focus:ring-[#1D68BD]/20 transition"
                   />
-                  <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" />
+                  <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
                 </div>
               </div>
             </div>

@@ -775,8 +775,8 @@ function ClosingAndExpensesContent() {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search title, vendor or bill ref..."
-                    className="w-full h-9 pl-8 pr-3 bg-slate-50 border border-[#dfe6ed] rounded-[10px] text-xs"
+                    placeholder="Search by title, vendor, or bill ref..."
+                    className="w-full h-9 pl-9 pr-3 bg-slate-50 border border-[#dfe6ed] rounded-[10px] text-xs"
                   />
                 </div>
               </div>

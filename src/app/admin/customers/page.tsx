@@ -240,7 +240,7 @@ export default function AdminCustomersPage() {
                   required
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Full Name"
+                  placeholder="Enter full name"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
                 />
               </div>
@@ -252,7 +252,7 @@ export default function AdminCustomersPage() {
                   required
                   value={newPhone}
                   onChange={(e) => setNewPhone(e.target.value)}
-                  placeholder="10-digit mobile number"
+                  placeholder="Enter 10-digit mobile number"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
                 />
               </div>

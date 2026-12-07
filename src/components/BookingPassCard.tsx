@@ -5,20 +5,9 @@ import QRCode from "qrcode";
 import MakLogo from "@/components/MakLogo";
 import {
   Download,
-  Share2,
-  Calendar,
-  Clock,
-  Users,
-  MapPin,
-  CheckCircle2,
-  AlertCircle,
   Copy,
   Check,
-  ShieldCheck,
-  Lock,
-  Waves,
   MessageCircle,
-  PhoneCall,
   Printer,
 } from "lucide-react";
 import { formatSlotTime } from "@/lib/timezone";
@@ -83,7 +72,7 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
       width: 320,
       margin: 1,
       color: {
-        dark: "#0F172A", // Deep Slate
+        dark: "#0F172A",
         light: "#FFFFFF",
       },
       errorCorrectionLevel: "H",
@@ -107,89 +96,91 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
     const passUrl = `${origin}/booking-status?ref=${booking.id}&phone=${booking.customerPhone}`;
 
     const text =
-      `*${facility.poolName.toUpperCase()} - DIGITAL ENTRY PASS*\n\n` +
-      `*Pass ID:* ${booking.id}\n` +
-      `*Session Type:* ${booking.type === "FAMILY" ? "Exclusive Family & Group" : "Public Swimming"}\n` +
-      `*Date:* ${booking.bookingDate}\n` +
-      `*Time:* ${formatSlotTime(booking.startTime)} – ${formatSlotTime(booking.endTime)}\n` +
-      `*Guests:* ${booking.guestCount} Swimmers\n` +
-      `*Guest Name:* ${booking.customerName}${booking.customerPlace ? ` (${booking.customerPlace})` : ""}\n\n` +
-      `*Paid Online:* ₹${booking.totalPaid}\n` +
+      `${facility.poolName} - Booking Pass\n\n` +
+      `Pass ID: ${booking.id}\n` +
+      `Session: ${booking.type === "FAMILY" ? "Private Family" : "Public Swimming"}\n` +
+      `Date: ${booking.bookingDate}\n` +
+      `Time: ${formatSlotTime(booking.startTime)} – ${formatSlotTime(booking.endTime)}\n` +
+      `Guests: ${booking.guestCount}\n` +
+      `Name: ${booking.customerName}${booking.customerPlace ? ` (${booking.customerPlace})` : ""}\n` +
+      `Paid Online: ₹${booking.totalPaid}\n` +
       (booking.balanceAmount > 0
-        ? `*Balance Due at Counter:* ₹${booking.balanceAmount}\n`
-        : `*Status:* Paid in Full [Verified]\n`) +
-      `\n*View & Show Digital QR Pass:* \n${passUrl}\n\n` +
-      `*Location:* ${facility.address}\n` +
-      `Show this pass at the pool counter for instant admission!`;
+        ? `Balance at Counter: ₹${booking.balanceAmount}\n`
+        : `Payment: Paid in Full\n`) +
+      `\nView QR Pass:\n${passUrl}\n\n` +
+      `Address: ${facility.address}`;
 
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, "_blank");
   };
 
-  // Client-side image generator for downloading the ticket
   const handleDownloadTicket = async () => {
     setDownloading(true);
     try {
       const canvas = document.createElement("canvas");
-      canvas.width = 600;
-      canvas.height = 920;
+      canvas.width = 640;
+      canvas.height = 880;
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
 
-      // Card Background
-      ctx.fillStyle = "#F8FAFC";
-      ctx.fillRect(0, 0, 600, 920);
+      // Canvas background
+      ctx.fillStyle = "#F1F5F9";
+      ctx.fillRect(0, 0, 640, 880);
 
-      // Card Body
+      // Clean white card
       ctx.fillStyle = "#FFFFFF";
-      ctx.roundRect(30, 30, 540, 860, 24);
-      ctx.fill();
-
-      // Top Header (Navy)
-      ctx.fillStyle = "#0F172A";
+      ctx.strokeStyle = "#E2E8F0";
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(30, 30, 540, 110, [24, 24, 0, 0]);
+      ctx.roundRect(32, 32, 576, 816, 20);
       ctx.fill();
+      ctx.stroke();
 
-      // Official Logo on Ticket
+      // Official Dark Logo on White
       try {
         const logoImg = new Image();
         logoImg.crossOrigin = "anonymous";
         await new Promise((resolve) => {
           logoImg.onload = resolve;
           logoImg.onerror = resolve;
-          logoImg.src = "/images/mak-logo-white.png";
+          logoImg.src = "/images/mak-logo.png";
         });
         if (logoImg.width > 0) {
-          ctx.drawImage(logoImg, 50, 48, 120, 65);
+          ctx.drawImage(logoImg, 64, 58, 96, 52);
         }
       } catch {}
 
       const shortAddr =
-        facility.address.length > 42
-          ? `${facility.address.slice(0, 39)}...`
+        facility.address.length > 52
+          ? `${facility.address.slice(0, 49)}...`
           : facility.address;
 
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "bold 20px system-ui, sans-serif";
-      ctx.fillText(facility.poolName.toUpperCase(), 185, 75);
+      ctx.fillStyle = "#0F172A";
+      ctx.font = "700 18px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(facility.poolName, 174, 80);
 
-      ctx.fillStyle = "#94A3B8";
-      ctx.font = "12px system-ui, sans-serif";
-      ctx.fillText(`Digital Entry Pass • ${shortAddr}`, 185, 100);
+      ctx.fillStyle = "#64748B";
+      ctx.font = "400 12px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillText(shortAddr, 174, 102);
 
-      // Pass Type Badge
+      // Session badge text on right
       const isFamily = booking.type === "FAMILY";
-      ctx.fillStyle = isFamily ? "#FAF5FF" : "#EFF6FF";
-      ctx.roundRect(50, 160, 500, 40, 10);
-      ctx.fill();
+      ctx.textAlign = "right";
+      ctx.fillStyle = isFamily ? "#6D28D9" : "#1D4ED8";
+      ctx.font = "600 13px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillText(isFamily ? "Private Family" : "Public Swimming", 576, 80);
 
-      ctx.fillStyle = isFamily ? "#7E22CE" : "#1D4ED8";
-      ctx.font = "bold 13px system-ui, sans-serif";
-      ctx.fillText(
-        isFamily ? "EXCLUSIVE FAMILY SESSION" : "PUBLIC SWIMMING SESSION",
-        70,
-        185
-      );
+      ctx.fillStyle = "#475569";
+      ctx.font = "500 12px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillText(booking.bookingDate, 576, 102);
+
+      // Top divider
+      ctx.strokeStyle = "#E2E8F0";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(64, 134);
+      ctx.lineTo(576, 134);
+      ctx.stroke();
 
       // QR Code
       if (qrDataUrl) {
@@ -201,92 +192,93 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
           qrImg.src = qrDataUrl;
         });
         if (qrImg.width > 0) {
-          ctx.drawImage(qrImg, 180, 220, 240, 240);
+          ctx.strokeStyle = "#E2E8F0";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(190, 166, 260, 260, 16);
+          ctx.stroke();
+          ctx.drawImage(qrImg, 202, 178, 236, 236);
         }
       }
 
       ctx.fillStyle = "#64748B";
-      ctx.font = "12px system-ui, sans-serif";
+      ctx.font = "500 13px 'Plus Jakarta Sans', system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("Show this QR Code at the pool counter", 300, 485);
+      ctx.fillText("Present this QR code at reception for entry", 320, 456);
 
-      // Perforated line
-      ctx.setLineDash([8, 6]);
+      // Dashed divider
+      ctx.setLineDash([6, 6]);
       ctx.strokeStyle = "#CBD5E1";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(30, 510);
-      ctx.lineTo(570, 510);
+      ctx.moveTo(64, 486);
+      ctx.lineTo(576, 486);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Cutout circles
-      ctx.fillStyle = "#F8FAFC";
-      ctx.beginPath();
-      ctx.arc(30, 510, 16, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(570, 510, 16, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Booking Details
+      // Row 1: Pass ID & Swimmers
       ctx.textAlign = "left";
       ctx.fillStyle = "#64748B";
-      ctx.font = "bold 11px system-ui, sans-serif";
-      ctx.fillText("BOOKING PASS ID", 60, 550);
-      ctx.fillText("GUEST NAME", 330, 550);
+      ctx.font = "500 12px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillText("Pass ID", 64, 524);
+      ctx.fillText("Guests", 350, 524);
 
       ctx.fillStyle = "#0F172A";
-      ctx.font = "bold 15px 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif";
-      ctx.fillText(booking.id, 60, 575);
-      ctx.font = "bold 15px system-ui, sans-serif";
-      ctx.fillText(booking.customerName, 330, 575);
+      ctx.font = "700 16px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillText(booking.id, 64, 548);
+      ctx.fillText(
+        `${booking.guestCount} ${booking.guestCount === 1 ? "Swimmer" : "Swimmers"}`,
+        350,
+        548
+      );
 
-      // Row 2: Date & Time
+      // Row 2: Guest Name & Session Time
       ctx.fillStyle = "#64748B";
-      ctx.font = "bold 11px system-ui, sans-serif";
-      ctx.fillText("DATE", 60, 620);
-      ctx.fillText("SESSION TIME", 330, 620);
+      ctx.font = "500 12px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillText("Guest Name", 64, 594);
+      ctx.fillText("Session Time", 350, 594);
 
       ctx.fillStyle = "#0F172A";
-      ctx.font = "bold 15px system-ui, sans-serif";
-      ctx.fillText(booking.bookingDate, 60, 645);
-      ctx.fillText(`${formatSlotTime(booking.startTime)} – ${formatSlotTime(booking.endTime)}`, 330, 645);
+      ctx.font = "600 15px 'Plus Jakarta Sans', system-ui, sans-serif";
+      const guestLabel = booking.customerPlace
+        ? `${booking.customerName} (${booking.customerPlace})`
+        : booking.customerName;
+      ctx.fillText(guestLabel.slice(0, 28), 64, 618);
+      ctx.fillText(`${formatSlotTime(booking.startTime)} – ${formatSlotTime(booking.endTime)}`, 350, 618);
 
-      // Row 3: Swimmers & Place
-      ctx.fillStyle = "#64748B";
-      ctx.font = "bold 11px system-ui, sans-serif";
-      ctx.fillText("SWIMMER COUNT", 60, 690);
-      ctx.fillText("LOCATION / TOWN", 330, 690);
-
-      ctx.fillStyle = "#0F172A";
-      ctx.font = "bold 15px system-ui, sans-serif";
-      ctx.fillText(`${booking.guestCount} Swimmers`, 60, 715);
-      ctx.fillText(booking.customerPlace || "Kerala", 330, 715);
-
-      // Row 4: Financials
-      ctx.fillStyle = "#F1F5F9";
-      ctx.roundRect(50, 745, 500, 75, 12);
+      // Financial Summary Box
+      ctx.fillStyle = "#F8FAFC";
+      ctx.strokeStyle = "#E2E8F0";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(64, 660, 512, 86, 14);
       ctx.fill();
+      ctx.stroke();
 
       ctx.fillStyle = "#64748B";
-      ctx.font = "bold 11px system-ui, sans-serif";
-      ctx.fillText("PAID ONLINE", 70, 770);
-      ctx.fillText("BALANCE ON ARRIVAL", 310, 770);
+      ctx.font = "500 12px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillText("Paid Online", 88, 690);
+      ctx.fillText("Balance Due at Counter", 350, 690);
 
-      ctx.fillStyle = "#15803D";
-      ctx.font = "bold 17px 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif";
-      ctx.fillText(`₹${booking.totalPaid}`, 70, 798);
+      ctx.fillStyle = "#047857";
+      ctx.font = "700 18px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillText(`₹${booking.totalPaid.toLocaleString("en-IN")}`, 88, 720);
 
-      ctx.fillStyle = booking.balanceAmount > 0 ? "#DC2626" : "#15803D";
-      ctx.font = "bold 17px 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif";
-      ctx.fillText(booking.balanceAmount > 0 ? `₹${booking.balanceAmount}` : "₹0 (Fully Paid)", 310, 798);
+      ctx.fillStyle = booking.balanceAmount > 0 ? "#B45309" : "#047857";
+      ctx.font = "700 18px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillText(
+        booking.balanceAmount > 0
+          ? `₹${booking.balanceAmount.toLocaleString("en-IN")}`
+          : "₹0 (Paid)",
+        350,
+        720
+      );
 
       // Footer
       ctx.textAlign = "center";
-      ctx.fillStyle = "#94A3B8";
-      ctx.font = "11px system-ui, sans-serif";
-      ctx.fillText(`Helpline: ${facility.contactPhone} • ${shortAddr}`, 300, 860);
+      ctx.fillStyle = "#64748B";
+      ctx.font = "500 12px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.fillText(`Helpline: ${facility.contactPhone} • ${shortAddr}`, 320, 804);
 
       const downloadUrl = canvas.toDataURL("image/png");
       const a = document.createElement("a");
@@ -302,175 +294,189 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
     }
   };
 
+  const handlePrintA4Pass = () => {
+    if (typeof window === "undefined") return;
+    document.body.classList.remove("printing-thermal", "printing-report");
+    document.body.classList.add("printing-pass");
+    const cleanup = () => {
+      document.body.classList.remove("printing-pass");
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup);
+    window.print();
+    setTimeout(cleanup, 1500);
+  };
+
   const isFamily = booking.type === "FAMILY";
 
   return (
-    <div className="space-y-4 max-w-md mx-auto">
-      {/* Boarding Pass Card */}
+    <div className="space-y-3.5 max-w-md mx-auto font-sans">
+      {/* Clean Minimal Entry Pass Card */}
       <div
         id="booking-receipt"
         ref={cardRef}
-        className="bg-white rounded-3xl border border-slate-200/90 shadow-[0_12px_40px_rgba(15,23,42,0.08)] overflow-hidden transition"
+        className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden"
       >
-        {/* Top Header Banner */}
-        <div className="bg-[#0F172A] text-white p-5 sm:p-6 relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-sky-500/10 rounded-full blur-2xl" />
-          <div className="flex items-center justify-between relative z-10">
-            <div>
-              <span className="text-[10px] uppercase tracking-wider font-bold text-sky-400 block mb-1">
-                Official Entry Pass
-              </span>
-              <MakLogo light={true} size="md" />
-              <p className="text-[11px] text-slate-400 mt-1">{facility.address}</p>
-            </div>
-            <div className="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center text-sky-400 backdrop-blur-md">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
+        {/* Clean White Brand Header */}
+        <div className="px-5 py-4 sm:px-6 border-b border-slate-100 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <MakLogo light={false} size="sm" />
+            <p className="text-xs text-slate-500 mt-1 leading-snug line-clamp-1">
+              {facility.address}
+            </p>
           </div>
-
-          <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between text-xs">
+          <div className="text-right shrink-0 space-y-1">
             <span
-              className={`px-3 py-1 rounded-full text-[10px] font-semibold tracking-wide uppercase inline-flex items-center gap-1.5 ${
+              className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                 isFamily
-                  ? "bg-purple-900/60 text-purple-200 border border-purple-700/50"
-                  : "bg-blue-900/60 text-blue-200 border border-blue-700/50"
+                  ? "bg-purple-50 text-purple-700 border border-purple-200"
+                  : "bg-sky-50 text-[#1D68BD] border border-sky-200"
               }`}
             >
-              {isFamily ? <Lock className="w-3 h-3 text-purple-300" /> : <Waves className="w-3 h-3 text-blue-300" />}
-              <span>{isFamily ? "Private Family Session" : "Public Swimming"}</span>
+              {isFamily ? "Private Family" : "Public Swimming"}
             </span>
-            <span className="font-medium text-slate-300 text-xs tabular-nums">{booking.bookingDate}</span>
+            <p className="text-xs font-medium text-slate-600 tabular-nums">
+              {booking.bookingDate}
+            </p>
           </div>
         </div>
 
         {/* QR Code Section */}
-        <div className="p-6 bg-white text-center space-y-3">
-          <div className="inline-block p-3 rounded-2xl bg-slate-50 border border-slate-200/80 shadow-inner">
+        <div className="px-6 py-5 print:py-4 bg-white text-center space-y-2.5">
+          <div className="inline-block p-2.5 rounded-2xl bg-white border border-slate-200">
             {qrDataUrl ? (
               <img
                 src={qrDataUrl}
                 alt={`QR Pass for ${booking.id}`}
-                className="w-48 h-48 mx-auto rounded-xl block"
+                className="w-44 h-44 print:w-36 print:h-36 mx-auto rounded-lg block"
               />
             ) : (
-              <div className="w-48 h-48 flex items-center justify-center bg-slate-100 rounded-xl text-slate-400 text-xs">
+              <div className="w-44 h-44 print:w-36 print:h-36 flex items-center justify-center bg-slate-50 rounded-lg text-slate-400 text-xs">
                 Generating QR...
               </div>
             )}
           </div>
-          <p className="text-[11px] font-semibold text-slate-500">
-            Show this QR code at the pool counter for instant admission
+          <p className="text-xs text-slate-500 font-medium">
+            Show this QR code at reception for entry
           </p>
         </div>
 
-        {/* Perforated Divider */}
-        <div className="relative h-5 bg-white flex items-center justify-between px-2 overflow-hidden">
-          <div className="w-5 h-5 rounded-full bg-[#F0F5FA] -ml-4 border border-slate-200/60" />
-          <div className="w-full border-t-2 border-dashed border-slate-200" />
-          <div className="w-5 h-5 rounded-full bg-[#F0F5FA] -mr-4 border border-slate-200/60" />
+        {/* Clean Dashed Divider */}
+        <div className="px-6">
+          <div className="border-t border-dashed border-slate-200" />
         </div>
 
-        {/* Pass Details */}
-        <div className="p-6 space-y-4 text-xs">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+        {/* Structured Pass Details */}
+        <div className="p-5 sm:p-6 print:p-4 space-y-4 print:space-y-3 text-sm">
+          <div className="grid grid-cols-2 gap-4 pb-3.5 print:pb-2.5 border-b border-slate-100">
             <div>
-              <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider block">Pass ID</span>
+              <span className="text-xs font-medium text-slate-500 block">Pass ID</span>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className="font-bold text-sm text-slate-900 tabular-nums">{booking.id}</span>
                 <button
                   type="button"
                   onClick={handleCopyId}
-                  className="p-1 text-slate-400 hover:text-slate-800 transition"
+                  className="p-1 text-slate-400 hover:text-slate-800 transition print:hidden"
                   title="Copy Pass ID"
+                  aria-label="Copy Pass ID"
                 >
-                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copied ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
                 </button>
               </div>
             </div>
+
             <div className="text-right">
-              <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider block">Swimmers</span>
+              <span className="text-xs font-medium text-slate-500 block">Guests</span>
               <span className="font-semibold text-sm text-slate-900 mt-0.5 block tabular-nums">
-                {booking.guestCount} {booking.guestCount === 1 ? "Guest" : "Guests"}
+                {booking.guestCount} {booking.guestCount === 1 ? "Swimmer" : "Swimmers"}
               </span>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 pb-3 border-b border-slate-100">
-            <div>
-              <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider block">Guest Name</span>
-              <span className="font-semibold text-slate-900 block mt-0.5">
-                {booking.customerName} {booking.customerPlace ? `(${booking.customerPlace})` : ""}
+          <div className="grid grid-cols-2 gap-4 pb-3.5 print:pb-2.5 border-b border-slate-100">
+            <div className="min-w-0">
+              <span className="text-xs font-medium text-slate-500 block">Guest Name</span>
+              <span className="font-semibold text-sm text-slate-900 block mt-0.5 truncate">
+                {booking.customerName}
+                {booking.customerPlace ? ` (${booking.customerPlace})` : ""}
               </span>
             </div>
-            <div>
-              <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider block">Session Time</span>
-              <span className="font-semibold text-slate-900 block mt-0.5 tabular-nums">
+            <div className="text-right">
+              <span className="text-xs font-medium text-slate-500 block">Session Time</span>
+              <span className="font-semibold text-sm text-slate-900 block mt-0.5 tabular-nums">
                 {formatSlotTime(booking.startTime)} – {formatSlotTime(booking.endTime)}
               </span>
             </div>
           </div>
 
-          {/* Payment Pill Summary */}
-          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between">
+          {/* Payment Summary */}
+          <div className="px-4 py-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3">
             <div>
-              <span className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider block">Paid Online</span>
-              <span className="font-bold text-emerald-700 text-sm tabular-nums">₹{booking.totalPaid}</span>
+              <span className="text-xs font-medium text-slate-500 block">Paid Online</span>
+              <span className="font-bold text-emerald-700 text-base tabular-nums">
+                ₹{booking.totalPaid.toLocaleString("en-IN")}
+              </span>
             </div>
             <div className="text-right">
-              <span className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider block">Balance Due</span>
+              <span className="text-xs font-medium text-slate-500 block">Balance Due</span>
               <span
-                className={`font-bold text-sm tabular-nums ${
+                className={`font-bold text-base tabular-nums ${
                   booking.balanceAmount > 0 ? "text-amber-700" : "text-emerald-700"
                 }`}
               >
-                {booking.balanceAmount > 0 ? `₹${booking.balanceAmount}` : "₹0 (Paid)"}
+                {booking.balanceAmount > 0
+                  ? `₹${booking.balanceAmount.toLocaleString("en-IN")}`
+                  : "₹0 (Paid)"}
               </span>
             </div>
+          </div>
+
+          {/* Print-Only Helpline Footer */}
+          <div className="hidden print:flex items-center justify-between pt-2 border-t border-slate-200 text-xs text-slate-500">
+            <span>Helpline: {facility.contactPhone}</span>
+            <span>Valid for booked date &amp; slot</span>
           </div>
         </div>
       </div>
 
-      {/* Confirmation Delivery Notice */}
-      <div className="bg-sky-50/70 border border-sky-200/80 rounded-2xl p-3 flex items-center justify-between text-xs">
-        <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-          <span className="text-slate-700 font-medium text-[11px]">
-            Confirmation sent to SMS &amp; WhatsApp:{" "}
-            <strong className="font-semibold text-slate-900 tabular-nums">{booking.customerPhone}</strong>
-          </span>
-        </div>
-      </div>
+      {/* Delivery Note */}
+      <p className="print:hidden text-center text-xs text-slate-500">
+        Pass details sent via SMS &amp; WhatsApp to{" "}
+        <strong className="font-semibold text-slate-800 tabular-nums">{booking.customerPhone}</strong>
+      </p>
 
-      {/* Action Buttons: Download + WhatsApp */}
+      {/* Action Buttons */}
       {showActions && (
-        <div className="space-y-2.5 pt-1">
-          {/* WhatsApp Share Button */}
+        <div className="space-y-2 print:hidden">
           <button
             type="button"
             onClick={handleWhatsAppShare}
-            className="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white font-semibold py-3.5 rounded-2xl text-xs shadow-md shadow-emerald-700/20 transition flex items-center justify-center gap-2"
+            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl text-xs transition flex items-center justify-center gap-2"
           >
             <MessageCircle className="w-4 h-4" />
-            <span>Open &amp; Save Pass on WhatsApp</span>
+            <span>Open &amp; Share on WhatsApp</span>
           </button>
 
-          {/* Download & Print Buttons */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <button
               type="button"
               onClick={handleDownloadTicket}
               disabled={downloading}
-              className="w-full bg-white hover:bg-slate-50 active:scale-98 border border-slate-200 text-slate-900 font-semibold py-3 rounded-2xl text-xs shadow-sm transition flex items-center justify-center gap-2"
+              className="w-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold py-2.5 rounded-xl text-xs transition flex items-center justify-center gap-1.5"
             >
-              <Download className="w-4 h-4 text-slate-600" />
-              <span>{downloading ? "Preparing..." : "Download"}</span>
+              <Download className="w-3.5 h-3.5 text-slate-500" />
+              <span>{downloading ? "Saving..." : "Download"}</span>
             </button>
             <button
               type="button"
-              onClick={() => typeof window !== "undefined" && window.print()}
-              className="w-full bg-white hover:bg-slate-50 active:scale-98 border border-slate-200 text-slate-900 font-semibold py-3 rounded-2xl text-xs shadow-sm transition flex items-center justify-center gap-2"
+              onClick={handlePrintA4Pass}
+              className="w-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold py-2.5 rounded-xl text-xs transition flex items-center justify-center gap-1.5"
             >
-              <Printer className="w-4 h-4 text-slate-600" />
+              <Printer className="w-3.5 h-3.5 text-slate-500" />
               <span>Print A4 Pass</span>
             </button>
             <button
@@ -492,9 +498,9 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
                   paymentMethod: booking.paymentStatus === "PAID" ? "PAID" : "ONLINE/PARTIAL",
                 })
               }
-              className="w-full bg-white hover:bg-slate-50 active:scale-98 border border-slate-200 text-slate-900 font-semibold py-3 rounded-2xl text-xs shadow-sm transition flex items-center justify-center gap-2"
+              className="w-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold py-2.5 rounded-xl text-xs transition flex items-center justify-center gap-1.5"
             >
-              <Printer className="w-4 h-4 text-[#1D68BD]" />
+              <Printer className="w-3.5 h-3.5 text-[#1D68BD]" />
               <span>80mm Slip</span>
             </button>
           </div>
@@ -502,26 +508,21 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
         </div>
       )}
 
-      {/* Modification / Help Notice */}
-      <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5 text-center text-xs space-y-1">
-        <span className="text-[11px] font-semibold text-slate-600 block">
-          Need to change timing or add swimmers?
-        </span>
-        <p className="text-[11px] text-slate-500">
-          Contact pool reception:{" "}
-          <a href={toTelHref(facility.contactPhone)} className="text-[#1D68BD] font-semibold hover:underline tabular-nums">
-            {facility.contactPhone}
-          </a>{" "}
-          or{" "}
-          <a
-            href={toWhatsAppHref(facility.contactPhone)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-emerald-700 font-semibold hover:underline"
-          >
-            WhatsApp Help Desk
-          </a>
-        </p>
+      {/* Support Link */}
+      <div className="print:hidden text-center text-xs text-slate-500 pt-1">
+        Need help or changes? Call{" "}
+        <a href={toTelHref(facility.contactPhone)} className="text-[#1D68BD] font-semibold hover:underline tabular-nums">
+          {facility.contactPhone}
+        </a>{" "}
+        or{" "}
+        <a
+          href={toWhatsAppHref(facility.contactPhone)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-emerald-700 font-semibold hover:underline"
+        >
+          WhatsApp Reception
+        </a>
       </div>
     </div>
   );

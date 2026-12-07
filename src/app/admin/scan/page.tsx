@@ -606,7 +606,7 @@ function AdminScanContent() {
             <div className="relative">
               <input
                 type="text"
-                placeholder="e.g. MAK-20261109-001 or 9876543210"
+                placeholder="e.g. MAK-20261207-001 or 9876543210"
                 value={manualCode}
                 onChange={(e) => setManualCode(e.target.value)}
                 className="w-full h-11 pl-4 pr-10 bg-slate-50 border border-[#dfe6ed] rounded-[10px] text-sm font-semibold text-[#182638] focus:bg-white transition"
@@ -720,7 +720,7 @@ function AdminScanContent() {
                 />
                 <input
                   type="text"
-                  placeholder="Locker / Band # (optional)"
+                  placeholder="Locker or band # (optional)"
                   value={lockerNumber}
                   onChange={(e) => setLockerNumber(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl tabular-nums text-xs"
@@ -942,12 +942,12 @@ function AdminScanContent() {
                 <div className="relative">
                   <input
                     type="text"
-                    placeholder="Assign Locker / Band # (optional)"
+                    placeholder="Assign locker or band # (optional)"
                     value={lockerNumber}
                     onChange={(e) => setLockerNumber(e.target.value)}
-                    className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl tabular-nums text-xs font-bold"
+                    className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl tabular-nums text-xs font-bold"
                   />
-                  <KeyRound className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" />
+                  <KeyRound className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
                 </div>
 
                 {(scanResult.booking.balanceAmount + addonExtraPay) > 0 && (

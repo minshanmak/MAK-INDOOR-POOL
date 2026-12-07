@@ -366,8 +366,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center text-slate-600 text-xs font-semibold">
-        <div className="flex items-center gap-2.5 bg-white px-5 py-3 rounded-xl shadow-sm border border-slate-200">
+      <div className="admin-shell min-h-screen flex items-center justify-center p-4 text-[#4d5f75] text-xs font-semibold">
+        <div className="admin-card flex items-center gap-2.5 px-5 py-3.5">
           <div className="w-4 h-4 border-2 border-[#245bcb] border-t-transparent rounded-full animate-spin" />
           <span>Authenticating operations session...</span>
         </div>

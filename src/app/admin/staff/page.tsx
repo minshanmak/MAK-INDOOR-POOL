@@ -414,7 +414,7 @@ export default function AdminStaffPage() {
                     required
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+91 9847..."
+                    placeholder="Enter 10-digit mobile number"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
                   />
                 </div>
@@ -449,6 +449,7 @@ export default function AdminStaffPage() {
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Create a strong password"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
                   />
                 </div>
@@ -519,7 +520,7 @@ export default function AdminStaffPage() {
                     minLength={2}
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
-                    placeholder="Full Name"
+                    placeholder="Enter full name"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
                   />
                 </div>
@@ -540,7 +541,7 @@ export default function AdminStaffPage() {
                       type="tel"
                       value={editPhone}
                       onChange={(e) => setEditPhone(e.target.value)}
-                      placeholder="+91..."
+                      placeholder="Enter mobile number"
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl tabular-nums"
                     />
                   </div>
@@ -672,7 +673,7 @@ export default function AdminStaffPage() {
                     type="password"
                     value={resetPassword}
                     onChange={(e) => setResetPassword(e.target.value)}
-                    placeholder="New password"
+                    placeholder="Enter new password"
                     className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                   />
                   <button

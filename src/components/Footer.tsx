@@ -46,11 +46,11 @@ export default function Footer() {
 
   return (
     <footer className="bg-[#061426] text-slate-300 border-t border-white/10 text-xs">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14">
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-8 lg:gap-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 lg:py-14">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6 sm:gap-8 lg:gap-10">
           {/* Column 1: Brand Info */}
-          <div className="space-y-3 lg:col-span-1">
-            <Link href="/" aria-label={branding.poolName}>
+          <div className="col-span-2 md:col-span-3 lg:col-span-1 space-y-3">
+            <Link href="/" aria-label={branding.poolName} className="inline-block">
               <MakLogo size="lg" light={true} />
             </Link>
             <p className="text-slate-400 text-xs leading-relaxed max-w-xs pt-1">
@@ -139,7 +139,7 @@ export default function Footer() {
           </div>
 
           {/* Column 4: Contact Us */}
-          <div className="space-y-3">
+          <div className="col-span-2 sm:col-span-1 space-y-3">
             <h4 className="text-white font-bold text-sm tracking-tight">Contact Us</h4>
             <ul className="space-y-2.5 text-xs text-slate-300">
               <li className="flex items-center gap-2">
@@ -175,7 +175,7 @@ export default function Footer() {
           </div>
 
           {/* Column 5: Follow Us */}
-          <div className="space-y-3">
+          <div className="col-span-2 sm:col-span-1 space-y-3">
             <h4 className="text-white font-bold text-sm tracking-tight">Follow Us</h4>
             <div className="flex items-center gap-3 pt-1">
               <a
@@ -210,8 +210,8 @@ export default function Footer() {
         </div>
 
         {/* Bottom Bar: Copyright & MishGa Attribution */}
-        <div className="mt-12 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-400 text-center sm:text-left">
-          <div className="flex items-center gap-3">
+        <div className="mt-10 sm:mt-12 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-400 text-center sm:text-left">
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
             <p>© {new Date().getFullYear()} {branding.poolName}. All rights reserved.</p>
             <span>•</span>
             <Link

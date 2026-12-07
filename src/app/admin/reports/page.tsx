@@ -1725,10 +1725,10 @@ export default function AdminReportsPage() {
                   <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
-                    placeholder="Search ID, name, phone or town..."
+                    placeholder="Search by ID, name, phone, or town..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full h-9 pl-8 pr-3 bg-white border border-[#dfe6ed] rounded-[10px] text-xs"
+                    className="w-full h-9 pl-9 pr-3 bg-white border border-[#dfe6ed] rounded-[10px] text-xs"
                   />
                 </div>
               </div>

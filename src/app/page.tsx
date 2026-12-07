@@ -255,13 +255,13 @@ export default function HomePage() {
   };
 
   return (
-    <div className="bg-[#F0F5FA] text-slate-800 space-y-16 sm:space-y-20 pb-20 scroll-smooth">
+    <div className="bg-[#F0F5FA] text-slate-800 space-y-12 sm:space-y-16 lg:space-y-20 pb-16 sm:pb-20 overflow-x-clip scroll-smooth">
       {/* =========================================================================
           1. HERO SECTION (#home) - Haven-Style Centered Minimalist Glass Aesthetic
          ========================================================================= */}
       <section
         id="home"
-        className="scroll-mt-24 relative min-h-[660px] sm:min-h-[720px] lg:min-h-[780px] pt-28 sm:pt-36 lg:pt-40 pb-16 flex flex-col justify-between items-center overflow-hidden bg-slate-950 text-center"
+        className="scroll-mt-24 relative min-h-[580px] sm:min-h-[650px] lg:min-h-[760px] pt-24 sm:pt-32 lg:pt-36 pb-14 sm:pb-16 flex flex-col justify-between items-center overflow-hidden bg-slate-950 text-center"
       >
         {/* Background Video (Real M.A.K Indoor Pool Footage) - Crystal Clear High Vibrancy */}
         <video
@@ -282,8 +282,8 @@ export default function HomePage() {
 
         <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 my-auto space-y-5 sm:space-y-6 w-full flex flex-col items-center">
           {/* Top Pill Badge (Operating Hours & Location) */}
-          <div className="inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-1.5 rounded-full bg-white/20 hover:bg-white/25 backdrop-blur-xl border border-white/35 text-[11px] sm:text-xs font-semibold text-white shadow-sm transition hover:scale-105 max-w-[94vw]">
-            <span className="whitespace-nowrap">
+          <div className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-1.5 rounded-full bg-white/20 hover:bg-white/25 backdrop-blur-xl border border-white/35 text-[11px] sm:text-xs font-semibold text-white shadow-sm transition hover:scale-105 max-w-[94vw] text-center leading-snug">
+            <span>
               Open Daily At {formatHourShort(poolPricing.openHour)} To {formatHourShort(poolPricing.closeHour)}
             </span>
 
@@ -295,7 +295,7 @@ export default function HomePage() {
             <img
               src="/images/hero-mak-indoor-pool.png"
               alt="M.A.K INDOOR POOL"
-              className="h-8 xs:h-9 sm:h-12 md:h-14 lg:h-16 w-auto max-w-[92vw] object-contain drop-shadow-[0_4px_24px_rgba(0,0,0,0.85)] select-none pointer-events-none"
+              className="h-9 sm:h-12 md:h-14 lg:h-16 w-auto max-w-[92vw] object-contain drop-shadow-[0_4px_24px_rgba(0,0,0,0.85)] select-none pointer-events-none"
             />
           </h1>
 
@@ -371,23 +371,23 @@ export default function HomePage() {
       {/* =========================================================================
           2. 4 QUICK-ACTION CARDS (Overlapping Below Hero)
          ========================================================================= */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-10 sm:-mt-12 relative z-20">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-8 sm:-mt-12 relative z-20">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {/* Card 1: Book Your Slot */}
           <Link
             href="/book"
-            className="bg-white rounded-3xl p-5 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.06)] hover:shadow-lg hover:-translate-y-0.5 transition-all group flex items-center gap-4"
+            className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.06)] hover:shadow-lg hover:-translate-y-0.5 transition-all group flex items-center gap-3.5 sm:gap-4"
           >
-            <div className="w-12 h-12 rounded-2xl bg-sky-50 text-[#1D68BD] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-              <Calendar className="w-6 h-6" />
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-sky-50 text-[#1D68BD] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Calendar className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className="font-bold text-sm text-slate-900 group-hover:text-[#1D68BD] transition-colors flex items-center gap-1">
                 <span>Book Your Slot</span>
               </h3>
               <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1 font-medium">
                 <span>Check availability and book instantly</span>
-                <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+                <ArrowRight className="w-3 h-3 shrink-0 group-hover:translate-x-0.5 transition-transform" />
               </p>
             </div>
           </Link>
@@ -395,18 +395,18 @@ export default function HomePage() {
           {/* Card 2: Our Pricing */}
           <a
             href="#pricing"
-            className="bg-white rounded-3xl p-5 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.06)] hover:shadow-lg hover:-translate-y-0.5 transition-all group flex items-center gap-4"
+            className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.06)] hover:shadow-lg hover:-translate-y-0.5 transition-all group flex items-center gap-3.5 sm:gap-4"
           >
-            <div className="w-12 h-12 rounded-2xl bg-sky-50 text-[#0284C7] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-              <Layers className="w-6 h-6" />
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-sky-50 text-[#0284C7] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Layers className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className="font-bold text-sm text-slate-900 group-hover:text-[#0284C7] transition-colors flex items-center gap-1">
                 <span>Our Pricing</span>
               </h3>
               <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1 font-medium">
                 <span>Simple and transparent rates</span>
-                <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+                <ArrowRight className="w-3 h-3 shrink-0 group-hover:translate-x-0.5 transition-transform" />
               </p>
             </div>
           </a>
@@ -414,18 +414,18 @@ export default function HomePage() {
           {/* Card 3: View Gallery */}
           <a
             href="#gallery"
-            className="bg-white rounded-3xl p-5 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.06)] hover:shadow-lg hover:-translate-y-0.5 transition-all group flex items-center gap-4"
+            className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.06)] hover:shadow-lg hover:-translate-y-0.5 transition-all group flex items-center gap-3.5 sm:gap-4"
           >
-            <div className="w-12 h-12 rounded-2xl bg-sky-50 text-[#0284C7] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-              <ImageIcon className="w-6 h-6" />
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-sky-50 text-[#0284C7] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <ImageIcon className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className="font-bold text-sm text-slate-900 group-hover:text-[#0284C7] transition-colors flex items-center gap-1">
                 <span>View Gallery</span>
               </h3>
               <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1 font-medium">
                 <span>Explore our pool and facilities</span>
-                <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+                <ArrowRight className="w-3 h-3 shrink-0 group-hover:translate-x-0.5 transition-transform" />
               </p>
             </div>
           </a>
@@ -433,18 +433,18 @@ export default function HomePage() {
           {/* Card 4: Safety & Policies */}
           <a
             href="#policies"
-            className="bg-white rounded-3xl p-5 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.06)] hover:shadow-lg hover:-translate-y-0.5 transition-all group flex items-center gap-4"
+            className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.06)] hover:shadow-lg hover:-translate-y-0.5 transition-all group flex items-center gap-3.5 sm:gap-4"
           >
-            <div className="w-12 h-12 rounded-2xl bg-sky-50 text-[#0284C7] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-              <ShieldCheck className="w-6 h-6" />
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-sky-50 text-[#0284C7] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className="font-bold text-sm text-slate-900 group-hover:text-[#0284C7] transition-colors flex items-center gap-1">
                 <span>Safety &amp; Policies</span>
               </h3>
               <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1 font-medium">
                 <span>Booking, cancellation and safety rules</span>
-                <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+                <ArrowRight className="w-3 h-3 shrink-0 group-hover:translate-x-0.5 transition-transform" />
               </p>
             </div>
           </a>
@@ -577,47 +577,47 @@ export default function HomePage() {
           4. STATS RIBBON (Soft Light Blue Rounded Container - Exact Mockup Match)
          ========================================================================= */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-[#E4F2FE] rounded-3xl p-5 sm:p-6 border border-sky-200/50 shadow-sm">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 divide-y sm:divide-y-0 md:divide-x divide-sky-200/60 text-xs text-slate-700">
+        <div className="bg-[#E4F2FE] rounded-3xl p-4 sm:p-6 border border-sky-200/50 shadow-sm">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-0 md:divide-x divide-sky-200/70 text-xs text-slate-700">
             {/* Stat 1 */}
-            <div className="flex items-center gap-3 px-2 sm:px-4 justify-center">
-              <div className="w-10 h-10 rounded-2xl bg-white text-[#0284C7] flex items-center justify-center shrink-0 shadow-sm">
-                <Waves className="w-5 h-5 text-[#0284C7]" />
+            <div className="flex items-center gap-2.5 sm:gap-3 px-1 sm:px-4 justify-start md:justify-center">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-white text-[#0284C7] flex items-center justify-center shrink-0 shadow-sm">
+                <Waves className="w-4 h-4 sm:w-5 sm:h-5 text-[#0284C7]" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="font-bold text-base text-slate-900 block leading-tight tabular-nums">2</span>
                 <span className="text-slate-600 font-medium block text-[11px] leading-tight">Swimming Modes</span>
               </div>
             </div>
 
             {/* Stat 2 */}
-            <div className="flex items-center gap-3 px-2 sm:px-4 justify-center pt-3 sm:pt-0">
-              <div className="w-10 h-10 rounded-2xl bg-white text-[#0284C7] flex items-center justify-center shrink-0 shadow-sm">
-                <Calendar className="w-5 h-5 text-[#0284C7]" />
+            <div className="flex items-center gap-2.5 sm:gap-3 px-1 sm:px-4 justify-start md:justify-center">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-white text-[#0284C7] flex items-center justify-center shrink-0 shadow-sm">
+                <Calendar className="w-4 h-4 sm:w-5 sm:h-5 text-[#0284C7]" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="font-bold text-base text-slate-900 block leading-tight tabular-nums">12+</span>
                 <span className="text-slate-600 font-medium block text-[11px] leading-tight">Hours Daily</span>
               </div>
             </div>
 
             {/* Stat 3 */}
-            <div className="flex items-center gap-3 px-2 sm:px-4 justify-center pt-3 sm:pt-0">
-              <div className="w-10 h-10 rounded-2xl bg-white text-[#0284C7] flex items-center justify-center shrink-0 shadow-sm">
-                <Users2 className="w-5 h-5 text-[#0284C7]" />
+            <div className="flex items-center gap-2.5 sm:gap-3 px-1 sm:px-4 justify-start md:justify-center">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-white text-[#0284C7] flex items-center justify-center shrink-0 shadow-sm">
+                <Users2 className="w-4 h-4 sm:w-5 sm:h-5 text-[#0284C7]" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="font-semibold text-sm text-slate-900 block leading-tight">Family Friendly</span>
                 <span className="text-slate-600 font-medium block text-[11px] leading-tight">Exclusive Bookings</span>
               </div>
             </div>
 
             {/* Stat 4 */}
-            <div className="flex items-center gap-3 px-2 sm:px-4 justify-center pt-3 sm:pt-0">
-              <div className="w-10 h-10 rounded-2xl bg-white text-[#0284C7] flex items-center justify-center shrink-0 shadow-sm">
-                <ShieldCheck className="w-5 h-5 text-[#0284C7]" />
+            <div className="flex items-center gap-2.5 sm:gap-3 px-1 sm:px-4 justify-start md:justify-center">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-white text-[#0284C7] flex items-center justify-center shrink-0 shadow-sm">
+                <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5 text-[#0284C7]" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="font-semibold text-sm text-slate-900 block leading-tight">Safe &amp; Hygienic</span>
                 <span className="text-slate-600 font-medium block text-[11px] leading-tight">Clean &amp; Well Maintained</span>
               </div>
@@ -648,9 +648,9 @@ export default function HomePage() {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6 items-stretch">
           {/* Pool Card 1: Main Pool */}
-          <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/80 shadow-sm space-y-4 flex flex-col justify-between">
+          <div className="bg-white rounded-3xl p-4 sm:p-6 lg:p-7 border border-slate-200/80 shadow-sm space-y-4 flex flex-col justify-between">
             <div className="space-y-3.5">
               <div className="relative aspect-[16/10] rounded-2xl overflow-hidden shadow-sm">
                 <img
@@ -675,7 +675,7 @@ export default function HomePage() {
                 </p>
               </div>
 
-              <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-slate-700">
+              <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 xl:grid-cols-2 gap-2.5 text-xs text-slate-700">
                 <div className="flex items-center gap-2">
                   <Waves className="w-4 h-4 text-[#0284C7] shrink-0" />
                   <span>Gradual 2.5 ft to 5 ft depth</span>
@@ -697,7 +697,7 @@ export default function HomePage() {
           </div>
 
           {/* Pool Card 2: Kids Pool */}
-          <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/80 shadow-sm space-y-4 flex flex-col justify-between">
+          <div className="bg-white rounded-3xl p-4 sm:p-6 lg:p-7 border border-slate-200/80 shadow-sm space-y-4 flex flex-col justify-between">
             <div className="space-y-3.5">
               <div className="relative aspect-[16/10] rounded-2xl overflow-hidden shadow-sm">
                 <img
@@ -722,7 +722,7 @@ export default function HomePage() {
                 </p>
               </div>
 
-              <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-slate-700">
+              <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 xl:grid-cols-2 gap-2.5 text-xs text-slate-700">
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-[#0284C7] shrink-0" />
                   <span>Safe shallow depth for young kids</span>
@@ -758,11 +758,11 @@ export default function HomePage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6 items-stretch">
           {/* Pricing Card 1: Public Swimming */}
           <Link
             href="/book?type=PUBLIC"
-            className="relative overflow-hidden bg-gradient-to-br from-[#EBF5FF] via-[#E1F0FE] to-[#D5EAFF] border border-sky-200 hover:border-sky-300 rounded-3xl p-6 sm:p-8 shadow-sm hover:shadow-md transition-all group block space-y-4"
+            className="relative overflow-hidden bg-gradient-to-br from-[#EBF5FF] via-[#E1F0FE] to-[#D5EAFF] border border-sky-200 hover:border-sky-300 rounded-3xl p-5 sm:p-7 lg:p-8 shadow-sm hover:shadow-md transition-all group block space-y-4"
           >
             <div className="relative z-10 space-y-4">
               <div className="flex items-center gap-2.5 text-slate-900 font-bold text-sm">
@@ -819,7 +819,7 @@ export default function HomePage() {
           {/* Pricing Card 2: Exclusive Family Booking */}
           <Link
             href="/book?type=FAMILY"
-            className="relative overflow-hidden bg-gradient-to-br from-[#FAF5FF] via-[#F6EDFD] to-[#EEDEFB] border border-purple-200 hover:border-purple-300 rounded-3xl p-6 sm:p-8 shadow-sm hover:shadow-md transition-all group block space-y-4"
+            className="relative overflow-hidden bg-gradient-to-br from-[#FAF5FF] via-[#F6EDFD] to-[#EEDEFB] border border-purple-200 hover:border-purple-300 rounded-3xl p-5 sm:p-7 lg:p-8 shadow-sm hover:shadow-md transition-all group block space-y-4"
           >
             <div className="relative z-10 space-y-4">
               <div className="flex items-center gap-2.5 text-slate-900 font-bold text-sm">
@@ -882,7 +882,7 @@ export default function HomePage() {
         </div>
 
         {/* Interactive Live Price Estimator (Public & Exclusive Family) */}
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-100 shadow-[0_4px_20px_rgba(20,60,110,0.05)] mt-4 space-y-6">
+        <div className="bg-white rounded-3xl p-4 sm:p-6 lg:p-8 border border-slate-100 shadow-[0_4px_20px_rgba(20,60,110,0.05)] mt-4 space-y-5 sm:space-y-6">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-2xl bg-sky-50 text-[#0284C7] flex items-center justify-center shrink-0">
@@ -899,11 +899,11 @@ export default function HomePage() {
             </div>
 
             {/* Public vs Family Toggle Switch */}
-            <div className="inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200/70 text-xs font-bold self-stretch sm:self-auto">
+            <div className="flex sm:inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200/70 text-xs font-bold w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => setCalcType("PUBLIC")}
-                className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg transition ${
+                className={`flex-1 sm:flex-initial px-2.5 sm:px-3.5 py-2 sm:py-1.5 rounded-lg whitespace-nowrap transition ${
                   calcType === "PUBLIC"
                     ? "bg-[#0284C7] text-white shadow-sm"
                     : "text-slate-600 hover:text-slate-900"
@@ -914,7 +914,7 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={() => setCalcType("FAMILY")}
-                className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg transition ${
+                className={`flex-1 sm:flex-initial px-2.5 sm:px-3.5 py-2 sm:py-1.5 rounded-lg whitespace-nowrap transition ${
                   calcType === "FAMILY"
                     ? "bg-[#9333EA] text-white shadow-sm"
                     : "text-slate-600 hover:text-slate-900"
@@ -925,7 +925,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6 items-center">
             {/* Sliders & Controls */}
             <div className="space-y-5">
               <div>
@@ -949,14 +949,14 @@ export default function HomePage() {
                     isFamilyMode ? "accent-[#9333EA]" : "accent-[#0284C7]"
                   }`}
                 />
-                <div className="flex justify-between text-[10px] text-slate-400 font-medium mt-1">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-slate-500 font-medium mt-1.5">
                   <span>1 guest</span>
-                  <span>
+                  <span className="text-center">
                     {isFamilyMode
                       ? `${poolPricing.familyBaseGuests} (Included base)`
                       : `Shared (${publicHoursLabel})`}
                   </span>
-                  <span>{poolCapacity} (Max capacity)</span>
+                  <span>{poolCapacity} max</span>
                 </div>
               </div>
 
@@ -992,7 +992,7 @@ export default function HomePage() {
               </div>
 
               {!isFamilyMode && publicTotalPrice >= familyTotalPrice && (
-                <div className="p-3 rounded-xl bg-purple-50 border border-purple-200/80 text-[11px] text-purple-900 font-medium flex items-center justify-between gap-2">
+                <div className="p-3 rounded-xl bg-purple-50 border border-purple-200/80 text-[11px] text-purple-900 font-medium flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
                   <span>
                     Tip: For {calcGuests} guests ({calcHours}h), an Exclusive Private Family slot is{" "}
                     <strong>₹{familyTotalPrice.toLocaleString("en-IN")}</strong>!
@@ -1009,60 +1009,60 @@ export default function HomePage() {
             </div>
 
             {/* Price Breakdown Summary */}
-            <div className="bg-[#F8FAFC] border border-slate-200/80 rounded-2xl p-5 space-y-3 text-xs">
+            <div className="bg-[#F8FAFC] border border-slate-200/80 rounded-2xl p-4 sm:p-5 space-y-3 text-xs">
               {isFamilyMode ? (
                 <>
-                  <div className="flex justify-between text-slate-600">
+                  <div className="flex justify-between gap-3 text-slate-600">
                     <span>
                       Base Rate ({calcHours} hrs × ₹{poolPricing.familyBaseRate.toLocaleString("en-IN")}):
                     </span>
-                    <span className="font-semibold text-slate-800 tabular-nums">
+                    <span className="font-semibold text-slate-800 tabular-nums shrink-0">
                       ₹{familyBaseTotal.toLocaleString("en-IN")}
                     </span>
                   </div>
-                  <div className="flex justify-between text-slate-600">
+                  <div className="flex justify-between gap-3 text-slate-600">
                     <span>
                       Extra Guests ({extraGuests} extra × ₹{poolPricing.familyExtraRate}/hr × {calcHours} hrs):
                     </span>
-                    <span className="font-semibold text-slate-800 tabular-nums">
+                    <span className="font-semibold text-slate-800 tabular-nums shrink-0">
                       ₹{extraPrice.toLocaleString("en-IN")}
                     </span>
                   </div>
                 </>
               ) : (
                 <>
-                  <div className="flex justify-between text-slate-600">
+                  <div className="flex justify-between gap-3 text-slate-600">
                     <span>
                       Public Rate ({calcGuests} × ₹{poolPricing.publicRate}/hr × {calcHours} hrs):
                     </span>
-                    <span className="font-semibold text-slate-800 tabular-nums">
+                    <span className="font-semibold text-slate-800 tabular-nums shrink-0">
                       ₹{publicTotalPrice.toLocaleString("en-IN")}
                     </span>
                   </div>
-                  <div className="flex justify-between text-slate-600">
+                  <div className="flex justify-between gap-3 text-slate-600">
                     <span>Session Hours:</span>
-                    <span className="font-semibold text-slate-800">{publicHoursLabel}</span>
+                    <span className="font-semibold text-slate-800 text-right shrink-0">{publicHoursLabel}</span>
                   </div>
                 </>
               )}
 
-              <div className="flex justify-between text-slate-900 font-bold text-sm pt-2 border-t border-slate-200">
+              <div className="flex justify-between gap-3 text-slate-900 font-bold text-sm pt-2 border-t border-slate-200">
                 <span>Estimated Total:</span>
                 <span
-                  className={`text-base font-bold tabular-nums ${
+                  className={`text-base font-bold tabular-nums shrink-0 ${
                     isFamilyMode ? "text-[#9333EA]" : "text-[#0284C7]"
                   }`}
                 >
                   ₹{totalPrice.toLocaleString("en-IN")}
                 </span>
               </div>
-              <div className="flex justify-between text-emerald-700 font-medium pt-1">
+              <div className="flex justify-between gap-3 text-emerald-700 font-medium pt-1">
                 <span>{isFamilyMode ? "Advance Required Online:" : "Full Payment Online:"}</span>
-                <span className="font-bold tabular-nums">₹{advanceRequired.toLocaleString("en-IN")}</span>
+                <span className="font-bold tabular-nums shrink-0">₹{advanceRequired.toLocaleString("en-IN")}</span>
               </div>
-              <div className="flex justify-between text-slate-500 font-medium">
+              <div className="flex justify-between gap-3 text-slate-500 font-medium">
                 <span>Balance at Check-in:</span>
-                <span className="font-semibold text-slate-700 tabular-nums">
+                <span className="font-semibold text-slate-700 tabular-nums shrink-0">
                   ₹{balanceAtCounter.toLocaleString("en-IN")}
                 </span>
               </div>
@@ -1102,7 +1102,7 @@ export default function HomePage() {
           </div>
 
           {/* Category Filter Pills */}
-          <div className="flex flex-wrap items-center gap-1.5 bg-white p-1.5 rounded-full border border-slate-200 shadow-sm">
+          <div className="flex flex-wrap items-center justify-start sm:justify-center gap-1.5 bg-white p-1.5 rounded-2xl sm:rounded-full border border-slate-200 shadow-sm w-full sm:w-auto">
             {[
               { id: "ALL", label: "All Facilities" },
               { id: "POOL", label: "Main Pool" },
@@ -1321,10 +1321,10 @@ export default function HomePage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 items-start">
           {/* Left Column: Contact Details Cards */}
           <div className="lg:col-span-5 space-y-4">
-            <div className="bg-white rounded-3xl p-6 sm:p-8 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)] space-y-5">
+            <div className="bg-white rounded-3xl p-4 sm:p-6 lg:p-8 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)] space-y-5">
               <h3 className="text-base font-semibold text-slate-900">
                 Facility &amp; Desk Information
               </h3>
@@ -1334,7 +1334,7 @@ export default function HomePage() {
                   <div className="w-9 h-9 rounded-2xl bg-sky-50 text-[#0284C7] flex items-center justify-center shrink-0">
                     <MapPin className="w-4 h-4" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <strong className="block text-slate-900 text-xs sm:text-sm">Pool Address</strong>
                     <span className="text-slate-500 leading-relaxed block mt-0.5">
                       {poolPricing.address}
@@ -1354,7 +1354,7 @@ export default function HomePage() {
                   <div className="w-9 h-9 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
                     <Phone className="w-4 h-4" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <strong className="block text-slate-900 text-xs sm:text-sm">Phone Support</strong>
                     <a
                       href={toTelHref(poolPricing.contactPhone)}
@@ -1371,7 +1371,7 @@ export default function HomePage() {
                     <div className="w-9 h-9 rounded-2xl bg-sky-50 text-[#0284C7] flex items-center justify-center shrink-0">
                       <Mail className="w-4 h-4" />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <strong className="block text-slate-900 text-xs sm:text-sm">Email Desk</strong>
                       <a
                         href={`mailto:${poolPricing.contactEmail}`}
@@ -1388,7 +1388,7 @@ export default function HomePage() {
                   <div className="w-9 h-9 rounded-2xl bg-green-50 text-green-600 flex items-center justify-center shrink-0">
                     <MessageCircle className="w-4 h-4" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <strong className="block text-slate-900 text-xs sm:text-sm">WhatsApp Concierge</strong>
                     <a
                       href={toWhatsAppHref(poolPricing.contactPhone)}
@@ -1406,7 +1406,7 @@ export default function HomePage() {
                   <div className="w-9 h-9 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                     <Clock className="w-4 h-4" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <strong className="block text-slate-900 text-xs sm:text-sm">Desk Hours</strong>
                     <span className="text-slate-600 block mt-0.5">{fullHoursLabel} (Daily)</span>
                     <span className="text-slate-400 text-[11px]">Open 7 days a week including public holidays</span>
@@ -1418,7 +1418,7 @@ export default function HomePage() {
 
           {/* Right Column: Enquiry Form */}
           <div className="lg:col-span-7">
-            <div className="bg-white rounded-3xl p-6 sm:p-8 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)]">
+            <div className="bg-white rounded-3xl p-4 sm:p-6 lg:p-8 border border-white shadow-[0_4px_20px_rgba(20,60,110,0.05)]">
               {contactSubmitted ? (
                 <div className="text-center py-10 space-y-4">
                   <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-sm">
@@ -1454,7 +1454,7 @@ export default function HomePage() {
                       <input
                         type="text"
                         required
-                        placeholder="e.g. Rahul Nair"
+                        placeholder="Enter your full name"
                         value={contactForm.name}
                         onChange={(e) =>
                           setContactForm({ ...contactForm, name: e.target.value })
@@ -1470,7 +1470,7 @@ export default function HomePage() {
                       <input
                         type="tel"
                         required
-                        placeholder="e.g. 9847123456"
+                        placeholder="Enter 10-digit mobile number"
                         value={contactForm.phone}
                         onChange={(e) =>
                           setContactForm({ ...contactForm, phone: e.target.value })
@@ -1504,7 +1504,7 @@ export default function HomePage() {
                     </label>
                     <textarea
                       rows={3}
-                      placeholder="Let us know your preferred date, approximate number of people, or any questions..."
+                      placeholder="Share preferred date, guest count, or any questions..."
                       value={contactForm.message}
                       onChange={(e) =>
                         setContactForm({ ...contactForm, message: e.target.value })
@@ -1538,7 +1538,7 @@ export default function HomePage() {
           10. "READY TO SWIM?" CTA BANNER (Exact Match)
          ========================================================================= */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-gradient-to-r from-[#0077B6] via-[#0096C7] to-[#00B4D8] rounded-3xl p-6 sm:p-9 text-white shadow-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-5">
+        <div className="bg-gradient-to-r from-[#0077B6] via-[#0096C7] to-[#00B4D8] rounded-3xl p-5 sm:p-8 lg:p-9 text-white shadow-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-5">
           <div>
             <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-tight leading-tight">
               Ready to Swim?
@@ -1550,7 +1550,7 @@ export default function HomePage() {
 
           <Link
             href="/book"
-            className="bg-white hover:bg-slate-100 active:scale-95 text-slate-900 font-bold px-7 py-3 rounded-full text-xs sm:text-sm shadow-lg transition inline-flex items-center gap-2 shrink-0"
+            className="w-full sm:w-auto justify-center bg-white hover:bg-slate-100 active:scale-95 text-slate-900 font-bold px-7 py-3 rounded-full text-xs sm:text-sm shadow-lg transition inline-flex items-center gap-2 shrink-0"
           >
             <span>Book Now</span>
             <ArrowRight className="w-4 h-4" />
@@ -1566,7 +1566,7 @@ export default function HomePage() {
           <button
             type="button"
             onClick={() => setLightboxIndex(null)}
-            className="absolute top-5 right-5 p-2 rounded-full bg-white/20 text-white hover:bg-white/40 transition"
+            className="absolute top-4 right-4 z-10 p-2 rounded-full bg-black/50 text-white hover:bg-white/30 transition"
             aria-label="Close photo preview"
           >
             <X className="w-6 h-6" />
@@ -1581,17 +1581,17 @@ export default function HomePage() {
                 filteredGallery.length
               )
             }
-            className="absolute left-4 top-1/2 -translate-y-1/2 p-2 rounded-full bg-white/20 text-white hover:bg-white/40 transition"
+            className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 z-10 p-2 rounded-full bg-black/50 text-white hover:bg-white/30 transition"
             aria-label="Previous photo"
           >
             <ChevronLeft className="w-6 h-6" />
           </button>
 
-          <div className="max-w-4xl max-h-[85vh] flex flex-col items-center">
+          <div className="max-w-4xl max-h-[85vh] flex flex-col items-center px-6 sm:px-10">
             <img
               src={filteredGallery[lightboxIndex].src}
               alt={filteredGallery[lightboxIndex].title}
-              className="max-h-[70vh] w-auto rounded-2xl object-contain shadow-2xl"
+              className="max-h-[65vh] sm:max-h-[70vh] w-auto rounded-2xl object-contain shadow-2xl"
             />
             <div className="text-center text-white mt-4 space-y-1">
               <h3 className="font-bold text-base sm:text-lg">
@@ -1609,7 +1609,7 @@ export default function HomePage() {
             onClick={() =>
               setLightboxIndex((lightboxIndex + 1) % filteredGallery.length)
             }
-            className="absolute right-4 top-1/2 -translate-y-1/2 p-2 rounded-full bg-white/20 text-white hover:bg-white/40 transition"
+            className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-10 p-2 rounded-full bg-black/50 text-white hover:bg-white/30 transition"
             aria-label="Next photo"
           >
             <ChevronRight className="w-6 h-6" />
@@ -1626,12 +1626,12 @@ export default function HomePage() {
             <button
               type="button"
               onClick={() => setIsPlayingVideo(false)}
-              className="absolute top-4 right-4 z-10 p-2 rounded-full bg-black/60 text-white hover:bg-black/80 transition"
+              className="absolute top-3.5 right-3.5 z-10 p-2 rounded-full bg-black/60 text-white hover:bg-black/80 transition"
               aria-label="Close video player"
             >
               <X className="w-5 h-5" />
             </button>
-            <div className="p-6 text-white text-center space-y-3">
+            <div className="p-4 sm:p-6 text-white text-center space-y-3">
               <h3 className="text-lg font-bold">M.A.K Indoor Pool Facility Tour</h3>
               <p className="text-xs text-slate-300">
                 Experience our pristine indoor pool, changing suites, and family environment.

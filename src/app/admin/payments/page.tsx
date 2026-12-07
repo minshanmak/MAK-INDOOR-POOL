@@ -229,10 +229,10 @@ export default function AdminPaymentsPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search ID or customer..."
-              className="w-full h-9 pl-8 pr-3 bg-slate-50 border border-[#dfe6ed] rounded-[10px] text-xs text-[#182638] focus:bg-white transition"
+              placeholder="Search by ID or customer..."
+              className="w-full h-9 pl-9 pr-3 bg-slate-50 border border-[#dfe6ed] rounded-[10px] text-xs text-[#182638] focus:bg-white transition"
             />
-            <Search className="w-3.5 h-3.5 text-[#55657a] absolute left-2.5 top-2.5 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-[#55657a] absolute left-3 top-2.5 pointer-events-none" />
           </div>
         </div>
       </div>
