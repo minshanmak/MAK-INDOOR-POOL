@@ -1,16 +1,56 @@
 "use client";
 
 import React from "react";
-import Image from "next/image";
 
 interface MakLogoProps {
   light?: boolean;
   size?: "xs" | "sm" | "md" | "lg" | "xl";
-  variant?: "full" | "horizontal" | "mark";
+  variant?: "full" | "horizontal" | "mark" | "wordmark";
   showTagline?: boolean;
   className?: string;
   priority?: boolean;
 }
+
+const HEIGHT_CLASSES = {
+  xs: "h-6",
+  sm: "h-8 sm:h-9",
+  md: "h-10",
+  lg: "h-12 sm:h-14",
+  xl: "h-16 sm:h-20",
+} as const;
+
+const WORDMARK_PRESETS = {
+  xs: {
+    title: "text-sm",
+    gap: "mt-0.5 gap-1",
+    line: "h-[1.5px] w-2.5",
+    subtitle: "text-[8px] tracking-[0.14em]",
+  },
+  sm: {
+    title: "text-base sm:text-lg",
+    gap: "mt-0.5 sm:mt-1 gap-1.5",
+    line: "h-[1.5px] w-3 sm:w-4",
+    subtitle: "text-[8.5px] sm:text-[9.5px] tracking-[0.16em] sm:tracking-[0.18em]",
+  },
+  md: {
+    title: "text-xl",
+    gap: "mt-1 gap-1.5",
+    line: "h-[2px] w-5",
+    subtitle: "text-[10.5px] tracking-[0.18em]",
+  },
+  lg: {
+    title: "text-2xl",
+    gap: "mt-1.5 gap-2",
+    line: "h-[2px] w-6",
+    subtitle: "text-xs tracking-[0.2em]",
+  },
+  xl: {
+    title: "text-[28px]",
+    gap: "mt-1.5 gap-2",
+    line: "h-[2px] w-7",
+    subtitle: "text-xs tracking-[0.22em]",
+  },
+} as const;
 
 export default function MakLogo({
   light = false,
@@ -20,94 +60,55 @@ export default function MakLogo({
   className = "",
   priority = false,
 }: MakLogoProps) {
-  // Height presets for the logo
-  const heightStyles = {
-    xs: { h: "h-6", px: 24, wFull: 44, wMark: 28 },
-    sm: { h: "h-8 sm:h-9", px: 34, wFull: 62, wMark: 38 },
-    md: { h: "h-10", px: 40, wFull: 73, wMark: 48 },
-    lg: { h: "h-12 sm:h-14", px: 52, wFull: 95, wMark: 62 },
-    xl: { h: "h-16 sm:h-20", px: 76, wFull: 138, wMark: 90 },
-  };
+  // Use typographic wordmark on dark backgrounds or when explicitly requested (Admin Sidebar/Login & Dark Footer)
+  if (light || variant === "wordmark") {
+    const preset = WORDMARK_PRESETS[size] || WORDMARK_PRESETS.md;
+    const textColor = light ? "text-white" : "text-[#002F67]";
+    const subtitleColor = light ? "text-sky-100" : "text-[#002F67]";
+    const lineRightGradient = light
+      ? "bg-gradient-to-r from-transparent to-[#38BDF8]"
+      : "bg-gradient-to-r from-transparent to-[#0284C7]";
+    const lineLeftGradient = light
+      ? "bg-gradient-to-l from-transparent to-[#38BDF8]"
+      : "bg-gradient-to-l from-transparent to-[#0284C7]";
 
-  const selectedSize = heightStyles[size] || heightStyles.md;
-
-  // 1. Full Stacked Logo (Official swimmer + M.A.K INDOOR POOL)
-  if (variant === "full") {
-    const logoSrc = light ? "/images/mak-logo-white.png" : "/images/mak-logo.png";
     return (
-      <div className={`inline-flex items-center select-none ${className}`}>
-        <img
-          src={logoSrc}
-          alt="M.A.K Indoor Pool"
-          className={`${selectedSize.h} w-auto object-contain transition-transform duration-200 group-hover:scale-102`}
-          loading={priority ? "eager" : "lazy"}
-        />
-      </div>
-    );
-  }
-
-  // 2. Mark Only (Swimmer + Waves)
-  if (variant === "mark") {
-    const markSrc = light ? "/images/mak-logo-mark-white.png" : "/images/mak-logo-mark.png";
-    return (
-      <div className={`inline-flex items-center justify-center select-none ${className}`}>
-        <img
-          src={markSrc}
-          alt="M.A.K Indoor Pool Mark"
-          className={`${selectedSize.h} w-auto object-contain transition-transform duration-200 group-hover:scale-105`}
-          loading={priority ? "eager" : "lazy"}
-        />
-      </div>
-    );
-  }
-
-  // 3. Horizontal Lockup (Swimmer mark on left + Brand typography on right)
-  const markSrc = light ? "/images/mak-logo-mark-white.png" : "/images/mak-logo-mark.png";
-
-  const titleSizes = {
-    xs: "text-xs tracking-tight",
-    sm: "text-sm tracking-tight",
-    md: "text-base tracking-tight",
-    lg: "text-lg tracking-tight",
-    xl: "text-2xl tracking-tight",
-  };
-
-  const subtitleSizes = {
-    xs: "text-[8px] tracking-wider",
-    sm: "text-[9px] tracking-widest",
-    md: "text-[10px] tracking-widest",
-    lg: "text-xs tracking-widest",
-    xl: "text-sm tracking-widest",
-  };
-
-  return (
-    <div className={`inline-flex items-center gap-2.5 select-none ${className}`}>
-      <div className="shrink-0 flex items-center justify-center">
-        <img
-          src={markSrc}
-          alt="M.A.K Indoor Pool Mark"
-          className={`${selectedSize.h} w-auto object-contain transition-transform duration-200 group-hover:scale-105`}
-          loading={priority ? "eager" : "lazy"}
-        />
-      </div>
-      <div className="leading-tight">
-        <div
-          className={`font-black font-sans ${titleSizes[size]} ${
-            light ? "text-white" : "text-[#002F67]"
-          }`}
+      <span
+        className={`inline-flex flex-col items-center justify-center text-center select-none font-sans ${className}`}
+      >
+        <span
+          className={`${preset.title} font-extrabold tracking-[0.06em] leading-none transition-colors ${textColor} ${light ? "group-hover:text-sky-200" : "group-hover:text-[#245bcb]"
+            }`}
         >
           M.A.K
-        </div>
+        </span>
+
         {showTagline && (
-          <div
-            className={`font-bold uppercase ${subtitleSizes[size]} ${
-              light ? "text-sky-400" : "text-[#0284C7]"
-            }`}
-          >
-            Indoor Pool
-          </div>
+          <span className={`flex items-center justify-center ${preset.gap}`}>
+            <span className={`${preset.line} rounded-full shrink-0 ${lineRightGradient}`} />
+            <span
+              className={`${preset.subtitle} font-bold uppercase leading-none whitespace-nowrap ${subtitleColor}`}
+            >
+              INDOOR POOL
+            </span>
+            <span className={`${preset.line} rounded-full shrink-0 ${lineLeftGradient}`} />
+          </span>
         )}
-      </div>
-    </div>
+      </span>
+    );
+  }
+
+  // Light backgrounds (Public Navbar & Entry Pass) use the high-resolution transparent logo
+  const heightClass = HEIGHT_CLASSES[size] || HEIGHT_CLASSES.md;
+
+  return (
+    <span className={`inline-flex items-center select-none ${className}`}>
+      <img
+        src="/images/mak-logo.png"
+        alt="M.A.K Indoor Pool"
+        className={`${heightClass} w-auto object-contain transition-transform duration-200 group-hover:scale-105`}
+        loading={priority ? "eager" : "lazy"}
+      />
+    </span>
   );
 }

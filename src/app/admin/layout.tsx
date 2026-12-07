@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import MakLogo from "@/components/MakLogo";
 import { POOL_TIMEZONE } from "@/lib/timezone";
 import { hasPermission, PERMISSIONS, PermissionCode } from "@/lib/permissions";
 import "./admin.css";
@@ -525,16 +526,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             className="flex flex-col items-center justify-center text-center select-none group"
             title={`${poolName} Admin Console`}
           >
-            <span className="text-2xl font-extrabold tracking-[0.06em] leading-none text-[#002F67] group-hover:text-[#2563eb] transition-colors">
-              M.A.K
-            </span>
-            <span className="mt-1.5 flex items-center justify-center gap-2 w-full">
-              <span className="h-[2px] w-6 rounded-full bg-gradient-to-r from-transparent to-[#0284C7]" />
-              <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#002F67] leading-none whitespace-nowrap">
-                INDOOR POOL
-              </span>
-              <span className="h-[2px] w-6 rounded-full bg-gradient-to-l from-transparent to-[#0284C7]" />
-            </span>
+            <MakLogo size="lg" variant="wordmark" />
           </Link>
         </div>
 

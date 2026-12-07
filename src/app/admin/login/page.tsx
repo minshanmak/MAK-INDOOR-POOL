@@ -3,6 +3,7 @@
 import React, { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import MakLogo from "@/components/MakLogo";
 import {
   Lock,
   Phone,
@@ -74,18 +75,9 @@ function AdminLoginForm() {
           <div className="text-center pb-5 border-b border-white/70">
             <Link
               href="/"
-              className="inline-flex flex-col items-center justify-center text-center select-none group"
+              className="inline-flex items-center justify-center select-none group"
             >
-              <span className="text-2xl sm:text-[28px] font-extrabold tracking-[0.06em] leading-none text-[#002F67] group-hover:text-[#245bcb] transition-colors">
-                M.A.K
-              </span>
-              <span className="mt-1.5 flex items-center justify-center gap-2">
-                <span className="h-[2px] w-6 rounded-full bg-gradient-to-r from-transparent to-[#0284C7]" />
-                <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#002F67] leading-none whitespace-nowrap">
-                  INDOOR POOL
-                </span>
-                <span className="h-[2px] w-6 rounded-full bg-gradient-to-l from-transparent to-[#0284C7]" />
-              </span>
+              <MakLogo size="xl" variant="wordmark" />
             </Link>
 
             <h1 className="mt-4 text-lg font-bold tracking-tight text-[#182638]">

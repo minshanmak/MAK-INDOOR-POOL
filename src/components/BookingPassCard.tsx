@@ -135,7 +135,7 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
       ctx.fill();
       ctx.stroke();
 
-      // Official Dark Logo on White
+      // Official Dark Swimmer Logo on White
       try {
         const logoImg = new Image();
         logoImg.crossOrigin = "anonymous";
@@ -145,7 +145,7 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
           logoImg.src = "/images/mak-logo.png";
         });
         if (logoImg.width > 0) {
-          ctx.drawImage(logoImg, 64, 58, 96, 52);
+          ctx.drawImage(logoImg, 64, 58, 98, 52);
         }
       } catch {}
 
@@ -155,7 +155,7 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
           : facility.address;
 
       ctx.fillStyle = "#0F172A";
-      ctx.font = "700 18px 'Plus Jakarta Sans', system-ui, sans-serif";
+      ctx.font = "700 17px 'Plus Jakarta Sans', system-ui, sans-serif";
       ctx.textAlign = "left";
       ctx.fillText(facility.poolName, 174, 80);
 
