@@ -79,6 +79,43 @@
 }
 
 /* ========================================================
+   QR Scanner Viewport (html5-qrcode normalization)
+   Fill square frame cleanly and hide built-in duplicate overlay
+   ======================================================== */
+#qr-reader-viewport {
+  position: relative;
+  width: 100% !important;
+  height: 100% !important;
+  overflow: hidden;
+}
+
+#qr-reader-viewport video {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block !important;
+}
+
+#qr-reader-viewport #qr-shaded-region {
+  display: none !important;
+}
+
+@keyframes qr-scan-sweep {
+  0%, 100% {
+    top: 10%;
+    opacity: 0.45;
+  }
+  50% {
+    top: 88%;
+    opacity: 1;
+  }
+}
+
+.qr-scan-beam {
+  animation: qr-scan-sweep 2.4s ease-in-out infinite;
+}
+
+/* ========================================================
    Design System: Unified Lucide Icons
    Strict 1.75px stroke weight, clean geometry & non-scaling strokes
    ======================================================== */

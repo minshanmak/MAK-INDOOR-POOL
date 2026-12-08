@@ -22,6 +22,7 @@ import {
   Hourglass,
   Printer,
   ShoppingBag,
+  Search,
 } from "lucide-react";
 import { formatPoolDate, formatPoolTime, formatSlotTime } from "@/lib/timezone";
 import { offlineStore } from "@/lib/offline-store";
@@ -49,7 +50,9 @@ function AdminCounterDashboardContent() {
   const [notification, setNotification] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   // Modals Visibility & Workspace Tabs
-  const [workspaceTab, setWorkspaceTab] = useState<"LIVE" | "WALKINS_LEDGER">("LIVE");
+  const [workspaceTab, setWorkspaceTab] = useState<"LIVE" | "TODAY_BOOKINGS" | "WALKINS_LEDGER">("LIVE");
+  const [bookingFilter, setBookingFilter] = useState<"ALL" | "PENDING" | "CHECKED_IN" | "COMPLETED">("ALL");
+  const [bookingSearch, setBookingSearch] = useState("");
   const [walkInFilter, setWalkInFilter] = useState<"ALL" | "ACTIVE" | "CHECKED_OUT">("ALL");
   const [walkInsList, setWalkInsList] = useState<any[]>([]);
   const [isWalkInOpen, setIsWalkInOpen] = useState(false);
@@ -87,6 +90,8 @@ function AdminCounterDashboardContent() {
     }
     if (tab === "walkins") {
       setWorkspaceTab("WALKINS_LEDGER");
+    } else if (tab === "bookings") {
+      setWorkspaceTab("TODAY_BOOKINGS");
     }
   }, [searchParams]);
 
@@ -251,6 +256,65 @@ function AdminCounterDashboardContent() {
       setNotification({
         type: "error",
         message: err.message || "Failed to check out session.",
+      });
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleAdmitTodayBooking = async (b: any) => {
+    setActionLoadingId(`admit-${b.id}`);
+    try {
+      const res = await fetch("/api/admin/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "CHECK_IN_ONLINE",
+          bookingId: b.id,
+        }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || "Could not admit booking.");
+      setNotification({
+        type: "success",
+        message: `${b.customerName} admitted to pool.`,
+      });
+      fetchDashboardMetrics(true);
+    } catch (err: any) {
+      setNotification({
+        type: "error",
+        message: err.message || "Failed to admit booking.",
+      });
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleUpdateTodayBookingStatus = async (
+    bookingId: string,
+    status: "COMPLETED" | "NO_SHOW"
+  ) => {
+    setActionLoadingId(`status-${bookingId}`);
+    try {
+      const res = await fetch("/api/admin/bookings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bookingId, status }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || "Failed to update booking status.");
+      setNotification({
+        type: "success",
+        message:
+          status === "COMPLETED"
+            ? "Booking session marked completed."
+            : "Booking marked as No-Show.",
+      });
+      fetchDashboardMetrics(true);
+    } catch (err: any) {
+      setNotification({
+        type: "error",
+        message: err.message || "Failed to update booking status.",
       });
     } finally {
       setActionLoadingId(null);
@@ -461,6 +525,28 @@ function AdminCounterDashboardContent() {
     };
   };
 
+  const buildBookingThermalSlip = (b: any): ThermalSlipData => ({
+    title: b.type === "FAMILY" ? "FAMILY BOOKING SLIP" : "PUBLIC BOOKING SLIP",
+    referenceId: b.id,
+    customerName: b.customerName,
+    customerPhone: b.customerPhone || null,
+    sessionType: b.type === "FAMILY" ? "EXCLUSIVE FAMILY" : "PUBLIC",
+    dateStr: b.bookingDate || todayStr,
+    timeWindow: `${formatSlotTime(b.startTime)} - ${formatSlotTime(b.endTime)}`,
+    guests: b.guestCount,
+    lockerNumber: b.lockerNumber || null,
+    lineItems: [
+      {
+        label: `${b.type} (${b.durationHours || 1}h, ${b.guestCount}p)`,
+        amount: b.totalAmount || 0,
+      },
+    ],
+    totalAmount: b.totalAmount || 0,
+    paidAmount: b.totalPaid || 0,
+    balanceAmount: b.balanceAmount || 0,
+    paymentMethod: b.payments?.[0]?.method || (b.isStaffCreated ? "CASH" : "GATEWAY"),
+  });
+
   if (loading) {
     return (
       <div className="min-h-[420px] flex flex-col items-center justify-center gap-3 bg-white rounded-xl p-8 border border-slate-200">
@@ -637,6 +723,15 @@ function AdminCounterDashboardContent() {
             >
               <Activity className="w-3.5 h-3.5" />
               <span>Live pool control ({activeSessions.length})</span>
+            </button>
+            <button
+              type="button"
+              data-active={workspaceTab === "TODAY_BOOKINGS"}
+              onClick={() => setWorkspaceTab("TODAY_BOOKINGS")}
+              className="admin-tab inline-flex items-center gap-1.5"
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>Today&apos;s bookings ({todayBookings.length})</span>
             </button>
             <button
               type="button"
@@ -1331,6 +1426,321 @@ function AdminCounterDashboardContent() {
             publicEndHour={metrics.operatingHours?.publicEndHour}
             closeHour={metrics.operatingHours?.closeHour}
           />
+        </>
+      )}
+
+      {/* TODAY'S BOOKINGS LIST (Shown in both LIVE and TODAY_BOOKINGS tabs) */}
+      {(workspaceTab === "LIVE" || workspaceTab === "TODAY_BOOKINGS") && (
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div className="px-4 py-3.5 sm:px-5 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <h2 className="font-bold text-sm text-slate-900">
+                Today&apos;s Bookings ({todayBookings.length})
+              </h2>
+              <p className="text-xs text-slate-500">
+                Current-day reservations, arrival admission, balance collection &amp; 80mm slips
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={bookingSearch}
+                  onChange={(e) => setBookingSearch(e.target.value)}
+                  placeholder="Filter name, ID, phone..."
+                  className="h-8 pl-8 pr-3 w-48 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-[#245bcb]"
+                />
+              </div>
+
+              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
+                {(["ALL", "PENDING", "CHECKED_IN", "COMPLETED"] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setBookingFilter(f)}
+                    className={`px-2.5 py-1 rounded-md text-xs font-semibold transition ${
+                      bookingFilter === f
+                        ? "bg-white text-slate-900 shadow-sm"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {f === "ALL"
+                      ? "All"
+                      : f === "PENDING"
+                      ? "Waiting"
+                      : f === "CHECKED_IN"
+                      ? "In Pool"
+                      : "Done"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            {(() => {
+              const q = bookingSearch.trim().toLowerCase();
+              const filteredBookings = todayBookings.filter((b: any) => {
+                const isCompleted =
+                  b.checkInStatus === "CHECKED_OUT" || b.status === "COMPLETED";
+                const isCheckedIn = b.checkInStatus === "CHECKED_IN";
+                if (bookingFilter === "PENDING" && (isCompleted || isCheckedIn)) return false;
+                if (bookingFilter === "CHECKED_IN" && !isCheckedIn) return false;
+                if (bookingFilter === "COMPLETED" && !isCompleted) return false;
+                if (q) {
+                  const hay = `${b.id} ${b.customerName || ""} ${b.customerPhone || ""}`.toLowerCase();
+                  if (!hay.includes(q)) return false;
+                }
+                return true;
+              });
+
+              if (filteredBookings.length === 0) {
+                return (
+                  <div className="p-8 text-center text-slate-400 text-xs">
+                    {todayBookings.length === 0
+                      ? "No bookings scheduled for today yet."
+                      : "No bookings match the selected filter."}
+                  </div>
+                );
+              }
+
+              return (
+                <table className="w-full text-left text-xs text-slate-700">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500">
+                    <tr>
+                      <th className="px-4 py-2.5">Slot</th>
+                      <th className="px-4 py-2.5">Guest / ID</th>
+                      <th className="px-4 py-2.5">Session</th>
+                      <th className="px-4 py-2.5">Payment</th>
+                      <th className="px-4 py-2.5">Status</th>
+                      <th className="px-4 py-2.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredBookings.map((b: any) => {
+                      const isCompleted =
+                        b.checkInStatus === "CHECKED_OUT" || b.status === "COMPLETED";
+                      const isCheckedIn = b.checkInStatus === "CHECKED_IN";
+                      const isSlotEnded = currentTimeStr >= b.endTime;
+                      const safeEndTime =
+                        b.endTime === "24:00" ? "23:59:59" : `${b.endTime}:00`;
+                      const matchingActiveSession = activeSessions.find(
+                        (s: any) => s.source === "ONLINE" && s.id === b.id
+                      );
+
+                      return (
+                        <tr key={b.id} className="hover:bg-slate-50/70">
+                          <td className="px-4 py-2.5 whitespace-nowrap">
+                            <div className="font-bold text-slate-900 tabular-nums">
+                              {formatSlotTime(b.startTime)} – {formatSlotTime(b.endTime)}
+                            </div>
+                            <div className="text-[11px] text-slate-500 tabular-nums">
+                              {b.durationHours || 1} hr
+                            </div>
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <div className="font-semibold text-slate-900">
+                              {b.customerName}
+                            </div>
+                            <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5 tabular-nums">
+                              <span className="font-semibold text-[#245bcb]">{b.id}</span>
+                              {b.customerPhone && <span>{b.customerPhone}</span>}
+                              {b.lockerNumber && (
+                                <span className="text-slate-700 font-medium">
+                                  #{b.lockerNumber}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-2.5 whitespace-nowrap">
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                b.type === "FAMILY"
+                                  ? "bg-purple-100 text-purple-800"
+                                  : "bg-sky-100 text-sky-800"
+                              }`}
+                            >
+                              {b.type === "FAMILY" ? "Private Family" : "Public"}
+                            </span>
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              {b.guestCount} {b.guestCount === 1 ? "guest" : "guests"}
+                            </div>
+                          </td>
+                          <td className="px-4 py-2.5 whitespace-nowrap tabular-nums">
+                            <div className="font-semibold text-slate-900">
+                              ₹{b.totalAmount}
+                            </div>
+                            {b.balanceAmount > 0 ? (
+                              <div className="text-[11px] font-semibold text-rose-700">
+                                Due ₹{b.balanceAmount}
+                              </div>
+                            ) : (
+                              <div className="text-[11px] font-semibold text-emerald-700">
+                                Paid
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 whitespace-nowrap">
+                            {isCompleted ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <CheckCircle2 className="w-3 h-3" />
+                                Completed
+                              </span>
+                            ) : isCheckedIn ? (
+                              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-700 border border-sky-200">
+                                <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse" />
+                                In pool
+                              </span>
+                            ) : isSlotEnded ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                                Slot ended
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                                Waiting
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setThermalSlip(buildBookingThermalSlip(b))}
+                                title="Print 80mm Slip"
+                                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
+                              >
+                                <Printer className="w-3.5 h-3.5" />
+                              </button>
+
+                              {isCompleted ? (
+                                <Link
+                                  href={`/admin/bookings?focus=${b.id}`}
+                                  className="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 text-xs font-semibold"
+                                >
+                                  Details
+                                </Link>
+                              ) : isCheckedIn ? (
+                                <button
+                                  type="button"
+                                  disabled={actionLoadingId === `booking-${b.id}`}
+                                  onClick={() => {
+                                    if (matchingActiveSession) {
+                                      handleCheckoutSession(matchingActiveSession);
+                                    } else {
+                                      const heldDep = (b.addonOrders || [])
+                                        .filter((o: any) => o.depositStatus === "HELD")
+                                        .reduce((s: number, o: any) => s + (o.depositTotal || 0), 0);
+                                      handleCheckoutSession({
+                                        id: b.id,
+                                        sessionId: `booking-${b.id}`,
+                                        source: "ONLINE",
+                                        customerName: b.customerName,
+                                        customerPhone: b.customerPhone,
+                                        guests: b.guestCount || 1,
+                                        durationHours: b.durationHours || 1,
+                                        totalPaid: b.totalPaid || 0,
+                                        balanceAmount: b.balanceAmount || 0,
+                                        paymentMethod:
+                                          b.payments?.[0]?.method ||
+                                          (b.isStaffCreated ? "CASH" : "GATEWAY"),
+                                        startTime: b.startTime,
+                                        plannedEndTime: b.endTime,
+                                        plannedEndTimeIso: `${todayStr}T${safeEndTime}+05:30`,
+                                        ratePerHour: metrics.defaultPublicRate || 150,
+                                        lockerNumber: b.lockerNumber || null,
+                                        heldDepositAmount: heldDep,
+                                        overdueMinutes: 0,
+                                        projectedOverstayCharge: 0,
+                                        isOverdue: false,
+                                        isGracePeriod: false,
+                                        addonOrders: b.addonOrders || [],
+                                      });
+                                    }
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-50"
+                                >
+                                  Check Out
+                                </button>
+                              ) : b.balanceAmount > 0 ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setBalanceError(null);
+                                      setCollectBalanceTarget({
+                                        id: b.id,
+                                        customerName: b.customerName,
+                                        balanceDue: b.balanceAmount,
+                                        method: "CASH",
+                                      });
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold"
+                                  >
+                                    Collect ₹{b.balanceAmount}
+                                  </button>
+                                  {isSlotEnded && (
+                                    <button
+                                      type="button"
+                                      disabled={actionLoadingId === `status-${b.id}`}
+                                      onClick={() =>
+                                        handleUpdateTodayBookingStatus(b.id, "NO_SHOW")
+                                      }
+                                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 border border-slate-200 text-xs font-semibold disabled:opacity-50"
+                                    >
+                                      No-Show
+                                    </button>
+                                  )}
+                                </>
+                              ) : isSlotEnded ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={actionLoadingId === `status-${b.id}`}
+                                    onClick={() =>
+                                      handleUpdateTodayBookingStatus(b.id, "COMPLETED")
+                                    }
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50"
+                                  >
+                                    Complete
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={actionLoadingId === `status-${b.id}`}
+                                    onClick={() =>
+                                      handleUpdateTodayBookingStatus(b.id, "NO_SHOW")
+                                    }
+                                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 border border-slate-200 text-xs font-semibold disabled:opacity-50"
+                                  >
+                                    No-Show
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={actionLoadingId === `admit-${b.id}`}
+                                  onClick={() => handleAdmitTodayBooking(b)}
+                                  className="px-2.5 py-1 rounded-lg bg-[#245bcb] hover:bg-[#184ba9] text-white text-xs font-semibold disabled:opacity-50"
+                                >
+                                  Admit Guest
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
+      {workspaceTab === "LIVE" && (
+        <>
 
           {/* Pending Balances */}
           {pendingBalancesList.length > 0 && (

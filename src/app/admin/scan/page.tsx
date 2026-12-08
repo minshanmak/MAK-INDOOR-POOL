@@ -309,7 +309,13 @@ function AdminScanContent() {
           { facingMode: "environment" }, // Back camera on mobile
           {
             fps: 10,
-            qrbox: { width: 250, height: 250 },
+            qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
+              const size = Math.max(
+                180,
+                Math.min(260, Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.68))
+              );
+              return { width: size, height: size };
+            },
             aspectRatio: 1.0,
           },
           (decodedText: string) => {
@@ -550,22 +556,33 @@ function AdminScanContent() {
           Kept persistently in DOM to prevent html5-qrcode crashes on unmount.
           Hidden via CSS when not on CAMERA tab or when viewing scan results. */}
       <div
-        className={`bg-slate-900 rounded-xl p-4 shadow-xl border border-slate-800 text-center relative overflow-hidden transition-all ${
+        className={`bg-slate-900 rounded-2xl p-4 sm:p-5 shadow-xl border border-slate-800/90 text-center relative overflow-hidden transition-all ${
           activeTab === "CAMERA" && !scanResult ? "block" : "hidden"
         }`}
       >
-        <div className="text-xs font-bold text-slate-400 mb-2 flex items-center justify-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span>Point camera at customer's Booking Pass QR</span>
+        <div className="flex items-center justify-between gap-2 max-w-[340px] mx-auto mb-3">
+          <div className="text-xs font-semibold text-slate-200 flex items-center gap-2 text-left">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+            <span>Point camera at Booking Pass QR</span>
+          </div>
+          <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/25 shrink-0">
+            Live
+          </span>
         </div>
 
-        <div className="relative mx-auto rounded-2xl overflow-hidden bg-black/60 max-w-sm aspect-square flex items-center justify-center">
+        <div className="relative mx-auto w-full max-w-[340px] aspect-square rounded-2xl overflow-hidden bg-slate-950 ring-1 ring-white/10 shadow-2xl flex items-center justify-center">
           {/* HTML5 QR Code Container (Always mounted) */}
-          <div id="qr-reader-viewport" className="w-full h-full min-h-[250px]" />
+          <div id="qr-reader-viewport" className="w-full h-full" />
 
-          {/* Target Reticle Overlay */}
-          <div className="absolute inset-8 border-2 border-dashed border-sky-400/60 rounded-2xl pointer-events-none flex items-center justify-center">
-            <div className="w-full h-0.5 bg-gradient-to-r from-transparent via-sky-400 to-transparent animate-pulse" />
+          {/* Single Clean Viewfinder Overlay (Matches 68% qrbox region) */}
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <div className="relative w-[68%] h-[68%] rounded-2xl border border-white/15 shadow-[0_0_0_9999px_rgba(2,6,23,0.52)] overflow-hidden">
+              <span className="absolute top-0 left-0 w-6 h-6 border-t-[3px] border-l-[3px] border-sky-400 rounded-tl-xl" />
+              <span className="absolute top-0 right-0 w-6 h-6 border-t-[3px] border-r-[3px] border-sky-400 rounded-tr-xl" />
+              <span className="absolute bottom-0 left-0 w-6 h-6 border-b-[3px] border-l-[3px] border-sky-400 rounded-bl-xl" />
+              <span className="absolute bottom-0 right-0 w-6 h-6 border-b-[3px] border-r-[3px] border-sky-400 rounded-br-xl" />
+              <div className="qr-scan-beam absolute left-3 right-3 h-0.5 bg-gradient-to-r from-transparent via-sky-400 to-transparent shadow-[0_0_8px_rgba(56,189,248,0.85)]" />
+            </div>
           </div>
 
           {loading && (
@@ -577,7 +594,7 @@ function AdminScanContent() {
         </div>
 
         {cameraError && (
-          <div className="mt-3 p-3 bg-amber-500/20 border border-amber-400/30 rounded-xl text-amber-200 text-xs space-y-2">
+          <div className="mt-3 p-3 bg-amber-500/20 border border-amber-400/30 rounded-xl text-amber-200 text-xs space-y-2 max-w-[340px] mx-auto">
             <p className="font-semibold">{cameraError}</p>
             <button
               type="button"
@@ -590,7 +607,7 @@ function AdminScanContent() {
         )}
 
         <p className="text-xs text-slate-400 mt-3">
-          Supports mobile phone camera, tablet, or webcams.
+          Supports mobile camera, tablet, or webcams.
         </p>
       </div>
 

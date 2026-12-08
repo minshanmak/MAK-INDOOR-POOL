@@ -17,7 +17,7 @@ import {
   ChevronRight,
   ShieldAlert,
   QrCode,
-  UserPlus,
+  Plus,
   AlertTriangle,
   ArrowUpRight,
 } from "lucide-react";
@@ -146,9 +146,9 @@ export default function AdminOverviewPage() {
             <QrCode size={16} />
             Scan pass
           </Link>
-          <Link href="/admin/operations?action=walkin" className="primary-action">
-            <UserPlus size={16} />
-            New walk-in
+          <Link href="/admin/bookings?action=new" className="primary-action">
+            <Plus size={16} />
+            New booking
           </Link>
         </div>
       </header>

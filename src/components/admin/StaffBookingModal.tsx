@@ -73,7 +73,7 @@ export default function StaffBookingModal({
   // Payment states
   const [paymentMethod, setPaymentMethod] = useState<"CASH" | "UPI">("CASH");
   const [advanceAmount, setAdvanceAmount] = useState<number>(750);
-  const [customAdvance, setCustomAdvance] = useState(false);
+  const [paymentMode, setPaymentMode] = useState<"MIN" | "FULL" | "CUSTOM">("MIN");
 
   // Slots availability state
   const [daySlots, setDaySlots] = useState<Record<string, SlotInfo>>({});
@@ -110,7 +110,7 @@ export default function StaffBookingModal({
     setSuccessBooking(null);
     setErrorMsg(null);
     setSmsSent(false);
-    setCustomAdvance(false);
+    setPaymentMode("MIN");
     setDurationHours(1);
     setCustomerName("");
     setCustomerPhone("");
@@ -198,14 +198,16 @@ export default function StaffBookingModal({
     }
   }, [bookingType, guestCount, durationHours, pricingConfig]);
 
-  // Keep advanceAmount within [0, pricing.totalPrice] when pricing changes
+  // Keep advanceAmount synced with selected payment mode and pricing changes
   useEffect(() => {
-    if (!customAdvance) {
+    if (paymentMode === "MIN") {
       setAdvanceAmount(Math.min(pricing.totalPrice, pricing.suggestedAdvance));
-    } else if (advanceAmount > pricing.totalPrice) {
+    } else if (paymentMode === "FULL") {
       setAdvanceAmount(pricing.totalPrice);
+    } else {
+      setAdvanceAmount((prev) => Math.min(pricing.totalPrice, Math.max(0, prev)));
     }
-  }, [pricing.suggestedAdvance, pricing.totalPrice, customAdvance, advanceAmount]);
+  }, [pricing.suggestedAdvance, pricing.totalPrice, paymentMode]);
 
   // Helper: format 24h to 12h label
   const format12Hour = (time24: string) => {
@@ -458,7 +460,7 @@ export default function StaffBookingModal({
     setCustomerPhone("");
     setCustomerPlace("");
     setStaffNotes("");
-    setCustomAdvance(false);
+    setPaymentMode("MIN");
     onClose();
   };
 
@@ -956,10 +958,14 @@ export default function StaffBookingModal({
                     <button
                       type="button"
                       onClick={() => {
-                        setCustomAdvance(false);
+                        setPaymentMode("FULL");
                         setAdvanceAmount(pricing.totalPrice);
                       }}
-                      className="text-xs font-bold text-blue-700 hover:underline"
+                      className={`text-xs font-bold hover:underline ${
+                        paymentMode === "FULL" || advanceAmount === pricing.totalPrice
+                          ? "text-emerald-700"
+                          : "text-blue-700"
+                      }`}
                     >
                       Pay Full (₹{pricing.totalPrice})
                     </button>
@@ -972,7 +978,7 @@ export default function StaffBookingModal({
                       value={advanceAmount}
                       max={pricing.totalPrice}
                       onChange={(e) => {
-                        setCustomAdvance(true);
+                        setPaymentMode("CUSTOM");
                         const parsed = parseFloat(e.target.value);
                         setAdvanceAmount(
                           Number.isFinite(parsed)
@@ -987,8 +993,8 @@ export default function StaffBookingModal({
                     <button
                       type="button"
                       onClick={() => {
-                        setCustomAdvance(false);
-                        setAdvanceAmount(pricing.suggestedAdvance);
+                        setPaymentMode("MIN");
+                        setAdvanceAmount(Math.min(pricing.totalPrice, pricing.suggestedAdvance));
                       }}
                       className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
                     >
@@ -997,7 +1003,7 @@ export default function StaffBookingModal({
                     <button
                       type="button"
                       onClick={() => {
-                        setCustomAdvance(true);
+                        setPaymentMode("CUSTOM");
                         setAdvanceAmount(0);
                       }}
                       className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"

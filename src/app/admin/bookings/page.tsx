@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { getPoolDate, formatSlotTime } from "@/lib/timezone";
+import { getPoolDate, getPoolTime, formatSlotTime } from "@/lib/timezone";
 import { offlineStore } from "@/lib/offline-store";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import StaffBookingModal from "@/components/admin/StaffBookingModal";
@@ -40,6 +40,8 @@ import {
 function AdminBookingsContent() {
   const searchParams = useSearchParams();
   const todayStr = useMemo(() => getPoolDate(), []);
+  const [currentTimeStr, setCurrentTimeStr] = useState(() => getPoolTime());
+  const [updatingBookingId, setUpdatingBookingId] = useState<string | null>(null);
 
   const queryParamFocus = searchParams.get("focus") || "";
   const queryParamSearch = searchParams.get("search") || searchParams.get("q") || queryParamFocus || "";
@@ -79,6 +81,7 @@ function AdminBookingsContent() {
 
   // Create Staff Booking Modal State
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const handledNewActionRef = useRef(false);
 
   // Collect Counter Balance Modal State
   const [collectingBooking, setCollectingBooking] = useState<any | null>(null);
@@ -131,6 +134,13 @@ function AdminBookingsContent() {
   );
 
   const canCreateBooking = hasPermission(userRole, permissionsJson, PERMISSIONS.BOOKINGS_CREATE);
+
+  useEffect(() => {
+    if (searchParams.get("action") === "new" && canCreateBooking && !handledNewActionRef.current) {
+      handledNewActionRef.current = true;
+      setShowCreateModal(true);
+    }
+  }, [searchParams, canCreateBooking]);
   const canEditBooking = hasPermission(userRole, permissionsJson, PERMISSIONS.BOOKINGS_EDIT);
   const canCheckInBooking =
     hasPermission(userRole, permissionsJson, PERMISSIONS.WALKIN_MANAGE) ||
@@ -194,6 +204,7 @@ function AdminBookingsContent() {
       if (reqId === requestSeqRef.current) {
         const fetched = data.bookings || [];
         setBookings(fetched);
+        setCurrentTimeStr(getPoolTime());
         setLoadError(null);
         if (!search && filterStatus === "ALL" && filterType === "ALL" && (!selectedDate || selectedDate === todayStr)) {
           const todays = fetched.filter((b: any) => b.bookingDate === todayStr);
@@ -217,6 +228,13 @@ function AdminBookingsContent() {
   useEffect(() => {
     fetchBookings();
   }, [fetchBookings]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentTimeStr(getPoolTime());
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -273,6 +291,37 @@ function AdminBookingsContent() {
     } catch (err: any) {
       console.error("Failed to admit booking", err);
       alert(err.message || "Failed to admit booking.");
+    }
+  };
+
+  const handleUpdateBookingStatus = async (
+    bookingId: string,
+    status: "COMPLETED" | "NO_SHOW"
+  ) => {
+    setUpdatingBookingId(bookingId);
+    try {
+      const res = await fetch("/api/admin/bookings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bookingId, status }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setToastMsg(
+          status === "COMPLETED"
+            ? "Forgotten session marked completed."
+            : "Booking marked as No-Show."
+        );
+        setTimeout(() => setToastMsg(null), 3000);
+        fetchBookings();
+      } else {
+        alert(data.error || "Failed to update booking status.");
+      }
+    } catch (err: any) {
+      console.error("Failed to update booking status", err);
+      alert(err.message || "Failed to update booking status.");
+    } finally {
+      setUpdatingBookingId(null);
     }
   };
 
@@ -336,7 +385,9 @@ function AdminBookingsContent() {
   // Filter list by pending balance if toggle is on
   const displayedBookings = useMemo(() => {
     if (!filterPendingBalanceOnly) return bookings;
-    return bookings.filter((b) => b.balanceAmount > 0 && b.status !== "CANCELLED");
+    return bookings.filter(
+      (b) => b.balanceAmount > 0 && b.status !== "CANCELLED" && b.status !== "NO_SHOW"
+    );
   }, [bookings, filterPendingBalanceOnly]);
 
   // Fast Analysis Summary Metrics
@@ -351,7 +402,7 @@ function AdminBookingsContent() {
       if (b.checkInStatus === "CHECKED_IN") {
         checkedInCount++;
       }
-      if (b.balanceAmount > 0 && b.status !== "CANCELLED") {
+      if (b.balanceAmount > 0 && b.status !== "CANCELLED" && b.status !== "NO_SHOW") {
         pendingBalance += b.balanceAmount;
       }
       if (b.bookingDate === todayStr) {
@@ -558,6 +609,7 @@ function AdminBookingsContent() {
             <option value="ALL">All Status</option>
             <option value="CONFIRMED">Confirmed</option>
             <option value="COMPLETED">Completed</option>
+            <option value="NO_SHOW">No-Show</option>
             <option value="CANCELLED">Cancelled</option>
           </select>
 
@@ -673,6 +725,7 @@ function AdminBookingsContent() {
                   const isToday = b.bookingDate === todayStr;
                   const isPast = b.bookingDate < todayStr;
                   const isFuture = b.bookingDate > todayStr;
+                  const isSlotEnded = isPast || (isToday && currentTimeStr >= b.endTime);
 
                   return (
                     <tr key={b.id} className="hover:bg-blue-50/30 transition-colors">
@@ -777,9 +830,13 @@ function AdminBookingsContent() {
                               ? "bg-sky-100 text-sky-800 border border-sky-200/80"
                               : b.status === "CONFIRMED"
                                 ? "bg-emerald-100 text-emerald-800 border border-emerald-200/80"
-                                : b.status === "CANCELLED"
-                                  ? "bg-rose-100 text-rose-800 border border-rose-200/80"
-                                  : "bg-amber-100 text-amber-800 border border-amber-200/80"
+                                : b.status === "COMPLETED"
+                                  ? "bg-teal-100 text-teal-800 border border-teal-200/80"
+                                  : b.status === "NO_SHOW"
+                                    ? "bg-slate-100 text-slate-700 border border-slate-300/80"
+                                    : b.status === "CANCELLED"
+                                      ? "bg-rose-100 text-rose-800 border border-rose-200/80"
+                                      : "bg-amber-100 text-amber-800 border border-amber-200/80"
                               }`}
                           >
                             {isCheckedIn ? (
@@ -792,6 +849,15 @@ function AdminBookingsContent() {
                                 <div className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
                                 <span>Confirmed</span>
                               </>
+                            ) : b.status === "COMPLETED" ? (
+                              <>
+                                <CheckCircle2 className="w-3 h-3 text-teal-600" />
+                                <span>Completed</span>
+                              </>
+                            ) : b.status === "NO_SHOW" ? (
+                              <span>No-Show</span>
+                            ) : b.status === "CANCELLED" ? (
+                              <span>Cancelled</span>
                             ) : (
                               b.status
                             )}
@@ -905,6 +971,10 @@ function AdminBookingsContent() {
                               <CheckCircle2 className="w-3 h-3" />
                               <span>Completed</span>
                             </span>
+                          ) : b.status === "NO_SHOW" ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 whitespace-nowrap">
+                              <span>No-Show</span>
+                            </span>
                           ) : isCheckedIn ? (
                             canCheckInBooking ? (
                               <button
@@ -920,35 +990,60 @@ function AdminBookingsContent() {
                               </span>
                             )
                           ) : b.balanceAmount > 0 && b.status === "CONFIRMED" ? (
-                            canCollectPayment ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCollectingBooking(b);
-                                  setCollectAmount(b.balanceAmount);
-                                  setCollectError(null);
-                                }}
-                                className="bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold px-2.5 py-1 rounded-xl text-xs shadow-sm transition whitespace-nowrap"
-                              >
-                                Collect ₹{b.balanceAmount}
-                              </button>
-                            ) : (
-                              <span className="px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
-                                Due ₹{b.balanceAmount}
-                              </span>
-                            )
-                          ) : b.status === "CONFIRMED" ? (
-                            isPast ? (
-                              canEditBooking ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              {canCollectPayment ? (
                                 <button
                                   type="button"
-                                  onClick={() => setEditingBooking(b)}
-                                  title="Booking was for a past date. Please edit/reschedule date to today before admitting."
-                                  className="bg-amber-50 hover:bg-amber-100 active:scale-95 text-amber-900 border border-amber-300 font-bold px-2.5 py-1 rounded-xl text-xs shadow-sm transition whitespace-nowrap flex items-center gap-1"
+                                  onClick={() => {
+                                    setCollectingBooking(b);
+                                    setCollectAmount(b.balanceAmount);
+                                    setCollectError(null);
+                                  }}
+                                  className="bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold px-2.5 py-1 rounded-xl text-xs shadow-sm transition whitespace-nowrap"
                                 >
-                                  <AlertCircle className="w-3 h-3 text-amber-600 shrink-0" />
-                                  <span>Reschedule Date</span>
+                                  Collect ₹{b.balanceAmount}
                                 </button>
+                              ) : (
+                                <span className="px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+                                  Due ₹{b.balanceAmount}
+                                </span>
+                              )}
+                              {isSlotEnded && canCheckInBooking && (
+                                <button
+                                  type="button"
+                                  disabled={updatingBookingId === b.id}
+                                  onClick={() => handleUpdateBookingStatus(b.id, "NO_SHOW")}
+                                  title="Guest never arrived — mark as No-Show"
+                                  className="bg-slate-100 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 active:scale-95 text-slate-700 border border-slate-200 font-bold px-2.5 py-1 rounded-xl text-xs transition whitespace-nowrap disabled:opacity-50"
+                                >
+                                  No-Show
+                                </button>
+                              )}
+                            </div>
+                          ) : b.status === "CONFIRMED" ? (
+                            isSlotEnded ? (
+                              canCheckInBooking ? (
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={updatingBookingId === b.id}
+                                    onClick={() => handleUpdateBookingStatus(b.id, "COMPLETED")}
+                                    title="Staff forgot Admit Guest? Mark session completed"
+                                    className="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold px-2.5 py-1 rounded-xl text-xs shadow-sm transition whitespace-nowrap inline-flex items-center gap-1 disabled:opacity-50"
+                                  >
+                                    <CheckCircle2 className="w-3 h-3" />
+                                    <span>Complete</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={updatingBookingId === b.id}
+                                    onClick={() => handleUpdateBookingStatus(b.id, "NO_SHOW")}
+                                    title="Guest never arrived — mark as No-Show"
+                                    className="bg-slate-100 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 active:scale-95 text-slate-700 border border-slate-200 font-bold px-2.5 py-1 rounded-xl text-xs transition whitespace-nowrap disabled:opacity-50"
+                                  >
+                                    No-Show
+                                  </button>
+                                </div>
                               ) : null
                             ) : isFuture ? (
                               canEditBooking ? (
