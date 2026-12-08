@@ -43,7 +43,10 @@ const simplyRounded = localFont({
   display: "swap",
 });
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://makindoorpool.vercel.app";
+const siteUrl =
+  process.env.NEXT_PUBLIC_APP_URL ||
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  "https://makindoorpool.vercel.app";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

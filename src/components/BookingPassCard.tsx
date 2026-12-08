@@ -65,7 +65,10 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
 
   // Generate QR code data URL (encodes the booking verification URL)
   useEffect(() => {
-    const origin = typeof window !== "undefined" ? window.location.origin : "https://makindoorpool.com";
+    const origin =
+      typeof window !== "undefined"
+        ? window.location.origin
+        : process.env.NEXT_PUBLIC_APP_URL || "https://makindoorpool.vercel.app";
     const scanPayload = `${origin}/admin/scan?code=${booking.qrToken || booking.id}`;
 
     QRCode.toDataURL(scanPayload, {
@@ -92,7 +95,10 @@ export default function BookingPassCard({ booking, showActions = true }: Booking
   };
 
   const handleWhatsAppShare = () => {
-    const origin = typeof window !== "undefined" ? window.location.origin : "https://makindoorpool.com";
+    const origin =
+      typeof window !== "undefined"
+        ? window.location.origin
+        : process.env.NEXT_PUBLIC_APP_URL || "https://makindoorpool.vercel.app";
     const passUrl = `${origin}/booking-status?ref=${booking.id}&phone=${booking.customerPhone}`;
 
     const text =

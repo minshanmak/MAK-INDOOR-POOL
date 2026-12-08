@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { signSimulatedOrderId, verifySimulatedOrderId } from "@/lib/payments/payment-gateway";
 import {
   calculatePeakOverlapGuests,
+  checkAvailability,
   confirmBooking,
   createTemporaryHold,
   nextSequentialReceiptNumber,
@@ -476,12 +477,35 @@ describe("System Remediation Regressions", () => {
     const anyUser = await prisma.user.findFirst({ select: { id: true } });
     expect(anyUser?.id).toBeTruthy();
 
-    const yesterdayStr = getPoolDate(new Date(Date.now() - 24 * 60 * 60 * 1000));
+    let targetDate = getPoolDate(new Date(Date.now() - 24 * 60 * 60 * 1000));
+    let targetStart = "10:00";
+    let targetEnd = "11:00";
+    outer: for (let daysAgo = 1; daysAgo <= 6; daysAgo++) {
+      const candidateDate = getPoolDate(new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000));
+      for (const hr of ["10", "11", "12", "13", "14", "15"]) {
+        const s = `${hr}:00`;
+        const e = `${String(Number(hr) + 1).padStart(2, "0")}:00`;
+        const avail = await checkAvailability({
+          date: candidateDate,
+          startTime: s,
+          endTime: e,
+          bookingType: "PUBLIC",
+          guestCount: 2,
+        });
+        if (avail.available) {
+          targetDate = candidateDate;
+          targetStart = s;
+          targetEnd = e;
+          break outer;
+        }
+      }
+    }
+
     const booking = await confirmBooking({
       bookingType: "PUBLIC",
-      date: yesterdayStr,
-      startTime: "10:00",
-      endTime: "11:00",
+      date: targetDate,
+      startTime: targetStart,
+      endTime: targetEnd,
       guestCount: 2,
       customerName: "Offline Scan Replay",
       customerPhone: "+919800077777",
@@ -508,7 +532,7 @@ describe("System Remediation Regressions", () => {
             paymentMethod: "CASH",
             collectedAmount: booking.balanceAmount,
             offlineQueueId: queueId,
-            offlineAdmittedAt: `${yesterdayStr}T10:05:00+05:30`,
+            offlineAdmittedAt: `${targetDate}T${targetStart.slice(0, 2)}:05:00+05:30`,
           }),
         })
       );

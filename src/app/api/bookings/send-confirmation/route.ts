@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
       channelsToDispatch
     );
 
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://makindoorpool.com";
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://makindoorpool.vercel.app";
     const waText = buildBookingConfirmationText(booking, appUrl);
     const directWaUrl = buildWhatsAppDirectUrl(booking.customerPhone, waText);
 

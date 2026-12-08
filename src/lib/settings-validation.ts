@@ -381,7 +381,7 @@ export function getGatewayDiagnostics(): GatewayDiagnostics {
     smsConfigured,
     emailProvider,
     emailConfigured,
-    appUrl: process.env.NEXT_PUBLIC_APP_URL || "https://makindoorpool.com",
+    appUrl: process.env.NEXT_PUBLIC_APP_URL || "https://makindoorpool.vercel.app",
   };
 }
 

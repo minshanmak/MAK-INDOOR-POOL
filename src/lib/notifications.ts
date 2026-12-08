@@ -43,7 +43,7 @@ export function buildBookingConfirmationText(booking: {
   const poolName = branding?.poolName || "M.A.K Indoor Pool";
   const address = branding?.address || "Kalathingalpara, Moonniyur, Malappuram";
   const contactPhone = branding?.contactPhone || "+91 99477 14716";
-  const baseOrigin = appUrl || process.env.NEXT_PUBLIC_APP_URL || "https://makindoorpool.com";
+  const baseOrigin = appUrl || process.env.NEXT_PUBLIC_APP_URL || "https://makindoorpool.vercel.app";
   const passUrl = `${baseOrigin}/booking-status?ref=${booking.id}&phone=${booking.customerPhone}`;
   const isFamily = booking.type === "FAMILY";
   const sessionType = isFamily ? "Exclusive Family & Group" : "Public Swimming";
@@ -84,7 +84,7 @@ export function buildBookingConfirmationSms(booking: {
 }, appUrl?: string, branding?: NotificationBranding): string {
   const poolName = branding?.poolName || "MAK Indoor Pool";
   const contactPhone = branding?.contactPhone || "9947714716";
-  const baseOrigin = appUrl || process.env.NEXT_PUBLIC_APP_URL || "https://makindoorpool.com";
+  const baseOrigin = appUrl || process.env.NEXT_PUBLIC_APP_URL || "https://makindoorpool.vercel.app";
   const passUrl = `${baseOrigin}/booking-status?ref=${booking.id}&phone=${booking.customerPhone}`;
   return `Booking Confirmed! ${poolName} Pass ID: ${booking.id} on ${booking.bookingDate} (${formatSlotTime(booking.startTime)}-${formatSlotTime(booking.endTime)}) for ${booking.guestCount} guests. Show digital pass: ${passUrl} Help: ${contactPhone}`;
 }
@@ -472,7 +472,7 @@ export class NotificationService {
       address: settings?.address || undefined,
       contactPhone: settings?.contactPhone || undefined,
     };
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://makindoorpool.com";
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://makindoorpool.vercel.app";
     const waText = buildBookingConfirmationText(booking, appUrl, branding);
     const smsText = buildBookingConfirmationSms(booking, appUrl, branding);
 
