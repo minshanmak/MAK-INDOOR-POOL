@@ -6,6 +6,7 @@ export interface AddonCatalogItemDTO {
   name: string;
   sku?: string | null;
   category: AddonCategory;
+  imageUrl?: string | null;
   unitPrice: number;
   depositAmount: number;
   trackLocker: boolean;
@@ -14,6 +15,61 @@ export interface AddonCatalogItemDTO {
   lowStockThreshold: number;
   sortOrder: number;
   isActive: boolean;
+}
+
+const MAX_DATA_IMAGE_LENGTH = 120_000;
+const MAX_URL_IMAGE_LENGTH = 500;
+
+/**
+ * Validates and normalizes an optional counter item photo URL or compressed raster data URL.
+ */
+export function normalizeAddonImageUrl(raw: unknown): {
+  valid: boolean;
+  value: string | null;
+  error?: string;
+} {
+  if (raw === undefined || raw === null) {
+    return { valid: true, value: null };
+  }
+  const trimmed = String(raw).trim();
+  if (!trimmed) {
+    return { valid: true, value: null };
+  }
+
+  if (trimmed.startsWith("data:")) {
+    if (!/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+      return {
+        valid: false,
+        value: null,
+        error: "Photo must be a valid JPEG, PNG, or WebP image.",
+      };
+    }
+    if (trimmed.length > MAX_DATA_IMAGE_LENGTH) {
+      return {
+        valid: false,
+        value: null,
+        error: "Uploaded photo is too large after compression. Please choose a smaller image.",
+      };
+    }
+    return { valid: true, value: trimmed };
+  }
+
+  if (trimmed.length > MAX_URL_IMAGE_LENGTH || /\s/.test(trimmed)) {
+    return {
+      valid: false,
+      value: null,
+      error: "Image URL cannot contain spaces or exceed 500 characters.",
+    };
+  }
+  if (/^https?:\/\/.+/i.test(trimmed) || /^\/[^\s/].*/.test(trimmed)) {
+    return { valid: true, value: trimmed };
+  }
+
+  return {
+    valid: false,
+    value: null,
+    error: "Enter a valid image URL (https://... or /images/...) or upload a photo.",
+  };
 }
 
 export const POOL_ADDON_PRESETS = [

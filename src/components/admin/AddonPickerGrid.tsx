@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { AddonCatalogItemDTO, getAddonStockStatus } from "@/lib/addon-presets";
+import { AddonItemThumbnail } from "@/components/admin/AddonItemPhoto";
 
 interface AddonPickerGridProps {
   items: AddonCatalogItemDTO[];
@@ -85,24 +86,33 @@ export default function AddonPickerGrid({
                   : "bg-slate-50 border-slate-200"
               }`}
             >
-              <div className="min-w-0">
-                <div className="font-bold text-slate-900 truncate">{item.name}</div>
-                <div className="flex items-center gap-1.5 flex-wrap text-xs text-slate-500">
-                  <span className="tabular-nums font-bold text-slate-700">₹{unitSum}</span>
-                  {item.depositAmount > 0 && <span>(+dep)</span>}
-                  {item.trackStock && (
-                    <span
-                      className={`px-1 rounded font-bold tabular-nums ${
-                        stockStatus === "OUT"
-                          ? "bg-rose-100 text-rose-700"
-                          : stockStatus === "LOW"
-                          ? "bg-amber-100 text-amber-800"
-                          : "bg-slate-200/70 text-slate-600"
-                      }`}
-                    >
-                      {isOut ? "OUT" : `${item.stockQty} left`}
-                    </span>
-                  )}
+              <div className="flex items-center gap-2.5 min-w-0">
+                <AddonItemThumbnail
+                  name={item.name}
+                  imageUrl={item.imageUrl}
+                  category={item.category}
+                  trackLocker={item.trackLocker}
+                  size={compact ? "sm" : "md"}
+                />
+                <div className="min-w-0">
+                  <div className="font-bold text-slate-900 truncate">{item.name}</div>
+                  <div className="flex items-center gap-1.5 flex-wrap text-xs text-slate-500">
+                    <span className="tabular-nums font-bold text-slate-700">₹{unitSum}</span>
+                    {item.depositAmount > 0 && <span>(+dep)</span>}
+                    {item.trackStock && (
+                      <span
+                        className={`px-1 rounded font-bold tabular-nums ${
+                          stockStatus === "OUT"
+                            ? "bg-rose-100 text-rose-700"
+                            : stockStatus === "LOW"
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-slate-200/70 text-slate-600"
+                        }`}
+                      >
+                        {isOut ? "OUT" : `${item.stockQty} left`}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 

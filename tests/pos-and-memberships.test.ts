@@ -6,6 +6,7 @@ import {
   getAddonStockStatus,
   persistAddonOrdersAndPayments,
 } from "@/lib/counter-addons";
+import { normalizeAddonImageUrl } from "@/lib/addon-presets";
 import {
   addDaysToIsoDate,
   admitMemberPass,
@@ -59,6 +60,9 @@ async function cleanupPosAndMemberTests() {
   }
   await prisma.payment.deleteMany({
     where: { notes: { contains: "[TEST_POS_STOCK]" } },
+  });
+  await prisma.addonOrder.deleteMany({
+    where: { itemName: { endsWith: "__VITEST__" } },
   });
 }
 
@@ -377,5 +381,62 @@ describe("Counter POS Add-ons & Membership Pass Workflows", () => {
     const refreshedStale = await prisma.memberCheckIn.findUnique({ where: { id: staleCheckIn.id } });
     expect(refreshedStale?.status).toBe("CHECKED_OUT");
     expect(afterStaleClose.alreadyCheckedIn).toBe(false);
+  });
+
+  it("validates and persists optional counter item photos cleanly", async () => {
+    expect(normalizeAddonImageUrl("").valid).toBe(true);
+    expect(normalizeAddonImageUrl("").value).toBeNull();
+    expect(normalizeAddonImageUrl("/images/mak-logo.png").valid).toBe(true);
+    expect(normalizeAddonImageUrl("https://cdn.example.com/goggles.webp").valid).toBe(true);
+    expect(normalizeAddonImageUrl("data:image/webp;base64,UklGRh4AAABXRUJQVlA4").valid).toBe(true);
+
+    // Reject unsafe SVG/javascript URLs, spaces, or oversized data payloads
+    expect(normalizeAddonImageUrl("data:image/svg+xml;base64,PHN2Zz4=").valid).toBe(false);
+    expect(normalizeAddonImageUrl("javascript:alert(1)").valid).toBe(false);
+    expect(normalizeAddonImageUrl("https://example.com/my photo.jpg").valid).toBe(false);
+    expect(
+      normalizeAddonImageUrl(`data:image/jpeg;base64,${"A".repeat(125_000)}`).valid
+    ).toBe(false);
+
+    const photoDataUrl = "data:image/webp;base64,UklGRh4AAABXRUJQVlA4";
+    const created = await prisma.addonCatalog.create({
+      data: {
+        name: "Photo Goggles __VITEST__",
+        category: "RENTAL",
+        imageUrl: photoDataUrl,
+        unitPrice: 70,
+        depositAmount: 50,
+      },
+    });
+    expect(created.imageUrl).toBe(photoDataUrl);
+
+    // Deleting a catalog item after detaching settled orders must preserve order history snapshots
+    const settledOrder = await prisma.addonOrder.create({
+      data: {
+        addonId: created.id,
+        itemName: created.name,
+        category: created.category,
+        quantity: 1,
+        unitPrice: 70,
+        feeTotal: 70,
+        depositTotal: 0,
+        depositStatus: "NONE",
+      },
+    });
+
+    await prisma.$transaction(async (tx) => {
+      await tx.addonOrder.updateMany({
+        where: { addonId: created.id },
+        data: { addonId: null },
+      });
+      await tx.addonCatalog.delete({ where: { id: created.id } });
+    });
+
+    const deletedCatalog = await prisma.addonCatalog.findUnique({ where: { id: created.id } });
+    const preservedOrder = await prisma.addonOrder.findUnique({ where: { id: settledOrder.id } });
+    expect(deletedCatalog).toBeNull();
+    expect(preservedOrder?.addonId).toBeNull();
+    expect(preservedOrder?.itemName).toBe("Photo Goggles __VITEST__");
+    expect(preservedOrder?.feeTotal).toBe(70);
   });
 });

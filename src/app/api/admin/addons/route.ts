@@ -9,6 +9,7 @@ import {
   persistAddonOrdersAndPayments,
   settleHeldAddonDepositsTx,
 } from "@/lib/counter-addons";
+import { normalizeAddonImageUrl } from "@/lib/addon-presets";
 import { nextSequentialReceiptNumber } from "@/lib/booking-engine";
 import { getPoolDate } from "@/lib/timezone";
 
@@ -31,10 +32,10 @@ export async function GET(req: NextRequest) {
   const sessionWhere = walkInId
     ? { walkInId }
     : bookingId
-    ? { bookingId }
-    : memberCheckInId
-    ? { memberCheckInId }
-    : null;
+      ? { bookingId }
+      : memberCheckInId
+        ? { memberCheckInId }
+        : null;
 
   const [items, heldDeposits, sessionOrders] = await Promise.all([
     prisma.addonCatalog.findMany({
@@ -54,9 +55,9 @@ export async function GET(req: NextRequest) {
     }),
     sessionWhere
       ? prisma.addonOrder.findMany({
-          where: sessionWhere,
-          orderBy: { createdAt: "desc" },
-        })
+        where: sessionWhere,
+        orderBy: { createdAt: "desc" },
+      })
       : Promise.resolve([]),
   ]);
 
@@ -108,6 +109,10 @@ export async function POST(req: NextRequest) {
         Math.floor(Number(body.lowStockThreshold ?? 5) || 0)
       );
       const sortOrder = Math.floor(Number(body.sortOrder ?? 50) || 50);
+      const imageCheck = normalizeAddonImageUrl(body.imageUrl);
+      if (!imageCheck.valid) {
+        return NextResponse.json({ error: imageCheck.error }, { status: 400 });
+      }
 
       if (!name || name.length > 60) {
         return NextResponse.json({ error: "Valid item name (1–60 chars) is required." }, { status: 400 });
@@ -140,6 +145,7 @@ export async function POST(req: NextRequest) {
             name,
             sku,
             category,
+            imageUrl: imageCheck.value,
             unitPrice,
             depositAmount,
             trackLocker,
@@ -217,17 +223,23 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "DELETE_ITEM") {
-      const usedCount = await prisma.addonOrder.count({ where: { addonId: itemId } });
-      if (usedCount > 0) {
+      const heldCount = await prisma.addonOrder.count({
+        where: { addonId: itemId, depositStatus: "HELD" },
+      });
+      if (heldCount > 0) {
         return NextResponse.json(
           {
-            error: `Cannot delete '${existing.name}' because it appears in ${usedCount} past order(s). Disable it instead.`,
+            error: `Cannot delete '${existing.name}' because ${heldCount} active session(s) still hold a deposit on it. Return or settle the deposit first, or disable it instead.`,
           },
           { status: 400 }
         );
       }
 
       await prisma.$transaction(async (tx) => {
+        await tx.addonOrder.updateMany({
+          where: { addonId: itemId },
+          data: { addonId: null },
+        });
         await tx.addonCatalog.delete({ where: { id: itemId } });
         await tx.auditLog.create({
           data: {
@@ -236,7 +248,7 @@ export async function POST(req: NextRequest) {
             action: "DELETE",
             performedByUserId: user.userId,
             userRole: user.role,
-            details: `Deleted unused counter catalog item '${existing.name}'.`,
+            details: `Deleted counter catalog item '${existing.name}' (past order snapshots preserved).`,
           },
         });
       });
@@ -291,11 +303,21 @@ export async function POST(req: NextRequest) {
           ? Math.floor(Number(body.sortOrder) || 0)
           : existing.sortOrder;
 
+      let nextImageUrl = existing.imageUrl ?? null;
+      if (body.imageUrl !== undefined) {
+        const imageCheck = normalizeAddonImageUrl(body.imageUrl);
+        if (!imageCheck.valid) {
+          return NextResponse.json({ error: imageCheck.error }, { status: 400 });
+        }
+        nextImageUrl = imageCheck.value;
+      }
+
       const updated = await prisma.addonCatalog.update({
         where: { id: itemId },
         data: {
           name: nextName,
           sku: nextSku,
+          imageUrl: nextImageUrl,
           ...(body.category && ["RENTAL", "SALE", "DEPOSIT"].includes(body.category)
             ? { category: body.category }
             : {}),

@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { AddonCatalogItemDTO, getAddonStockStatus } from "@/lib/addon-presets";
+import { AddonItemThumbnail } from "@/components/admin/AddonItemPhoto";
 import { ThermalSlipData } from "@/components/admin/ThermalReceiptSlip";
 
 export interface PosTargetSession {
@@ -325,48 +326,65 @@ export default function CounterPosModal({
                           : "bg-white border-slate-200 hover:border-slate-300"
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-slate-900 truncate">
-                            {item.name}
-                          </div>
-                          <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                            <span
-                              className={`text-xs font-bold px-1.5 py-0.5 rounded ${
-                                item.category === "SALE"
-                                  ? "bg-emerald-50 text-emerald-700"
-                                  : item.category === "RENTAL"
-                                  ? "bg-indigo-50 text-indigo-700"
-                                  : "bg-amber-50 text-amber-800"
-                              }`}
-                            >
-                              {item.category}
-                            </span>
-                            {item.trackStock && (
+                      <div
+                        onClick={() => {
+                          if (!isOut && !atMax) setItemQty(item, qty + 1);
+                        }}
+                        className={`flex items-start gap-2.5 ${
+                          !isOut && !atMax ? "cursor-pointer" : ""
+                        }`}
+                      >
+                        <AddonItemThumbnail
+                          name={item.name}
+                          imageUrl={item.imageUrl}
+                          category={item.category}
+                          trackLocker={item.trackLocker}
+                          size="lg"
+                        />
+
+                        <div className="flex-1 min-w-0 flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-slate-900 truncate">
+                              {item.name}
+                            </div>
+                            <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
                               <span
-                                className={`text-xs font-bold px-1.5 py-0.5 rounded tabular-nums ${
-                                  stockStatus === "OUT"
-                                    ? "bg-rose-100 text-rose-700"
-                                    : stockStatus === "LOW"
-                                    ? "bg-amber-100 text-amber-800"
-                                    : "bg-slate-100 text-slate-600"
+                                className={`text-xs font-bold px-1.5 py-0.5 rounded ${
+                                  item.category === "SALE"
+                                    ? "bg-emerald-50 text-emerald-700"
+                                    : item.category === "RENTAL"
+                                    ? "bg-indigo-50 text-indigo-700"
+                                    : "bg-amber-50 text-amber-800"
                                 }`}
                               >
-                                {isOut ? "OUT" : `${item.stockQty} left`}
+                                {item.category}
                               </span>
+                              {item.trackStock && (
+                                <span
+                                  className={`text-xs font-bold px-1.5 py-0.5 rounded tabular-nums ${
+                                    stockStatus === "OUT"
+                                      ? "bg-rose-100 text-rose-700"
+                                      : stockStatus === "LOW"
+                                      ? "bg-amber-100 text-amber-800"
+                                      : "bg-slate-100 text-slate-600"
+                                  }`}
+                                >
+                                  {isOut ? "OUT" : `${item.stockQty} left`}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="text-right shrink-0">
+                            <div className="text-xs tabular-nums font-bold text-slate-900">
+                              ₹{unitTotal}
+                            </div>
+                            {item.depositAmount > 0 && (
+                              <div className="text-xs text-slate-500">
+                                +₹{item.depositAmount} dep
+                              </div>
                             )}
                           </div>
-                        </div>
-
-                        <div className="text-right shrink-0">
-                          <div className="text-xs tabular-nums font-bold text-slate-900">
-                            ₹{unitTotal}
-                          </div>
-                          {item.depositAmount > 0 && (
-                            <div className="text-xs text-slate-500">
-                              +₹{item.depositAmount} dep
-                            </div>
-                          )}
                         </div>
                       </div>
 

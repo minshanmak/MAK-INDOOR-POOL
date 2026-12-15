@@ -243,6 +243,7 @@ model AddonCatalog {
   name              String       @unique
   sku               String?
   category          String       @default("RENTAL") // RENTAL, SALE, DEPOSIT
+  imageUrl          String?
   unitPrice         Float        @default(0.0)
   depositAmount     Float        @default(0.0)
   trackLocker       Boolean      @default(false)

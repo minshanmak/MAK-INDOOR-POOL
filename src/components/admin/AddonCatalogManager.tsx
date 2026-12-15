@@ -15,8 +15,10 @@ import {
   AddonCatalogItemDTO,
   AddonCategory,
   getAddonStockStatus,
+  normalizeAddonImageUrl,
   POOL_ADDON_PRESETS,
 } from "@/lib/addon-presets";
+import { AddonItemThumbnail, AddonPhotoField } from "@/components/admin/AddonItemPhoto";
 
 interface AddonCatalogManagerProps {
   addonCatalog: AddonCatalogItemDTO[];
@@ -28,6 +30,7 @@ const EMPTY_FORM = {
   name: "",
   sku: "",
   category: "RENTAL" as AddonCategory,
+  imageUrl: "",
   unitPrice: 80,
   depositAmount: 0,
   trackLocker: false,
@@ -98,10 +101,15 @@ export default function AddonCatalogManager({
     [addonCatalog]
   );
 
-  const handleCreate = async (override?: typeof EMPTY_FORM) => {
-    const source = override || newAddon;
+  const handleCreate = async (override?: Partial<typeof EMPTY_FORM> & { name: string }) => {
+    const source = override ? { ...EMPTY_FORM, ...override } : newAddon;
     if (!source.name.trim()) {
       onFeedback({ type: "error", msg: "Enter an item name before adding to catalog." });
+      return;
+    }
+    const imgCheck = normalizeAddonImageUrl(source.imageUrl);
+    if (!imgCheck.valid) {
+      onFeedback({ type: "error", msg: imgCheck.error || "Invalid item photo." });
       return;
     }
     setSaving(true);
@@ -110,7 +118,11 @@ export default function AddonCatalogManager({
       const res = await fetch("/api/admin/addons", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "CREATE_ITEM", ...source }),
+        body: JSON.stringify({
+          action: "CREATE_ITEM",
+          ...source,
+          imageUrl: imgCheck.value,
+        }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to add item");
@@ -131,6 +143,7 @@ export default function AddonCatalogManager({
       name: item.name,
       sku: item.sku || "",
       category: item.category,
+      imageUrl: item.imageUrl || "",
       unitPrice: item.unitPrice,
       depositAmount: item.depositAmount,
       trackLocker: Boolean(item.trackLocker),
@@ -146,6 +159,11 @@ export default function AddonCatalogManager({
       onFeedback({ type: "error", msg: "Item name cannot be empty." });
       return;
     }
+    const imgCheck = normalizeAddonImageUrl(editForm.imageUrl);
+    if (!imgCheck.valid) {
+      onFeedback({ type: "error", msg: imgCheck.error || "Invalid item photo." });
+      return;
+    }
     setSaving(true);
     onFeedback(null);
     try {
@@ -156,6 +174,7 @@ export default function AddonCatalogManager({
           action: "UPDATE_ITEM",
           itemId,
           ...editForm,
+          imageUrl: imgCheck.value,
         }),
       });
       const json = await res.json();
@@ -282,6 +301,7 @@ export default function AddonCatalogManager({
                         name: `${preset.name} (Copy)`,
                         sku: preset.sku,
                         category: preset.category,
+                        imageUrl: "",
                         unitPrice: preset.unitPrice,
                         depositAmount: preset.depositAmount,
                         trackLocker: preset.trackLocker,
@@ -394,6 +414,15 @@ export default function AddonCatalogManager({
             />
           </div>
         </div>
+
+        {/* Item Photo (Optional) */}
+        <AddonPhotoField
+          name={newAddon.name}
+          category={newAddon.category}
+          trackLocker={newAddon.trackLocker}
+          value={newAddon.imageUrl}
+          onChange={(nextUrl) => setNewAddon({ ...newAddon, imageUrl: nextUrl })}
+        />
 
         {/* Stock & Locker Options */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
@@ -600,6 +629,15 @@ export default function AddonCatalogManager({
                       </div>
                     </div>
 
+                    <AddonPhotoField
+                      name={editForm.name}
+                      category={editForm.category}
+                      trackLocker={editForm.trackLocker}
+                      value={editForm.imageUrl}
+                      onChange={(nextUrl) => setEditForm({ ...editForm, imageUrl: nextUrl })}
+                      compact
+                    />
+
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-3">
                         <label className="inline-flex items-center gap-1.5 font-medium text-slate-700 cursor-pointer">
@@ -676,8 +714,16 @@ export default function AddonCatalogManager({
                   </div>
                 ) : (
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <AddonItemThumbnail
+                        name={item.name}
+                        imageUrl={item.imageUrl}
+                        category={item.category}
+                        trackLocker={item.trackLocker}
+                        size="md"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-semibold text-slate-900 text-sm">{item.name}</span>
                         {item.sku && (
                           <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-600 tabular-nums uppercase">
@@ -726,6 +772,7 @@ export default function AddonCatalogManager({
                       <div className="text-xs text-slate-500 mt-1 tabular-nums">
                         Fee: ₹{item.unitPrice}, Refundable deposit: ₹{item.depositAmount}
                         {item.depositAmount > 0 && `, Total collected: ₹${item.unitPrice + item.depositAmount}`}
+                      </div>
                       </div>
                     </div>
 
