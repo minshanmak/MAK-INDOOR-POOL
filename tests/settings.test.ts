@@ -16,6 +16,7 @@ import {
   calculatePublicOverstay,
   resolvePricingConfig,
 } from "@/lib/pricing";
+import { parseFaqItems, validateFaqListPayload } from "@/lib/default-faqs";
 
 const mockGetCurrentUser = vi.fn();
 
@@ -325,5 +326,39 @@ describe("System Settings Validation & Diagnostics", () => {
     expect(isValidGalleryImageUrl("/images/pool.jpg")).toBe(true);
     expect(isValidGalleryImageUrl("ftp://invalid.com/a.jpg")).toBe(false);
     expect(isValidGalleryImageUrl("not a url")).toBe(false);
+  });
+
+  it("validates, normalizes, and falls back safely for configurable FAQ lists", () => {
+    const validFaqJson = JSON.stringify([
+      {
+        id: "faq-custom-1",
+        category: "BOOKING",
+        question: "  Is parking available? ",
+        answer: "  Yes, free covered parking is available outside the pool.  ",
+      },
+    ]);
+
+    const parsedCheck = validateFaqListPayload(validFaqJson);
+    expect(parsedCheck.valid).toBe(true);
+    expect(parsedCheck.items?.[0].question).toBe("Is parking available?");
+
+    const invalidCheck = validateFaqListPayload([]);
+    expect(invalidCheck.valid).toBe(false);
+    expect(invalidCheck.error).toMatch(/at least 1 FAQ/i);
+
+    const invalidCategory = validateFaqListPayload([
+      { id: "x", category: "UNKNOWN", question: "Valid Q?", answer: "Valid answer text." },
+    ]);
+    expect(invalidCategory.valid).toBe(false);
+
+    const settingsResult = validateSettingsPayload({ faqData: validFaqJson });
+    expect(settingsResult.error).toBeUndefined();
+    expect(settingsResult.data?.faqData).toBe(parsedCheck.serialized);
+
+    const badSettings = validateSettingsPayload({ faqData: "not-json" });
+    expect(badSettings.error).toMatch(/valid JSON/i);
+
+    expect(parseFaqItems(null).length).toBe(7);
+    expect(parseFaqItems(parsedCheck.serialized).length).toBe(1);
   });
 });

@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import {
+  buildFaqTemplateParamsFromSettings,
+  getDefaultFaqs,
+  parseFaqItems,
+} from "@/lib/default-faqs";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +13,11 @@ export async function GET() {
     const settings = await prisma.poolSetting.findUnique({
       where: { id: "singleton_settings" },
     });
+
+    const faqs = parseFaqItems(
+      settings?.faqData,
+      buildFaqTemplateParamsFromSettings(settings)
+    );
 
     return NextResponse.json({
       maxCapacity: settings?.maxCapacity ?? 25,
@@ -29,6 +39,7 @@ export async function GET() {
       cancellationCutoffHours: settings?.cancellationCutoffHours ?? 12,
       rescheduleCutoffHours: settings?.rescheduleCutoffHours ?? 6,
       receiptFooter: settings?.receiptFooter || null,
+      faqs,
     });
   } catch (err: any) {
     console.error("Error fetching pool config:", err);
@@ -52,6 +63,7 @@ export async function GET() {
       cancellationCutoffHours: 12,
       rescheduleCutoffHours: 6,
       receiptFooter: null,
+      faqs: getDefaultFaqs(),
     });
   }
 }

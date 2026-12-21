@@ -15,6 +15,7 @@ import {
   Eye,
   FileJson,
   FileSpreadsheet,
+  HelpCircle,
   Images,
   IndianRupee,
   MoveDown,
@@ -34,6 +35,7 @@ import {
 } from "lucide-react";
 import AuditLogsView from "@/components/admin/AuditLogsView";
 import AddonCatalogManager from "@/components/admin/AddonCatalogManager";
+import FaqSettingsManager from "@/components/admin/FaqSettingsManager";
 import { ThermalReceiptPaper } from "@/components/admin/ThermalReceiptSlip";
 import {
   calculateBookingPrice,
@@ -47,6 +49,12 @@ import {
   GalleryPhotoItem,
   parseGalleryPhotos,
 } from "@/lib/default-gallery";
+import {
+  buildFaqTemplateParamsFromSettings,
+  DEFAULT_FAQS,
+  FaqItem,
+  parseFaqItems,
+} from "@/lib/default-faqs";
 import {
   DEFAULT_RECEIPT_FOOTER,
   GatewayDiagnostics,
@@ -80,6 +88,7 @@ interface PoolSettingsForm {
   rescheduleCutoffHours: number;
   receiptFooter: string;
   galleryData: string;
+  faqData: string;
 }
 
 const DEFAULT_SETTINGS: PoolSettingsForm = {
@@ -103,6 +112,7 @@ const DEFAULT_SETTINGS: PoolSettingsForm = {
   rescheduleCutoffHours: 6,
   receiptFooter: "",
   galleryData: JSON.stringify(DEFAULT_GALLERY_PHOTOS),
+  faqData: JSON.stringify(DEFAULT_FAQS),
 };
 
 const SAMPLE_SLIP = {
@@ -163,6 +173,9 @@ function normalizeLoadedSettings(raw: any): PoolSettingsForm {
     ),
     receiptFooter: src.receiptFooter || "",
     galleryData: src.galleryData || JSON.stringify(parseGalleryPhotos(src.galleryData)),
+    faqData:
+      src.faqData ||
+      JSON.stringify(parseFaqItems(src.faqData, buildFaqTemplateParamsFromSettings(src))),
   };
 }
 
@@ -187,6 +200,7 @@ export default function AdminSettingsPage() {
 
   // Public Gallery Studio State
   const [galleryPhotos, setGalleryPhotos] = useState<GalleryPhotoItem[]>(DEFAULT_GALLERY_PHOTOS);
+  const [faqItems, setFaqItems] = useState<FaqItem[]>(DEFAULT_FAQS);
   const [galleryFilter, setGalleryFilter] = useState<string>("ALL");
   const [confirmResetGallery, setConfirmResetGallery] = useState(false);
   const [confirmDeletePhotoId, setConfirmDeletePhotoId] = useState<string | null>(null);
@@ -223,9 +237,15 @@ export default function AdminSettingsPage() {
       }
       const normalized = normalizeLoadedSettings(json.settings);
       const parsedPhotos = parseGalleryPhotos(json.settings?.galleryData);
+      const parsedFaqs = parseFaqItems(
+        json.settings?.faqData,
+        buildFaqTemplateParamsFromSettings(json.settings)
+      );
       normalized.galleryData = JSON.stringify(parsedPhotos);
+      normalized.faqData = JSON.stringify(parsedFaqs);
       setSettings(normalized);
       setGalleryPhotos(parsedPhotos);
+      setFaqItems(parsedFaqs);
       setSavedSnapshot(JSON.stringify(normalized));
       if (json.gatewayStatus) {
         setGatewayStatus(json.gatewayStatus);
@@ -313,6 +333,7 @@ export default function AdminSettingsPage() {
       const payload = {
         ...settings,
         galleryData: JSON.stringify(galleryPhotos),
+        faqData: JSON.stringify(faqItems),
       };
       const res = await fetch("/api/admin/settings", {
         method: "POST",
@@ -325,9 +346,15 @@ export default function AdminSettingsPage() {
       }
       const normalized = normalizeLoadedSettings(json.settings);
       const parsedPhotos = parseGalleryPhotos(json.settings?.galleryData);
+      const parsedFaqs = parseFaqItems(
+        json.settings?.faqData,
+        buildFaqTemplateParamsFromSettings(json.settings)
+      );
       normalized.galleryData = JSON.stringify(parsedPhotos);
+      normalized.faqData = JSON.stringify(parsedFaqs);
       setSettings(normalized);
       setGalleryPhotos(parsedPhotos);
+      setFaqItems(parsedFaqs);
       setSavedSnapshot(JSON.stringify(normalized));
       setFeedback({ type: "success", msg: "System settings saved and applied live." });
     } catch (err: any) {
@@ -342,6 +369,7 @@ export default function AdminSettingsPage() {
     const restored: PoolSettingsForm = JSON.parse(savedSnapshot);
     setSettings(restored);
     setGalleryPhotos(parseGalleryPhotos(restored.galleryData));
+    setFaqItems(parseFaqItems(restored.faqData, buildFaqTemplateParamsFromSettings(restored)));
     setFeedback(null);
   };
 
@@ -354,7 +382,15 @@ export default function AdminSettingsPage() {
     }
   };
 
-  // Gallery Handlers
+  // Gallery & FAQ Handlers
+  const syncFaqs = (nextFaqs: FaqItem[]) => {
+    setFaqItems(nextFaqs);
+    setSettings((prev) => ({
+      ...prev,
+      faqData: JSON.stringify(nextFaqs),
+    }));
+  };
+
   const syncGallery = (newPhotos: GalleryPhotoItem[]) => {
     setGalleryPhotos(newPhotos);
     setSettings((prev) => ({
@@ -537,6 +573,13 @@ export default function AdminSettingsPage() {
       desc: "Homepage showcase photos",
       icon: Images,
       badge: String(galleryPhotos.length),
+    },
+    {
+      id: "faqs",
+      label: "Public FAQs",
+      desc: "Homepage questions & answers",
+      icon: HelpCircle,
+      badge: String(faqItems.length),
     },
     { id: "system", label: "Maintenance & Backup", desc: "Downtime lock, exports and audit", icon: ShieldCheck },
   ];
@@ -1708,7 +1751,17 @@ export default function AdminSettingsPage() {
             </div>
           )}
 
-          {/* 8. Maintenance, Backup & Audit */}
+          {/* 8. Public FAQs */}
+          {activeSection === "faqs" && (
+            <FaqSettingsManager
+              faqs={faqItems}
+              defaultParams={buildFaqTemplateParamsFromSettings(settings)}
+              onChange={syncFaqs}
+              onFeedback={setFeedback}
+            />
+          )}
+
+          {/* 9. Maintenance, Backup & Audit */}
           {activeSection === "system" && (
             <div className="space-y-6">
               {/* Maintenance Lockout */}

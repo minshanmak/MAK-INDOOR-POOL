@@ -1,3 +1,5 @@
+import { validateFaqListPayload } from "@/lib/default-faqs";
+
 export const DEFAULT_RECEIPT_FOOTER =
   "Shower mandatory before pool entry.\nThank you for visiting M.A.K Pool!";
 
@@ -55,6 +57,7 @@ export interface SettingsValidationResult {
     rescheduleCutoffHours: number;
     receiptFooter: string | null;
     galleryData?: string;
+    faqData?: string;
   };
   changedFields?: string[];
 }
@@ -295,6 +298,15 @@ export function validateSettingsPayload(
         : JSON.stringify(body.galleryData)
       : existing?.galleryData ?? undefined;
 
+  let faqData: string | undefined = existing?.faqData ?? undefined;
+  if (body.faqData !== undefined && body.faqData !== null && body.faqData !== "") {
+    const faqValidation = validateFaqListPayload(body.faqData);
+    if (!faqValidation.valid || !faqValidation.serialized) {
+      return { error: faqValidation.error || "Invalid FAQ list data." };
+    }
+    faqData = faqValidation.serialized;
+  }
+
   const data = {
     poolName,
     address,
@@ -316,6 +328,7 @@ export function validateSettingsPayload(
     rescheduleCutoffHours,
     receiptFooter,
     galleryData,
+    faqData,
   };
 
   const trackKeys: (keyof typeof data)[] = [
@@ -339,6 +352,7 @@ export function validateSettingsPayload(
     "maintenanceMessage",
     "receiptFooter",
     "galleryData",
+    "faqData",
   ];
 
   const changedFields = trackKeys.filter((k) => {
@@ -393,6 +407,7 @@ export type SettingsSection =
   | "addons"
   | "receipts"
   | "gallery"
+  | "faqs"
   | "system";
 
 export interface SettingsSectionValidation {
@@ -518,6 +533,7 @@ export function getSettingsValidationMap(s: {
     addons: false,
     receipts: receiptFooterInvalid,
     gallery: false,
+    faqs: false,
     system: maintenanceMessageInvalid,
   };
 

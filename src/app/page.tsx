@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { DEFAULT_GALLERY_PHOTOS, GalleryPhotoItem } from "@/lib/default-gallery";
+import { FAQ_CATEGORIES, FaqItem, getDefaultFaqs } from "@/lib/default-faqs";
 import {
   DEFAULT_FACILITY_BRANDING,
   toTelHref,
@@ -57,6 +58,7 @@ export default function HomePage() {
   // FAQ State
   const [faqCategory, setFaqCategory] = useState("ALL");
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const [customFaqs, setCustomFaqs] = useState<FaqItem[] | null>(null);
 
   // Contact Form State
   const [contactForm, setContactForm] = useState({
@@ -132,6 +134,9 @@ export default function HomePage() {
             contactPhone: cfg.contactPhone || DEFAULT_FACILITY_BRANDING.contactPhone,
             contactEmail: cfg.contactEmail || DEFAULT_FACILITY_BRANDING.contactEmail,
           });
+          if (Array.isArray(cfg.faqs) && cfg.faqs.length > 0) {
+            setCustomFaqs(cfg.faqs);
+          }
         }
       })
       .catch(() => {});
@@ -178,47 +183,21 @@ export default function HomePage() {
     : publicTotalPrice;
   const balanceAtCounter = Math.max(0, totalPrice - advanceRequired);
 
-  // FAQ Data
-  const faqs = [
-    {
-      category: "SESSIONS",
-      q: "What is the difference between Public Swimming and Exclusive Family Booking?",
-      a: `Public Swimming (${publicHoursLabel}) is open to individual visitors and charges ₹${poolPricing.publicRate}/person/hour with shared pool access (max ${poolCapacity} swimmers). Exclusive Family Booking (${fullHoursLabel} full day & evening) reserves the entire pool 100% exclusively for your group (₹${poolPricing.familyBaseRate.toLocaleString("en-IN")}/hr up to ${poolPricing.familyBaseGuests} persons, +₹${poolPricing.familyExtraRate}/hr for extra guests). No strangers or outside swimmers are admitted during family slots.`,
-    },
-    {
-      category: "SESSIONS",
-      q: "Is access to the Kids Pool included in my booking?",
-      a: "Yes, access to both the Main Pool and the shallow Kids Pool is completely included with every booking at no extra cost. Whether you book a Public Swimming pass or an Exclusive Family session, your family has full access to the Kids Pool (adult supervision is required for children under 12).",
-    },
-    {
-      category: "PRICING",
-      q: "How much advance payment is required for family bookings?",
-      a: `A flat advance of ₹${poolPricing.familyAdvanceAmount.toLocaleString("en-IN")} is required at the time of online reservation to hold and lock your slot (held for ${poolPricing.holdTtlMinutes} minutes during checkout). The remaining balance can be paid upon arrival at the pool counter via Cash or UPI.`,
-    },
-    {
-      category: "BOOKING",
-      q: "Can I reschedule my booking if my plans change?",
-      a:
-        poolPricing.rescheduleCutoffHours === 0
-          ? "Yes! You can reschedule your booking online anytime before your confirmed start time without any fee, as long as another slot is available."
-          : `Yes! You can reschedule your booking online up to ${poolPricing.rescheduleCutoffHours} hour${poolPricing.rescheduleCutoffHours === 1 ? "" : "s"} before your confirmed start time without any fee, as long as another slot is available.`,
-    },
-    {
-      category: "SAFETY",
-      q: "Are swimming costumes / outfits provided or required?",
-      a: "Proper synthetic or nylon swimwear (swimsuits, swim trunks, rashguards, burkinis) is mandatory for water hygiene. We also have sanitized rental costumes and swimming caps available at the reception counter for a nominal fee.",
-    },
-    {
-      category: "SAFETY",
-      q: "Is the pool deep? Is it safe for non-swimmers and toddlers?",
-      a: "The pool features a gradual slope from a shallow 2.5 ft entry zone (ideal for children and beginners) up to 5 ft in the deep section. Flotation rings and kids life jackets are provided free of charge.",
-    },
-    {
-      category: "SAFETY",
-      q: "How clean is the water?",
-      a: "We maintain hospital-grade water hygiene with continuous sand filtration and UV sterilizers. Our duty staff tests and logs the pH (7.2–7.6) and chlorine levels twice daily before shifts begin.",
-    },
-  ];
+  // FAQ Data (uses Admin-configured FAQs when saved, else dynamic defaults)
+  const faqs =
+    customFaqs ??
+    getDefaultFaqs({
+      publicHoursLabel,
+      fullHoursLabel,
+      publicRate: poolPricing.publicRate,
+      poolCapacity,
+      familyBaseRate: poolPricing.familyBaseRate,
+      familyBaseGuests: poolPricing.familyBaseGuests,
+      familyExtraRate: poolPricing.familyExtraRate,
+      familyAdvanceAmount: poolPricing.familyAdvanceAmount,
+      holdTtlMinutes: poolPricing.holdTtlMinutes,
+      rescheduleCutoffHours: poolPricing.rescheduleCutoffHours,
+    });
 
   const filteredFaqs =
     faqCategory === "ALL"
@@ -1255,17 +1234,14 @@ export default function HomePage() {
 
           {/* FAQ Category Filters */}
           <div className="flex flex-wrap items-center justify-center gap-1.5 pt-3">
-            {[
-              { id: "ALL", label: "All Questions" },
-              { id: "SESSIONS", label: "Sessions & Timing" },
-              { id: "PRICING", label: "Pricing & Advance" },
-              { id: "BOOKING", label: "Booking & Rescheduling" },
-              { id: "SAFETY", label: "Safety & Hygiene" },
-            ].map((cat) => (
+            {FAQ_CATEGORIES.map((cat) => (
               <button
                 key={cat.id}
                 type="button"
-                onClick={() => setFaqCategory(cat.id)}
+                onClick={() => {
+                  setFaqCategory(cat.id);
+                  setOpenFaqIndex(0);
+                }}
                 className={`px-3 py-1 rounded-full text-xs font-semibold transition ${faqCategory === cat.id
                   ? "bg-[#0284C7] text-white font-bold shadow-sm"
                   : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
@@ -1283,7 +1259,7 @@ export default function HomePage() {
             const isOpen = openFaqIndex === index;
             return (
               <div
-                key={faq.q}
+                key={faq.id}
                 className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm transition-all"
               >
                 <button
@@ -1291,15 +1267,15 @@ export default function HomePage() {
                   onClick={() => setOpenFaqIndex(isOpen ? null : index)}
                   className="w-full text-left px-5 py-4 flex items-center justify-between gap-4 font-bold text-xs sm:text-sm text-slate-900 hover:text-[#0284C7] transition-colors"
                 >
-                  <span>{faq.q}</span>
+                  <span>{faq.question}</span>
                   <ChevronDown
                     className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${isOpen ? "rotate-180 text-[#0284C7]" : ""
                       }`}
                   />
                 </button>
                 {isOpen && (
-                  <div className="px-5 pb-4 text-xs text-slate-600 leading-relaxed border-t border-slate-100 pt-3">
-                    {faq.a}
+                  <div className="px-5 pb-4 text-xs text-slate-600 leading-relaxed border-t border-slate-100 pt-3 whitespace-pre-line">
+                    {faq.answer}
                   </div>
                 )}
               </div>
