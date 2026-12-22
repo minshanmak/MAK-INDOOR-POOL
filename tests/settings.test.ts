@@ -485,4 +485,21 @@ describe("System Settings Validation & Diagnostics", () => {
       await fs.unlink(path.join(process.cwd(), "uploads", "videos", uploadedFilename)).catch(() => {});
     }
   });
+
+  it("reports TEXTBEE SMS gateway diagnostics accurately", () => {
+    const prevProvider = process.env.SMS_PROVIDER;
+    const prevKey = process.env.TEXTBEE_API_KEY;
+    try {
+      process.env.SMS_PROVIDER = "TEXTBEE";
+      process.env.TEXTBEE_API_KEY = "";
+      expect(getGatewayDiagnostics().smsProvider).toBe("TEXTBEE");
+      expect(getGatewayDiagnostics().smsConfigured).toBe(false);
+
+      process.env.TEXTBEE_API_KEY = "tb_live_key";
+      expect(getGatewayDiagnostics().smsConfigured).toBe(true);
+    } finally {
+      process.env.SMS_PROVIDER = prevProvider;
+      process.env.TEXTBEE_API_KEY = prevKey;
+    }
+  });
 });

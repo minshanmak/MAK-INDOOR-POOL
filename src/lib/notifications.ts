@@ -117,8 +117,8 @@ export function buildBookingCancellationText(
     refundInfo?.approvedAmount !== undefined && refundInfo.approvedAmount > 0
       ? `Refund Status: Approved (₹${refundInfo.approvedAmount})\n_Refund will be credited back via original payment mode / at counter._`
       : refundInfo?.status === "REJECTED" || refundInfo?.approvedAmount === 0
-      ? `Refund Status: Non-refundable / ₹0 (Late Cancellation)`
-      : `Refund Status: Under management review`;
+        ? `Refund Status: Non-refundable / ₹0 (Late Cancellation)`
+        : `Refund Status: Under management review`;
 
   const reasonLine = refundInfo?.reason ? `Reason: ${refundInfo.reason}\n` : "";
 
@@ -256,7 +256,7 @@ export class NotificationService {
   }
 
   /**
-   * Real SMS Gateway Dispatcher (Fast2SMS or Twilio)
+   * Real SMS Gateway Dispatcher (Fast2SMS, TextBee, or Twilio)
    */
   private async dispatchSms(params: SendNotificationParams): Promise<string> {
     const smsProvider = this.getProvider("SMS");
@@ -348,7 +348,56 @@ export class NotificationService {
       return data.request_id || `fast2sms_${Date.now()}`;
     }
 
-    // 2. Twilio SMS (Optional alternative)
+    // 2. TextBee Android SMS Gateway (uses counter Android phone + SIM via textbee.dev)
+    if (smsProvider === "TEXTBEE") {
+      const apiKey = (process.env.TEXTBEE_API_KEY || "").trim();
+      if (!apiKey) {
+        throw new Error("TEXTBEE_API_KEY environment variable is not set.");
+      }
+      if (!messageText) {
+        throw new Error("SMS message text is empty.");
+      }
+
+      const deviceId = (process.env.TEXTBEE_DEVICE_ID || "").trim();
+      const baseUrl = (process.env.TEXTBEE_BASE_URL || "https://api.textbee.dev")
+        .trim()
+        .replace(/\/+$/, "");
+      const rawRecipient = String(params.recipient || "").trim();
+      const formattedPhone = rawRecipient.startsWith("+")
+        ? rawRecipient.replace(/[^\d+]/g, "")
+        : `+91${cleanPhone}`;
+
+      const requestBody: Record<string, any> = {
+        recipients: [formattedPhone],
+        message: messageText,
+        ...(deviceId ? { deviceId } : {}),
+      };
+
+      const res = await fetch(`${baseUrl}/api/v1/gateway/send-sms`, {
+        method: "POST",
+        headers: {
+          "x-api-key": apiKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(requestBody),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.success === false) {
+        const errText = Array.isArray(data?.message)
+          ? data.message.join(", ")
+          : data?.message || data?.error;
+        throw new Error(errText || `TextBee SMS dispatch failed (${res.status})`);
+      }
+      return (
+        data?.data?._id ||
+        data?.data?.smsBatchId ||
+        data?.id ||
+        data?.messageId ||
+        `textbee_${Date.now()}`
+      );
+    }
+
+    // 3. Twilio SMS (Optional alternative)
     if (smsProvider === "TWILIO") {
       const accountSid = (process.env.TWILIO_ACCOUNT_SID || "").trim();
       const authToken = (process.env.TWILIO_AUTH_TOKEN || "").trim();

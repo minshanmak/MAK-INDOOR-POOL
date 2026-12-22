@@ -396,6 +396,7 @@ export function getGatewayDiagnostics(): GatewayDiagnostics {
 
   const smsConfigured =
     (smsProvider === "FAST2SMS" && Boolean(process.env.FAST2SMS_API_KEY)) ||
+    (smsProvider === "TEXTBEE" && Boolean((process.env.TEXTBEE_API_KEY || "").trim())) ||
     (smsProvider === "TWILIO" &&
       Boolean(
         process.env.TWILIO_ACCOUNT_SID &&

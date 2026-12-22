@@ -782,6 +782,70 @@ describe("System Remediation Regressions", () => {
     }
   });
 
+  it("dispatches booking confirmation SMS via TextBee Android gateway and rejects missing TEXTBEE_API_KEY", async () => {
+    const prevSmsProvider = process.env.SMS_PROVIDER;
+    const prevTextbeeKey = process.env.TEXTBEE_API_KEY;
+    const prevTextbeeDevice = process.env.TEXTBEE_DEVICE_ID;
+    const prevTextbeeBase = process.env.TEXTBEE_BASE_URL;
+    const testPhone = "9800099113";
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    try {
+      process.env.SMS_PROVIDER = "TEXTBEE";
+      process.env.TEXTBEE_API_KEY = "";
+
+      const missingRes = await notificationService.send({
+        recipient: testPhone,
+        channel: "SMS",
+        templateName: "BOOKING_CONFIRMATION_SMS",
+        payload: { message: "Booking Confirmed! Pass MAK-1" },
+      });
+      expect(missingRes.success).toBe(false);
+      expect(missingRes.error).toContain("TEXTBEE_API_KEY");
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      process.env.TEXTBEE_API_KEY = "tb_key_123";
+      process.env.TEXTBEE_DEVICE_ID = "dev_android_1";
+      process.env.TEXTBEE_BASE_URL = "";
+
+      fetchSpy.mockImplementation(async () =>
+        new Response(
+          JSON.stringify({ success: true, data: { _id: "tb_batch_99" } }),
+          { status: 201, headers: { "Content-Type": "application/json" } }
+        )
+      );
+
+      const okRes = await notificationService.send({
+        recipient: testPhone,
+        channel: "SMS",
+        templateName: "BOOKING_CONFIRMATION_SMS",
+        payload: { message: "Booking Confirmed! Pass MAK-1" },
+      });
+      expect(okRes.success).toBe(true);
+      expect(okRes.messageId).toBe("tb_batch_99");
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      const [calledUrl, calledInit] = fetchSpy.mock.calls[0];
+      expect(calledUrl).toBe("https://api.textbee.dev/api/v1/gateway/send-sms");
+      const reqHeaders = (calledInit as RequestInit).headers as Record<string, string>;
+      expect(reqHeaders["x-api-key"]).toBe("tb_key_123");
+      expect(JSON.parse(String((calledInit as RequestInit).body))).toEqual({
+        recipients: [`+91${testPhone}`],
+        message: "Booking Confirmed! Pass MAK-1",
+        deviceId: "dev_android_1",
+      });
+    } finally {
+      fetchSpy.mockRestore();
+      process.env.SMS_PROVIDER = prevSmsProvider;
+      process.env.TEXTBEE_API_KEY = prevTextbeeKey;
+      process.env.TEXTBEE_DEVICE_ID = prevTextbeeDevice;
+      process.env.TEXTBEE_BASE_URL = prevTextbeeBase;
+      await prisma.notificationLog.deleteMany({
+        where: { recipient: { in: [testPhone, `+91${testPhone}`] } },
+      });
+    }
+  });
+
   it("verifies Phone.Email userJsonUrl securely and blocks SSRF or non-Indian numbers", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     try {
