@@ -36,4 +36,8 @@ dev.db
 *.tsbuildinfo
 next-env.d.ts
 
+# Neon
 .neon
+
+# Runtime user uploads
+/uploads/

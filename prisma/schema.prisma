@@ -78,6 +78,7 @@ model PoolSetting {
   receiptFooter           String?
   galleryData             String?
   faqData                 String?
+  siteMediaData           String?
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
 }

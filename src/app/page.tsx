@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { DEFAULT_GALLERY_PHOTOS, GalleryPhotoItem } from "@/lib/default-gallery";
 import { FAQ_CATEGORIES, FaqItem, getDefaultFaqs } from "@/lib/default-faqs";
+import { DEFAULT_SITE_MEDIA, getYouTubeEmbedUrl, SiteMediaConfig } from "@/lib/site-media";
 import {
   DEFAULT_FACILITY_BRANDING,
   toTelHref,
@@ -74,6 +75,7 @@ export default function HomePage() {
 
   // Dynamic Gallery Photos & Pool Settings State from Server
   const [galleryPhotos, setGalleryPhotos] = useState<GalleryPhotoItem[]>(DEFAULT_GALLERY_PHOTOS);
+  const [siteMedia, setSiteMedia] = useState<SiteMediaConfig>(DEFAULT_SITE_MEDIA);
   const [poolCapacity, setPoolCapacity] = useState<number>(25);
   const [poolPricing, setPoolPricing] = useState({
     publicRate: 150,
@@ -136,6 +138,9 @@ export default function HomePage() {
           });
           if (Array.isArray(cfg.faqs) && cfg.faqs.length > 0) {
             setCustomFaqs(cfg.faqs);
+          }
+          if (cfg.siteMedia) {
+            setSiteMedia({ ...DEFAULT_SITE_MEDIA, ...cfg.siteMedia });
           }
         }
       })
@@ -244,16 +249,16 @@ export default function HomePage() {
       >
         {/* Background Video (Real M.A.K Indoor Pool Footage) - Crystal Clear High Vibrancy */}
         <video
+          key={siteMedia.heroVideoUrl}
+          src={siteMedia.heroVideoUrl}
           autoPlay
           muted
           loop
           playsInline
           preload="auto"
-          poster="/images/hero-video-poster.jpg"
+          poster={siteMedia.heroPosterUrl}
           className="absolute inset-0 w-full h-full object-cover object-center brightness-[1.02] contrast-[1.03] saturate-[1.05] will-change-transform transform-gpu select-none pointer-events-none"
-        >
-          <source src="/videos/hero-bg.mp4" type="video/mp4" />
-        </video>
+        />
 
         {/* Minimal Gradient Scrim (Keeps pool water crystal clear & vibrant while ensuring text contrast) */}
         <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/15 to-slate-950/75 pointer-events-none" />
@@ -438,25 +443,29 @@ export default function HomePage() {
         <div className="absolute right-0 top-1/2 -translate-y-1/2 w-[500px] h-[400px] bg-gradient-to-l from-sky-200/40 via-sky-100/20 to-transparent rounded-full blur-3xl pointer-events-none -z-0" />
 
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          {/* Left Column: Image with Play Button */}
+          {/* Left Column: Continuous Auto-Playing Facility Video */}
           <div className="lg:col-span-6 relative">
-            <div className="relative rounded-3xl overflow-hidden shadow-md border border-white aspect-[16/10] group">
-              <img
-                src="https://images.unsplash.com/photo-1576013551627-0cc20b96c2a7?auto=format&fit=crop&w=1200&q=80"
-                alt="M.A.K Indoor Pool Facility"
-                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-              />
-              <div className="absolute inset-0 bg-slate-900/20 group-hover:bg-slate-900/10 transition-colors" />
-
-              {/* Circular Play Button in Center */}
-              <button
-                type="button"
-                onClick={() => setIsPlayingVideo(true)}
-                className="absolute inset-0 m-auto w-14 h-14 rounded-full bg-white/95 hover:bg-white text-slate-900 flex items-center justify-center shadow-2xl transition-transform hover:scale-110 active:scale-95"
-                aria-label="Play pool showcase video"
-              >
-                <Play className="w-5 h-5 fill-slate-900 translate-x-0.5" />
-              </button>
+            <div className="relative rounded-3xl overflow-hidden shadow-md border border-white aspect-[16/10] bg-slate-950">
+              {getYouTubeEmbedUrl(siteMedia.aboutVideoUrl, { mutedLoop: true }) ? (
+                <iframe
+                  src={getYouTubeEmbedUrl(siteMedia.aboutVideoUrl, { mutedLoop: true })!}
+                  title="M.A.K Indoor Pool Tour Video"
+                  allow="autoplay; encrypted-media; picture-in-picture"
+                  allowFullScreen
+                  className="w-full h-full border-0"
+                />
+              ) : (
+                <video
+                  key={siteMedia.aboutVideoUrl}
+                  src={siteMedia.aboutVideoUrl}
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  controls
+                  className="w-full h-full object-cover"
+                />
+              )}
             </div>
           </div>
 
@@ -633,7 +642,7 @@ export default function HomePage() {
             <div className="space-y-3.5">
               <div className="relative aspect-[16/10] rounded-2xl overflow-hidden shadow-sm">
                 <img
-                  src="https://images.unsplash.com/photo-1576013551627-0cc20b96c2a7?auto=format&fit=crop&w=1200&q=80"
+                  src={siteMedia.mainPoolPhotoUrl}
                   alt="M.A.K Main Indoor Pool"
                   className="w-full h-full object-cover"
                 />
@@ -680,7 +689,7 @@ export default function HomePage() {
             <div className="space-y-3.5">
               <div className="relative aspect-[16/10] rounded-2xl overflow-hidden shadow-sm">
                 <img
-                  src="https://images.unsplash.com/photo-1519046904884-53103b34b206?auto=format&fit=crop&w=1200&q=80"
+                  src={siteMedia.kidsPoolPhotoUrl}
                   alt="M.A.K Dedicated Kids Pool"
                   className="w-full h-full object-cover"
                 />
@@ -1613,13 +1622,25 @@ export default function HomePage() {
                 Experience our pristine indoor pool, changing suites, and family environment.
               </p>
               <div className="aspect-[9/16] sm:aspect-video max-h-[70vh] rounded-2xl overflow-hidden bg-black flex items-center justify-center relative">
-                <video
-                  src="/videos/hero-bg.mp4"
-                  controls
-                  autoPlay
-                  playsInline
-                  className="w-full h-full object-contain"
-                />
+                {getYouTubeEmbedUrl(siteMedia.aboutVideoUrl) ? (
+                  <iframe
+                    src={getYouTubeEmbedUrl(siteMedia.aboutVideoUrl)!}
+                    title="M.A.K Indoor Pool Facility Tour"
+                    allow="autoplay; encrypted-media; picture-in-picture"
+                    allowFullScreen
+                    className="w-full h-full border-0"
+                  />
+                ) : (
+                  <video
+                    key={siteMedia.aboutVideoUrl}
+                    src={siteMedia.aboutVideoUrl}
+                    poster={siteMedia.aboutThumbnailUrl}
+                    controls
+                    autoPlay
+                    playsInline
+                    className="w-full h-full object-contain"
+                  />
+                )}
               </div>
             </div>
           </div>

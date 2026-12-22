@@ -17,6 +17,12 @@ import {
   resolvePricingConfig,
 } from "@/lib/pricing";
 import { parseFaqItems, validateFaqListPayload } from "@/lib/default-faqs";
+import {
+  DEFAULT_SITE_MEDIA,
+  getYouTubeEmbedUrl,
+  parseSiteMedia,
+  validateSiteMediaPayload,
+} from "@/lib/site-media";
 
 const mockGetCurrentUser = vi.fn();
 
@@ -360,5 +366,123 @@ describe("System Settings Validation & Diagnostics", () => {
 
     expect(parseFaqItems(null).length).toBe(7);
     expect(parseFaqItems(parsedCheck.serialized).length).toBe(1);
+  });
+
+  it("validates, parses, and falls back safely for configurable site media and YouTube URLs", () => {
+    const validMedia = {
+      ...DEFAULT_SITE_MEDIA,
+      heroVideoUrl: "https://cdn.example.com/pool-hero.mp4",
+      aboutVideoUrl: "https://youtu.be/dQw4w9WgXcQ",
+      mainPoolPhotoUrl: "data:image/webp;base64,UklGRh4AAABXRUJQVlA4",
+      kidsPoolPhotoUrl: "/images/mak-indoor-pool.jpg",
+    };
+
+    const mediaCheck = validateSiteMediaPayload(validMedia);
+    expect(mediaCheck.valid).toBe(true);
+    expect(getYouTubeEmbedUrl(validMedia.aboutVideoUrl)).toBe(
+      "https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1&rel=0"
+    );
+    expect(getYouTubeEmbedUrl(validMedia.aboutVideoUrl, { mutedLoop: true })).toBe(
+      "https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1&mute=1&loop=1&playlist=dQw4w9WgXcQ&rel=0"
+    );
+    expect(getYouTubeEmbedUrl("/videos/hero-bg.mp4")).toBeNull();
+
+    const invalidSvg = validateSiteMediaPayload({
+      ...validMedia,
+      mainPoolPhotoUrl: "data:image/svg+xml;base64,PHN2Zz4=",
+    });
+    expect(invalidSvg.valid).toBe(false);
+
+    const invalidVideo = validateSiteMediaPayload({
+      ...validMedia,
+      heroVideoUrl: "javascript:alert(1)",
+    });
+    expect(invalidVideo.valid).toBe(false);
+
+    const settingsRes = validateSettingsPayload({ siteMediaData: JSON.stringify(validMedia) });
+    expect(settingsRes.error).toBeUndefined();
+    expect(parseSiteMedia(settingsRes.data?.siteMediaData).heroVideoUrl).toBe(
+      "https://cdn.example.com/pool-hero.mp4"
+    );
+    expect(parseSiteMedia("bad-json")).toEqual(DEFAULT_SITE_MEDIA);
+  });
+
+  it("enforces permissions, rejects invalid uploads, and streams uploaded MP4 bytes safely", async () => {
+    const fs = await import("fs/promises");
+    const path = await import("path");
+    const { POST: uploadPost } = await import("@/app/api/admin/upload-video/route");
+    const { GET: mediaGet } = await import("@/app/api/media/videos/[filename]/route");
+
+    mockGetCurrentUser.mockResolvedValue(null);
+    const unauthRes = await uploadPost(
+      new NextRequest("http://localhost:3000/api/admin/upload-video", { method: "POST" })
+    );
+    expect(unauthRes.status).toBe(401);
+
+    mockGetCurrentUser.mockResolvedValue({
+      userId: "staff-1",
+      email: "staff@mak.local",
+      role: "RECEPTIONIST",
+      permissions: ["walkin.manage"],
+    });
+    const forbidRes = await uploadPost(
+      new NextRequest("http://localhost:3000/api/admin/upload-video", { method: "POST" })
+    );
+    expect(forbidRes.status).toBe(403);
+
+    // Owner upload with invalid file extension/mime
+    mockGetCurrentUser.mockResolvedValue({
+      userId: "owner-1",
+      email: "owner@mak.local",
+      role: "POOL_OWNER",
+      permissions: ["*"],
+    });
+    const badForm = new FormData();
+    badForm.append("file", new File(["hello"], "notes.txt", { type: "text/plain" }));
+    const badRes = await uploadPost(
+      new NextRequest("http://localhost:3000/api/admin/upload-video", {
+        method: "POST",
+        body: badForm,
+      })
+    );
+    expect(badRes.status).toBe(400);
+
+    // Owner upload with valid MP4 payload & range GET verification
+    const okForm = new FormData();
+    okForm.append(
+      "file",
+      new File([new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112])], "vitest-clip.mp4", {
+        type: "video/mp4",
+      })
+    );
+    const okRes = await uploadPost(
+      new NextRequest("http://localhost:3000/api/admin/upload-video", {
+        method: "POST",
+        body: okForm,
+      })
+    );
+    expect(okRes.status).toBe(200);
+    const okJson = await okRes.json();
+    expect(okJson.url).toMatch(/^\/api\/media\/videos\/vitest-clip-.*\.mp4$/);
+
+    const uploadedFilename = okJson.url.split("/").pop()!;
+    try {
+      const rangeRes = await mediaGet(
+        new NextRequest(`http://localhost:3000${okJson.url}`, {
+          headers: { range: "bytes=0-3" },
+        }),
+        { params: { filename: uploadedFilename } }
+      );
+      expect(rangeRes.status).toBe(206);
+      expect(rangeRes.headers.get("content-range")).toBe("bytes 0-3/8");
+
+      const traversalRes = await mediaGet(
+        new NextRequest("http://localhost:3000/api/media/videos/..secret.mp4"),
+        { params: { filename: "..secret.mp4" } }
+      );
+      expect(traversalRes.status).toBe(404);
+    } finally {
+      await fs.unlink(path.join(process.cwd(), "uploads", "videos", uploadedFilename)).catch(() => {});
+    }
   });
 });

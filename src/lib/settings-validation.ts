@@ -1,4 +1,5 @@
 import { validateFaqListPayload } from "@/lib/default-faqs";
+import { isValidSiteImageSrc, validateSiteMediaPayload } from "@/lib/site-media";
 
 export const DEFAULT_RECEIPT_FOOTER =
   "Shower mandatory before pool entry.\nThank you for visiting M.A.K Pool!";
@@ -58,6 +59,7 @@ export interface SettingsValidationResult {
     receiptFooter: string | null;
     galleryData?: string;
     faqData?: string;
+    siteMediaData?: string;
   };
   changedFields?: string[];
 }
@@ -307,6 +309,19 @@ export function validateSettingsPayload(
     faqData = faqValidation.serialized;
   }
 
+  let siteMediaData: string | undefined = existing?.siteMediaData ?? undefined;
+  if (
+    body.siteMediaData !== undefined &&
+    body.siteMediaData !== null &&
+    body.siteMediaData !== ""
+  ) {
+    const mediaValidation = validateSiteMediaPayload(body.siteMediaData);
+    if (!mediaValidation.valid || !mediaValidation.serialized) {
+      return { error: mediaValidation.error || "Invalid site media configuration." };
+    }
+    siteMediaData = mediaValidation.serialized;
+  }
+
   const data = {
     poolName,
     address,
@@ -329,6 +344,7 @@ export function validateSettingsPayload(
     receiptFooter,
     galleryData,
     faqData,
+    siteMediaData,
   };
 
   const trackKeys: (keyof typeof data)[] = [
@@ -353,6 +369,7 @@ export function validateSettingsPayload(
     "receiptFooter",
     "galleryData",
     "faqData",
+    "siteMediaData",
   ];
 
   const changedFields = trackKeys.filter((k) => {
@@ -574,7 +591,5 @@ export function getSettingsValidationMap(s: {
 }
 
 export function isValidGalleryImageUrl(src: string): boolean {
-  const trimmed = src.trim();
-  if (!trimmed || /\s/.test(trimmed)) return false;
-  return /^https?:\/\/.+/.test(trimmed) || /^\/[^\s/].*/.test(trimmed);
+  return isValidSiteImageSrc(src);
 }

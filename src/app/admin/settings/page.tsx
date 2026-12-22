@@ -31,11 +31,13 @@ import {
   ShoppingBag,
   Star,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import AuditLogsView from "@/components/admin/AuditLogsView";
 import AddonCatalogManager from "@/components/admin/AddonCatalogManager";
 import FaqSettingsManager from "@/components/admin/FaqSettingsManager";
+import SiteMediaManager from "@/components/admin/SiteMediaManager";
 import { ThermalReceiptPaper } from "@/components/admin/ThermalReceiptSlip";
 import {
   calculateBookingPrice,
@@ -55,6 +57,12 @@ import {
   FaqItem,
   parseFaqItems,
 } from "@/lib/default-faqs";
+import {
+  DEFAULT_SITE_MEDIA,
+  parseSiteMedia,
+  SiteMediaConfig,
+} from "@/lib/site-media";
+import { compressImageFile } from "@/lib/client-image";
 import {
   DEFAULT_RECEIPT_FOOTER,
   GatewayDiagnostics,
@@ -89,6 +97,7 @@ interface PoolSettingsForm {
   receiptFooter: string;
   galleryData: string;
   faqData: string;
+  siteMediaData: string;
 }
 
 const DEFAULT_SETTINGS: PoolSettingsForm = {
@@ -113,6 +122,7 @@ const DEFAULT_SETTINGS: PoolSettingsForm = {
   receiptFooter: "",
   galleryData: JSON.stringify(DEFAULT_GALLERY_PHOTOS),
   faqData: JSON.stringify(DEFAULT_FAQS),
+  siteMediaData: JSON.stringify(DEFAULT_SITE_MEDIA),
 };
 
 const SAMPLE_SLIP = {
@@ -176,6 +186,7 @@ function normalizeLoadedSettings(raw: any): PoolSettingsForm {
     faqData:
       src.faqData ||
       JSON.stringify(parseFaqItems(src.faqData, buildFaqTemplateParamsFromSettings(src))),
+    siteMediaData: src.siteMediaData || JSON.stringify(parseSiteMedia(src.siteMediaData)),
   };
 }
 
@@ -201,6 +212,7 @@ export default function AdminSettingsPage() {
   // Public Gallery Studio State
   const [galleryPhotos, setGalleryPhotos] = useState<GalleryPhotoItem[]>(DEFAULT_GALLERY_PHOTOS);
   const [faqItems, setFaqItems] = useState<FaqItem[]>(DEFAULT_FAQS);
+  const [siteMedia, setSiteMedia] = useState<SiteMediaConfig>(DEFAULT_SITE_MEDIA);
   const [galleryFilter, setGalleryFilter] = useState<string>("ALL");
   const [confirmResetGallery, setConfirmResetGallery] = useState(false);
   const [confirmDeletePhotoId, setConfirmDeletePhotoId] = useState<string | null>(null);
@@ -241,11 +253,14 @@ export default function AdminSettingsPage() {
         json.settings?.faqData,
         buildFaqTemplateParamsFromSettings(json.settings)
       );
+      const parsedMedia = parseSiteMedia(json.settings?.siteMediaData);
       normalized.galleryData = JSON.stringify(parsedPhotos);
       normalized.faqData = JSON.stringify(parsedFaqs);
+      normalized.siteMediaData = JSON.stringify(parsedMedia);
       setSettings(normalized);
       setGalleryPhotos(parsedPhotos);
       setFaqItems(parsedFaqs);
+      setSiteMedia(parsedMedia);
       setSavedSnapshot(JSON.stringify(normalized));
       if (json.gatewayStatus) {
         setGatewayStatus(json.gatewayStatus);
@@ -334,6 +349,7 @@ export default function AdminSettingsPage() {
         ...settings,
         galleryData: JSON.stringify(galleryPhotos),
         faqData: JSON.stringify(faqItems),
+        siteMediaData: JSON.stringify(siteMedia),
       };
       const res = await fetch("/api/admin/settings", {
         method: "POST",
@@ -350,11 +366,14 @@ export default function AdminSettingsPage() {
         json.settings?.faqData,
         buildFaqTemplateParamsFromSettings(json.settings)
       );
+      const parsedMedia = parseSiteMedia(json.settings?.siteMediaData);
       normalized.galleryData = JSON.stringify(parsedPhotos);
       normalized.faqData = JSON.stringify(parsedFaqs);
+      normalized.siteMediaData = JSON.stringify(parsedMedia);
       setSettings(normalized);
       setGalleryPhotos(parsedPhotos);
       setFaqItems(parsedFaqs);
+      setSiteMedia(parsedMedia);
       setSavedSnapshot(JSON.stringify(normalized));
       setFeedback({ type: "success", msg: "System settings saved and applied live." });
     } catch (err: any) {
@@ -370,6 +389,7 @@ export default function AdminSettingsPage() {
     setSettings(restored);
     setGalleryPhotos(parseGalleryPhotos(restored.galleryData));
     setFaqItems(parseFaqItems(restored.faqData, buildFaqTemplateParamsFromSettings(restored)));
+    setSiteMedia(parseSiteMedia(restored.siteMediaData));
     setFeedback(null);
   };
 
@@ -382,7 +402,15 @@ export default function AdminSettingsPage() {
     }
   };
 
-  // Gallery & FAQ Handlers
+  // Gallery, Media & FAQ Handlers
+  const syncSiteMedia = (nextMedia: SiteMediaConfig) => {
+    setSiteMedia(nextMedia);
+    setSettings((prev) => ({
+      ...prev,
+      siteMediaData: JSON.stringify(nextMedia),
+    }));
+  };
+
   const syncFaqs = (nextFaqs: FaqItem[]) => {
     setFaqItems(nextFaqs);
     setSettings((prev) => ({
@@ -570,7 +598,7 @@ export default function AdminSettingsPage() {
     {
       id: "gallery",
       label: "Public Gallery",
-      desc: "Homepage showcase photos",
+      desc: "Videos, pool cards & showcase",
       icon: Images,
       badge: String(galleryPhotos.length),
     },
@@ -1525,9 +1553,16 @@ export default function AdminSettingsPage() {
             </div>
           )}
 
-          {/* 7. Public Gallery */}
+          {/* 7. Public Gallery & Homepage Media */}
           {activeSection === "gallery" && (
-            <div className="space-y-4">
+            <div className="space-y-6">
+              <SiteMediaManager
+                media={siteMedia}
+                onChange={syncSiteMedia}
+                onFeedback={setFeedback}
+              />
+
+              <div className="space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
                 <div>
                   <h2 className="font-bold text-base text-slate-900">
@@ -1748,6 +1783,7 @@ export default function AdminSettingsPage() {
                   })}
                 </div>
               )}
+              </div>
             </div>
           )}
 
@@ -2151,20 +2187,61 @@ export default function AdminSettingsPage() {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Image URL <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="url"
-                  value={photoForm.src}
-                  onChange={(e) => setPhotoForm({ ...photoForm, src: e.target.value })}
-                  placeholder="https://... or /images/..."
-                  className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl font-medium ${
-                    photoForm.src && !isValidGalleryImageUrl(photoForm.src)
-                      ? "border-rose-400 bg-rose-50/40"
-                      : "border-slate-200"
-                  }`}
-                />
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-semibold text-slate-700">
+                    Image URL or Upload <span className="text-rose-500">*</span>
+                  </label>
+                  <label className="px-2.5 py-1 bg-white hover:border-[#245bcb] hover:text-[#245bcb] text-slate-700 border border-slate-200 rounded-lg text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition-colors">
+                    <Upload className="w-3 h-3" />
+                    <span>Upload photo</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="sr-only"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!file) return;
+                        try {
+                          setPhotoError(null);
+                          const compressed = await compressImageFile(file, {
+                            maxWidth: 1280,
+                            maxHeight: 800,
+                            squareCrop: false,
+                            maxDataUrlLength: 440_000,
+                          });
+                          setPhotoForm((prev) => ({ ...prev, src: compressed }));
+                        } catch (err: any) {
+                          setPhotoError(err?.message || "Failed to process selected photo.");
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+                {photoForm.src.trim().startsWith("data:image/") ? (
+                  <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-700 font-medium">
+                    <span>Custom photo uploaded &amp; optimized</span>
+                    <button
+                      type="button"
+                      onClick={() => setPhotoForm({ ...photoForm, src: "" })}
+                      className="text-emerald-800 hover:text-rose-700 font-semibold"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                ) : (
+                  <input
+                    type="url"
+                    value={photoForm.src}
+                    onChange={(e) => setPhotoForm({ ...photoForm, src: e.target.value })}
+                    placeholder="https://... or /images/..."
+                    className={`w-full px-3.5 py-2.5 bg-slate-50/80 border rounded-xl font-medium ${
+                      photoForm.src && !isValidGalleryImageUrl(photoForm.src)
+                        ? "border-rose-400 bg-rose-50/40"
+                        : "border-slate-200"
+                    }`}
+                  />
+                )}
                 {isValidGalleryImageUrl(photoForm.src) && (
                   <div className="mt-2 rounded-2xl overflow-hidden border border-slate-200 aspect-[16/9] max-h-40 bg-slate-100">
                     <img

@@ -5,6 +5,7 @@ import {
   getDefaultFaqs,
   parseFaqItems,
 } from "@/lib/default-faqs";
+import { DEFAULT_SITE_MEDIA, parseSiteMedia } from "@/lib/site-media";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export async function GET() {
       settings?.faqData,
       buildFaqTemplateParamsFromSettings(settings)
     );
+    const siteMedia = parseSiteMedia(settings?.siteMediaData);
 
     return NextResponse.json({
       maxCapacity: settings?.maxCapacity ?? 25,
@@ -40,6 +42,7 @@ export async function GET() {
       rescheduleCutoffHours: settings?.rescheduleCutoffHours ?? 6,
       receiptFooter: settings?.receiptFooter || null,
       faqs,
+      siteMedia,
     });
   } catch (err: any) {
     console.error("Error fetching pool config:", err);
@@ -64,6 +67,7 @@ export async function GET() {
       rescheduleCutoffHours: 6,
       receiptFooter: null,
       faqs: getDefaultFaqs(),
+      siteMedia: DEFAULT_SITE_MEDIA,
     });
   }
 }

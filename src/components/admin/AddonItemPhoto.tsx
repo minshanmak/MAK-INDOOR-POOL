@@ -3,6 +3,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { ImagePlus, KeyRound, Package, ShoppingBag, Upload, X } from "lucide-react";
 import { AddonCategory, normalizeAddonImageUrl } from "@/lib/addon-presets";
+import { compressImageFile } from "@/lib/client-image";
 
 interface AddonItemThumbnailProps {
   name: string;
@@ -79,51 +80,18 @@ export function AddonItemThumbnail({
   );
 }
 
-/**
- * Resizes and center-crops an uploaded image file to a lightweight 256x256 thumbnail data URL.
- */
 async function compressAddonPhoto(file: File): Promise<string> {
-  const objectUrl = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("Could not read image file."));
-      el.src = objectUrl;
-    });
-
-    const targetSize = 256;
-    const canvas = document.createElement("canvas");
-    canvas.width = targetSize;
-    canvas.height = targetSize;
-
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Image processing is unavailable in this browser.");
-
-    const minSide = Math.min(img.naturalWidth || targetSize, img.naturalHeight || targetSize);
-    const sx = Math.max(0, Math.floor(((img.naturalWidth || minSide) - minSide) / 2));
-    const sy = Math.max(0, Math.floor(((img.naturalHeight || minSide) - minSide) / 2));
-
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, targetSize, targetSize);
-    ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, targetSize, targetSize);
-
-    let dataUrl = canvas.toDataURL("image/webp", 0.82);
-    if (!dataUrl.startsWith("data:image/webp")) {
-      dataUrl = canvas.toDataURL("image/jpeg", 0.82);
-    }
-    if (dataUrl.length > 115_000) {
-      dataUrl = canvas.toDataURL("image/jpeg", 0.68);
-    }
-
-    const check = normalizeAddonImageUrl(dataUrl);
-    if (!check.valid || !check.value) {
-      throw new Error(check.error || "Compressed photo exceeded size limit.");
-    }
-    return check.value;
-  } finally {
-    URL.revokeObjectURL(objectUrl);
+  const dataUrl = await compressImageFile(file, {
+    maxWidth: 256,
+    maxHeight: 256,
+    squareCrop: true,
+    maxDataUrlLength: 115_000,
+  });
+  const check = normalizeAddonImageUrl(dataUrl);
+  if (!check.valid || !check.value) {
+    throw new Error(check.error || "Compressed photo exceeded size limit.");
   }
+  return check.value;
 }
 
 interface AddonPhotoFieldProps {
