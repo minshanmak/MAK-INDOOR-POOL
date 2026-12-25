@@ -714,10 +714,10 @@ export default function AdminSettingsPage() {
                   isActive
                     ? hasSectionError
                       ? "bg-rose-600 text-white"
-                      : "bg-[#e9efff] text-[#245bcb]"
+                      : "bg-[#e9efff] text-[#184ba9]"
                     : hasSectionError
                     ? "bg-rose-50/70 text-rose-800 hover:bg-rose-100/70 border border-rose-200"
-                    : "text-[#55657a] hover:text-[#182638] hover:bg-slate-50"
+                    : "text-[#182638] hover:bg-slate-50"
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -730,7 +730,13 @@ export default function AdminSettingsPage() {
                     <div className="text-xs font-semibold truncate">{sec.label}</div>
                     <div
                       className={`text-xs truncate ${
-                        isActive ? "text-blue-100" : hasSectionError ? "text-rose-600" : "text-slate-400"
+                        isActive
+                          ? hasSectionError
+                            ? "text-rose-100"
+                            : "text-[#4a6694]"
+                          : hasSectionError
+                          ? "text-rose-600"
+                          : "text-[#55657a]"
                       }`}
                     >
                       {hasSectionError ? "Needs attention" : sec.desc}
@@ -750,7 +756,9 @@ export default function AdminSettingsPage() {
                   sec.badge !== undefined && (
                     <span
                       className={`text-xs px-2 py-0.5 rounded-lg font-medium tabular-nums ml-2 shrink-0 ${
-                        isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                        isActive
+                          ? "bg-white/90 text-[#245bcb] border border-[#245bcb]/20"
+                          : "bg-slate-100 text-slate-600"
                       }`}
                     >
                       {sec.badge}

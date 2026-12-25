@@ -1823,17 +1823,14 @@ function BookingContent() {
 
                 {/* Place / Town */}
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-medium text-slate-700">
-                      Place / Town / City <span className="text-rose-500">*</span>
-                    </label>
-                    <span className="text-[10px] text-slate-400 font-normal">e.g. Moonniyur, Chelari</span>
-                  </div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Place / Town / City <span className="text-rose-500">*</span>
+                  </label>
                   <div className="relative">
                     <input
                       type="text"
                       required
-                      placeholder="Enter your town (e.g. Moonniyur)"
+                      placeholder="Enter your town"
                       value={customerPlace}
                       onChange={(e) => {
                         setCustomerPlace(e.target.value);
@@ -1853,28 +1850,6 @@ function BookingContent() {
                       <span>{fieldErrors.place}</span>
                     </p>
                   )}
-
-                  {/* Nearby Town Quick Selection */}
-                  <div className="flex items-center gap-1.5 overflow-x-auto pt-2 pb-1 no-scrollbar touch-pan-x">
-                    <span className="text-xs text-slate-400 font-medium shrink-0">Nearby:</span>
-                    {["Moonniyur", "Tirurangadi", "Chelari", "Calicut", "Kondotty", "Parappanangadi", "Kottakkal", "Tanur"].map((town) => (
-                      <button
-                        key={town}
-                        type="button"
-                        onClick={() => {
-                          setCustomerPlace(town);
-                          if (fieldErrors.place) setFieldErrors((prev) => ({ ...prev, place: undefined }));
-                          if (error) setError(null);
-                        }}
-                        className={`px-3 py-1 rounded-full text-xs font-medium transition shrink-0 active:scale-95 ${customerPlace.toLowerCase() === town.toLowerCase()
-                          ? "bg-[#1D68BD] text-white font-semibold"
-                          : "bg-slate-100 hover:bg-slate-200 text-slate-700"
-                          }`}
-                      >
-                        {town}
-                      </button>
-                    ))}
-                  </div>
                 </div>
 
                 <div>

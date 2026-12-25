@@ -15,6 +15,7 @@ import {
   ArrowRight,
   ShieldAlert,
   MessageSquareWarning,
+  ShoppingBag,
   SlidersHorizontal,
   Check,
   ExternalLink,
@@ -293,6 +294,9 @@ export default function AdminNotificationsPage() {
             if (item.category === "SAFETY") {
               IconComponent = Droplets;
               iconBg = isUrgent ? "bg-red-50 text-red-600" : "bg-sky-50 text-sky-700";
+            } else if (item.category === "OPERATIONS" && item.id.startsWith("addon-")) {
+              IconComponent = ShoppingBag;
+              iconBg = isUrgent ? "bg-rose-50 text-rose-600" : "bg-amber-100/80 text-amber-700";
             } else if (item.category === "OPERATIONS") {
               IconComponent = Clock;
               iconBg = isUrgent ? "bg-rose-50 text-rose-600" : "bg-indigo-50 text-indigo-700";

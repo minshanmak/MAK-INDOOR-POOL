@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { getPoolDate, getPoolTime, getPoolHour } from "@/lib/timezone";
 import { timeToMinutes } from "@/lib/booking-engine";
+import { getAddonStockStatus } from "@/lib/addon-presets";
 
 export const dynamic = "force-dynamic";
 
@@ -299,6 +300,41 @@ export async function GET() {
         actionUrl: "/admin/closing",
         actionLabel: "Balance Register",
         createdAt: `${todayStr}T${String(closeHour - 1).padStart(2, "0")}:00:00+05:30`,
+      });
+    }
+  }
+
+  // 9. Counter Add-on Stock Alerts
+  const trackedAddons = await prisma.addonCatalog.findMany({
+    where: { isActive: true, trackStock: true },
+    orderBy: [{ stockQty: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
+  });
+
+  for (const addon of trackedAddons) {
+    const stockStatus = getAddonStockStatus(addon);
+    if (stockStatus === "OUT") {
+      notifications.push({
+        id: `addon-out-of-stock-${addon.id}-${addon.stockQty}`,
+        category: "OPERATIONS",
+        priority: "URGENT",
+        title: `Out of Stock: ${addon.name}`,
+        message: `Counter add-on "${addon.name}" is out of stock (0 remaining${addon.sku ? `, SKU: ${addon.sku}` : ""}). Restock before selling at the counter.`,
+        time: "0 left",
+        actionUrl: "/admin/settings?section=addons",
+        actionLabel: "Restock Add-ons",
+        createdAt: addon.updatedAt.toISOString(),
+      });
+    } else if (stockStatus === "LOW") {
+      notifications.push({
+        id: `addon-low-stock-${addon.id}-${addon.stockQty}`,
+        category: "OPERATIONS",
+        priority: "IMPORTANT",
+        title: `Low Stock: ${addon.name}`,
+        message: `Counter add-on "${addon.name}" has only ${addon.stockQty} left (alert threshold: ${addon.lowStockThreshold}${addon.sku ? `, SKU: ${addon.sku}` : ""}). Restock soon.`,
+        time: `${addon.stockQty} left`,
+        actionUrl: "/admin/settings?section=addons",
+        actionLabel: "Manage Stock",
+        createdAt: addon.updatedAt.toISOString(),
       });
     }
   }
