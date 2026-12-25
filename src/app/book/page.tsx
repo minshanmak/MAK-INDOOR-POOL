@@ -20,6 +20,7 @@ import {
   ArrowRight,
   ShieldCheck,
   MapPin,
+  LocateFixed,
   Phone,
   User,
   Mail,
@@ -78,6 +79,7 @@ function BookingContent() {
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [customerPlace, setCustomerPlace] = useState("");
+  const [locatingPlace, setLocatingPlace] = useState(false);
   const [notes, setNotes] = useState("");
 
   // Payment Method & Family Option choice
@@ -96,6 +98,64 @@ function BookingContent() {
     phone?: string;
     place?: string;
   }>({});
+
+  const handleUseCurrentLocation = () => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        place: "Location access is not supported by this browser. Please enter your town manually.",
+      }));
+      return;
+    }
+
+    setLocatingPlace(true);
+    setFieldErrors((prev) => ({ ...prev, place: undefined }));
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        try {
+          const { latitude, longitude } = position.coords;
+          const res = await fetch(
+            `/api/reverse-geocode?lat=${encodeURIComponent(String(latitude))}&lon=${encodeURIComponent(
+              String(longitude)
+            )}`
+          );
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.place) {
+            setFieldErrors((prev) => ({
+              ...prev,
+              place: data.error || "Could not detect your town. Please enter it manually.",
+            }));
+            return;
+          }
+          setCustomerPlace(data.place);
+          setFieldErrors((prev) => ({ ...prev, place: undefined }));
+          if (error) setError(null);
+        } catch {
+          setFieldErrors((prev) => ({
+            ...prev,
+            place: "Could not look up your location. Please enter your town manually.",
+          }));
+        } finally {
+          setLocatingPlace(false);
+        }
+      },
+      (geoErr) => {
+        let message = "Could not access your location. Please enter your town manually.";
+        if (geoErr.code === 1) {
+          message =
+            typeof window !== "undefined" && !window.isSecureContext
+              ? "Location requires HTTPS on mobile browsers. Please enter your town manually."
+              : "Location permission was denied. Please allow access or enter your town manually.";
+        } else if (geoErr.code === 3) {
+          message = "Location request timed out. Please try again or enter your town manually.";
+        }
+        setFieldErrors((prev) => ({ ...prev, place: message }));
+        setLocatingPlace(false);
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+    );
+  };
 
   // Mobile OTP Verification State
   const [isPhoneVerified, setIsPhoneVerified] = useState(false);
@@ -1823,9 +1883,29 @@ function BookingContent() {
 
                 {/* Place / Town */}
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Place / Town / City <span className="text-rose-500">*</span>
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-xs font-medium text-slate-700">
+                      Place / Town / City <span className="text-rose-500">*</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleUseCurrentLocation}
+                      disabled={locatingPlace}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-50 hover:bg-sky-100 text-[#1D68BD] border border-sky-200/80 text-[11px] font-semibold transition active:scale-95 disabled:opacity-60 disabled:cursor-wait shrink-0"
+                    >
+                      {locatingPlace ? (
+                        <>
+                          <RefreshCw className="w-3 h-3 animate-spin" />
+                          <span>Detecting...</span>
+                        </>
+                      ) : (
+                        <>
+                          <LocateFixed className="w-3 h-3" />
+                          <span>Use current location</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                   <div className="relative">
                     <input
                       type="text"
