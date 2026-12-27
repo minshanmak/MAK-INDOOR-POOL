@@ -39,6 +39,7 @@ import {
   isValidContactEmail,
   toWhatsAppHref,
 } from "@/lib/settings-validation";
+import { extractPlaceFromBigDataCloud } from "@/lib/reverse-geocode";
 
 function BookingContent() {
   const searchParams = useSearchParams();
@@ -115,20 +116,48 @@ function BookingContent() {
       async (position) => {
         try {
           const { latitude, longitude } = position.coords;
-          const res = await fetch(
-            `/api/reverse-geocode?lat=${encodeURIComponent(String(latitude))}&lon=${encodeURIComponent(
-              String(longitude)
-            )}`
-          );
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok || !data.place) {
+          let detectedPlace = "";
+          let apiError = "";
+          try {
+            const res = await fetch(
+              `/api/reverse-geocode?lat=${encodeURIComponent(String(latitude))}&lon=${encodeURIComponent(
+                String(longitude)
+              )}`
+            );
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.place) {
+              detectedPlace = String(data.place).trim();
+            } else if (data?.error) {
+              apiError = String(data.error);
+            }
+          } catch {
+            // Fall through to client-side fallback below
+          }
+
+          if (!detectedPlace) {
+            try {
+              const clientRes = await fetch(
+                `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
+                  String(latitude)
+                )}&longitude=${encodeURIComponent(String(longitude))}&localityLanguage=en`
+              );
+              if (clientRes.ok) {
+                const clientJson = await clientRes.json();
+                detectedPlace = extractPlaceFromBigDataCloud(clientJson);
+              }
+            } catch {
+              // Ignore and show manual entry prompt
+            }
+          }
+
+          if (!detectedPlace) {
             setFieldErrors((prev) => ({
               ...prev,
-              place: data.error || "Could not detect your town. Please enter it manually.",
+              place: apiError || "Could not detect your town. Please enter it manually.",
             }));
             return;
           }
-          setCustomerPlace(data.place);
+          setCustomerPlace(detectedPlace);
           setFieldErrors((prev) => ({ ...prev, place: undefined }));
           if (error) setError(null);
         } catch {

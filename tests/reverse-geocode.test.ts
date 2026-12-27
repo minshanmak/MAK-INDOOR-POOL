@@ -3,8 +3,8 @@ import { NextRequest } from "next/server";
 import {
   extractPlaceFromBigDataCloud,
   extractPlaceFromNominatim,
-  GET,
-} from "@/app/api/reverse-geocode/route";
+} from "@/lib/reverse-geocode";
+import { GET } from "@/app/api/reverse-geocode/route";
 
 describe("Reverse Geocode API (/api/reverse-geocode)", () => {
   afterEach(() => {
