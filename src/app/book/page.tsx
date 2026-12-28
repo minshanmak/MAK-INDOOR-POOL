@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   AlertCircle,
   CreditCard,
+  ChevronDown,
   ChevronLeft,
   Lock,
   ArrowRight,
@@ -39,7 +40,12 @@ import {
   isValidContactEmail,
   toWhatsAppHref,
 } from "@/lib/settings-validation";
-import { extractPlaceFromBigDataCloud } from "@/lib/reverse-geocode";
+import {
+  extractPlaceFromBigDataCloud,
+  extractPlaceOptionsFromBigDataCloud,
+  mergePlaceOptions,
+  PlaceSuggestion,
+} from "@/lib/reverse-geocode";
 
 function BookingContent() {
   const searchParams = useSearchParams();
@@ -81,6 +87,9 @@ function BookingContent() {
   const [customerEmail, setCustomerEmail] = useState("");
   const [customerPlace, setCustomerPlace] = useState("");
   const [locatingPlace, setLocatingPlace] = useState(false);
+  const [placeOptions, setPlaceOptions] = useState<PlaceSuggestion[]>([]);
+  const [showPlaceDropdown, setShowPlaceDropdown] = useState(false);
+  const placeWrapperRef = useRef<HTMLDivElement | null>(null);
   const [notes, setNotes] = useState("");
 
   // Payment Method & Family Option choice
@@ -100,6 +109,17 @@ function BookingContent() {
     place?: string;
   }>({});
 
+  useEffect(() => {
+    if (!showPlaceDropdown) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (placeWrapperRef.current && !placeWrapperRef.current.contains(e.target as Node)) {
+        setShowPlaceDropdown(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [showPlaceDropdown]);
+
   const handleUseCurrentLocation = () => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       setFieldErrors((prev) => ({
@@ -117,6 +137,7 @@ function BookingContent() {
         try {
           const { latitude, longitude } = position.coords;
           let detectedPlace = "";
+          let detectedOptions: PlaceSuggestion[] = [];
           let apiError = "";
           try {
             const res = await fetch(
@@ -127,6 +148,12 @@ function BookingContent() {
             const data = await res.json().catch(() => ({}));
             if (res.ok && data.place) {
               detectedPlace = String(data.place).trim();
+              if (Array.isArray(data.options)) {
+                detectedOptions = data.options.filter(
+                  (opt: any): opt is PlaceSuggestion =>
+                    Boolean(opt && typeof opt.name === "string" && opt.name.trim())
+                );
+              }
             } else if (data?.error) {
               apiError = String(data.error);
             }
@@ -134,7 +161,7 @@ function BookingContent() {
             // Fall through to client-side fallback below
           }
 
-          if (!detectedPlace) {
+          if (!detectedPlace || detectedOptions.length < 2) {
             try {
               const clientRes = await fetch(
                 `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
@@ -143,7 +170,12 @@ function BookingContent() {
               );
               if (clientRes.ok) {
                 const clientJson = await clientRes.json();
-                detectedPlace = extractPlaceFromBigDataCloud(clientJson);
+                const clientOptions = extractPlaceOptionsFromBigDataCloud(clientJson);
+                detectedOptions = mergePlaceOptions(detectedOptions, clientOptions).slice(0, 8);
+                if (!detectedPlace) {
+                  detectedPlace =
+                    extractPlaceFromBigDataCloud(clientJson) || detectedOptions[0]?.name || "";
+                }
               }
             } catch {
               // Ignore and show manual entry prompt
@@ -157,7 +189,14 @@ function BookingContent() {
             }));
             return;
           }
+
+          const finalOptions =
+            detectedOptions.length > 0
+              ? detectedOptions
+              : [{ name: detectedPlace, label: "Detected Place" }];
+          setPlaceOptions(finalOptions);
           setCustomerPlace(detectedPlace);
+          setShowPlaceDropdown(true);
           setFieldErrors((prev) => ({ ...prev, place: undefined }));
           if (error) setError(null);
         } catch {
@@ -1911,7 +1950,7 @@ function BookingContent() {
                 </div>
 
                 {/* Place / Town */}
-                <div>
+                <div ref={placeWrapperRef}>
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <label className="block text-xs font-medium text-slate-700">
                       Place / Town / City <span className="text-rose-500">*</span>
@@ -1941,17 +1980,91 @@ function BookingContent() {
                       required
                       placeholder="Enter your town"
                       value={customerPlace}
+                      onFocus={() => {
+                        if (placeOptions.length > 0) setShowPlaceDropdown(true);
+                      }}
                       onChange={(e) => {
                         setCustomerPlace(e.target.value);
+                        setShowPlaceDropdown(false);
                         if (fieldErrors.place) setFieldErrors((prev) => ({ ...prev, place: undefined }));
                         if (error) setError(null);
                       }}
-                      className={`w-full pl-10 pr-3.5 py-3 sm:py-2.5 rounded-xl text-base sm:text-xs font-normal transition focus:outline-none focus:ring-2 ${fieldErrors.place
+                      className={`w-full pl-10 ${placeOptions.length > 0 ? "pr-10" : "pr-3.5"} py-3 sm:py-2.5 rounded-xl text-base sm:text-xs font-normal transition focus:outline-none focus:ring-2 ${fieldErrors.place
                         ? "bg-rose-50/80 border-2 border-rose-500 text-rose-950 focus:ring-rose-400/30"
                         : "bg-slate-50 border border-slate-200 text-slate-900 focus:ring-[#1D68BD]"
                         }`}
                     />
                     <MapPin className={`w-4 h-4 absolute left-3 top-3.5 sm:top-3 pointer-events-none ${fieldErrors.place ? "text-rose-500" : "text-slate-400"}`} />
+
+                    {placeOptions.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowPlaceDropdown((prev) => !prev)}
+                        title="Choose from detected places"
+                        aria-label="Choose from detected places"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition"
+                      >
+                        <ChevronDown className={`w-4 h-4 transition-transform ${showPlaceDropdown ? "rotate-180" : ""}`} />
+                      </button>
+                    )}
+
+                    {showPlaceDropdown && placeOptions.length > 0 && (
+                      <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden">
+                        <div className="flex items-center justify-between px-3 py-2 bg-slate-50 border-b border-slate-100">
+                          <span className="text-[11px] font-semibold text-slate-500">
+                            Select accurate place
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setShowPlaceDropdown(false)}
+                            aria-label="Close suggestions"
+                            className="p-0.5 rounded text-slate-400 hover:text-slate-700"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <div className="max-h-52 overflow-y-auto divide-y divide-slate-100">
+                          {placeOptions.map((opt) => {
+                            const isSelected =
+                              customerPlace.trim().toLowerCase() === opt.name.toLowerCase();
+                            return (
+                              <button
+                                key={`${opt.name}-${opt.label}`}
+                                type="button"
+                                onClick={() => {
+                                  setCustomerPlace(opt.name);
+                                  setShowPlaceDropdown(false);
+                                  if (fieldErrors.place) {
+                                    setFieldErrors((prev) => ({ ...prev, place: undefined }));
+                                  }
+                                  if (error) setError(null);
+                                }}
+                                className={`w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-2 text-xs transition ${
+                                  isSelected
+                                    ? "bg-sky-50 text-[#1D68BD] font-semibold"
+                                    : "text-slate-800 hover:bg-slate-50 font-medium"
+                                }`}
+                              >
+                                <span className="flex items-center gap-2 min-w-0">
+                                  <MapPin
+                                    className={`w-3.5 h-3.5 shrink-0 ${
+                                      isSelected ? "text-[#1D68BD]" : "text-slate-400"
+                                    }`}
+                                  />
+                                  <span className="truncate">{opt.name}</span>
+                                </span>
+                                <span className="flex items-center gap-1.5 shrink-0">
+                                  <span className="text-[10px] font-normal text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
+                                    {opt.label}
+                                  </span>
+                                  {isSelected && <Check className="w-3.5 h-3.5 text-[#1D68BD]" />}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                   {fieldErrors.place && (
                     <p className="text-[11px] font-medium text-rose-600 mt-1 flex items-center gap-1">

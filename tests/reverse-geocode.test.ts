@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import {
   extractPlaceFromBigDataCloud,
   extractPlaceFromNominatim,
+  extractPlaceOptionsFromNominatim,
 } from "@/lib/reverse-geocode";
 import { GET } from "@/app/api/reverse-geocode/route";
 
@@ -11,7 +12,7 @@ describe("Reverse Geocode API (/api/reverse-geocode)", () => {
     vi.restoreAllMocks();
   });
 
-  it("extracts preferred local place names cleanly", () => {
+  it("extracts preferred local place names and deduplicated option hierarchy cleanly", () => {
     expect(
       extractPlaceFromNominatim({
         address: {
@@ -37,6 +38,23 @@ describe("Reverse Geocode API (/api/reverse-geocode)", () => {
         city: "Malappuram",
       })
     ).toBe("Chelari");
+
+    expect(
+      extractPlaceOptionsFromNominatim({
+        address: {
+          neighbourhood: "Velimukku",
+          village: "Moonniyur",
+          town: "Moonniyur",
+          county: "Tirurangadi",
+          state_district: "Malappuram",
+        },
+      })
+    ).toEqual([
+      { name: "Velimukku", label: "Locality" },
+      { name: "Moonniyur", label: "Village / Town" },
+      { name: "Tirurangadi", label: "Taluk / Area" },
+      { name: "Malappuram", label: "District" },
+    ]);
   });
 
   it("rejects missing or out-of-range coordinates with 400", async () => {
@@ -49,15 +67,29 @@ describe("Reverse Geocode API (/api/reverse-geocode)", () => {
     expect(invalid.status).toBe(400);
   });
 
-  it("returns detected place from Nominatim and falls back to BigDataCloud if Nominatim fails", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          address: { town: "Kottakkal", state_district: "Malappuram" },
-        }),
-        { status: 200 }
+  it("merges Nominatim and BigDataCloud place options and falls back if Nominatim fails", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            address: {
+              neighbourhood: "Velimukku",
+              town: "Kottakkal",
+              state_district: "Malappuram",
+            },
+          }),
+          { status: 200 }
+        )
       )
-    );
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            locality: "Kottakkal",
+            city: "Malappuram",
+          }),
+          { status: 200 }
+        )
+      );
 
     const nomRes = await GET(
       new NextRequest("http://localhost:3000/api/reverse-geocode?lat=11.00&lon=76.00")
@@ -65,6 +97,11 @@ describe("Reverse Geocode API (/api/reverse-geocode)", () => {
     expect(nomRes.status).toBe(200);
     await expect(nomRes.json()).resolves.toEqual({
       place: "Kottakkal",
+      options: [
+        { name: "Velimukku", label: "Locality" },
+        { name: "Kottakkal", label: "Town / City" },
+        { name: "Malappuram", label: "District" },
+      ],
       source: "nominatim",
     });
 
@@ -83,6 +120,10 @@ describe("Reverse Geocode API (/api/reverse-geocode)", () => {
     expect(fallbackRes.status).toBe(200);
     await expect(fallbackRes.json()).resolves.toEqual({
       place: "Calicut",
+      options: [
+        { name: "Calicut", label: "Locality / Town" },
+        { name: "Kozhikode", label: "Town / City" },
+      ],
       source: "bigdatacloud",
     });
   });
