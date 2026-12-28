@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { Search, Plus, Phone, Calendar, User, MoreHorizontal, X, AlertCircle } from "lucide-react";
+import { Search, Plus, X, AlertCircle, MapPin, Pencil } from "lucide-react";
 import { formatPoolDate } from "@/lib/timezone";
 
 export default function AdminCustomersPage() {
@@ -10,12 +10,37 @@ export default function AdminCustomersPage() {
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newPhone, setNewPhone] = useState("");
-  const [newPlace, setNewPlace] = useState("");
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingCustomer, setEditingCustomer] = useState<any | null>(null);
+  const [formName, setFormName] = useState("");
+  const [formPhone, setFormPhone] = useState("");
+  const [formEmail, setFormEmail] = useState("");
+  const [formPlace, setFormPlace] = useState("");
+  const [formNotes, setFormNotes] = useState("");
   const [savingCustomer, setSavingCustomer] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
+
+  const openAddModal = () => {
+    setEditingCustomer(null);
+    setFormName("");
+    setFormPhone("");
+    setFormEmail("");
+    setFormPlace("");
+    setFormNotes("");
+    setModalError(null);
+    setModalOpen(true);
+  };
+
+  const openEditModal = (customer: any) => {
+    setEditingCustomer(customer);
+    setFormName(customer.name || "");
+    setFormPhone(customer.phone && customer.phone !== "N/A" ? customer.phone : "");
+    setFormEmail(customer.email || "");
+    setFormPlace(customer.place || "");
+    setFormNotes(customer.notes || "");
+    setModalError(null);
+    setModalOpen(true);
+  };
 
   const fetchCustomers = async () => {
     setLoading(true);
@@ -71,7 +96,7 @@ export default function AdminCustomersPage() {
         </div>
         <button
           type="button"
-          onClick={() => setShowAddModal(true)}
+          onClick={openAddModal}
           className="admin-btn-primary"
         >
           <Plus className="w-4 h-4" />
@@ -99,7 +124,7 @@ export default function AdminCustomersPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name or phone..."
+            placeholder="Search by name, phone, or place..."
             className="w-full h-9 pl-9 pr-4 bg-slate-50 border border-[#dfe6ed] rounded-[10px] text-xs text-[#182638] focus:bg-white transition-all font-medium"
           />
           <Search className="w-4 h-4 text-[#55657a] absolute left-3 top-2.5 pointer-events-none" />
@@ -117,6 +142,7 @@ export default function AdminCustomersPage() {
                 <tr>
                   <th className="px-5 py-3">Customer</th>
                   <th className="px-5 py-3">Phone</th>
+                  <th className="px-5 py-3">Place</th>
                   <th className="px-5 py-3">Total bookings</th>
                   <th className="px-5 py-3">Last booking</th>
                   <th className="px-5 py-3 text-right">Actions</th>
@@ -151,6 +177,18 @@ export default function AdminCustomersPage() {
                         {c.phone}
                       </td>
 
+                      {/* Place */}
+                      <td className="px-5 py-3.5 text-slate-600 font-medium">
+                        {c.place ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span>{c.place}</span>
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+
                       {/* Total Bookings */}
                       <td className="px-5 py-3.5 font-bold text-slate-900 tabular-nums">
                         {c.totalBookings}
@@ -163,12 +201,22 @@ export default function AdminCustomersPage() {
 
                       {/* Actions */}
                       <td className="px-5 py-3.5 text-right">
-                        <Link
-                          href={`/admin/bookings?search=${encodeURIComponent(c.phone)}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold text-[#245bcb] bg-sky-50 hover:bg-sky-100 transition"
-                        >
-                          View History
-                        </Link>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(c)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+                          <Link
+                            href={`/admin/bookings?search=${encodeURIComponent(c.phone)}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold text-[#245bcb] bg-sky-50 hover:bg-sky-100 transition"
+                          >
+                            View History
+                          </Link>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -181,14 +229,20 @@ export default function AdminCustomersPage() {
         )}
       </div>
 
-      {/* Add Customer Modal */}
-      {showAddModal && (
+      {/* Add / Edit Customer Modal */}
+      {modalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-              <h3 className="font-bold text-slate-900 text-sm">Add Customer Profile</h3>
+              <h3 className="font-bold text-slate-900 text-sm">
+                {editingCustomer ? "Edit Customer Profile" : "Add Customer Profile"}
+              </h3>
               <button
-                onClick={() => setShowAddModal(false)}
+                type="button"
+                onClick={() => {
+                  setModalOpen(false);
+                  setModalError(null);
+                }}
                 className="text-slate-400 hover:text-slate-700 p-1"
               >
                 <X className="w-4 h-4" />
@@ -201,26 +255,33 @@ export default function AdminCustomersPage() {
                 setSavingCustomer(true);
                 setModalError(null);
                 try {
+                  const isEdit = Boolean(editingCustomer);
                   const res = await fetch("/api/admin/customers", {
-                    method: "POST",
+                    method: isEdit ? "PATCH" : "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
-                      name: newName,
-                      phone: newPhone,
-                      place: newPlace || undefined,
+                      ...(isEdit
+                        ? {
+                            id: editingCustomer.id,
+                            originalPhone: editingCustomer.phone,
+                          }
+                        : {}),
+                      name: formName,
+                      phone: formPhone,
+                      email: formEmail || undefined,
+                      place: formPlace || undefined,
+                      notes: formNotes || undefined,
                     }),
                   });
                   const data = await res.json();
                   if (!res.ok) {
                     throw new Error(data.error || "Failed to save customer profile.");
                   }
-                  setShowAddModal(false);
-                  setNewName("");
-                  setNewPhone("");
-                  setNewPlace("");
+                  setModalOpen(false);
+                  setEditingCustomer(null);
                   fetchCustomers();
                 } catch (err: any) {
-                  setModalError(err.message || "Error creating customer.");
+                  setModalError(err.message || "Error saving customer.");
                 } finally {
                   setSavingCustomer(false);
                 }
@@ -238,8 +299,8 @@ export default function AdminCustomersPage() {
                 <input
                   type="text"
                   required
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
+                  value={formName}
+                  onChange={(e) => setFormName(e.target.value)}
                   placeholder="Enter full name"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
                 />
@@ -250,8 +311,8 @@ export default function AdminCustomersPage() {
                 <input
                   type="tel"
                   required
-                  value={newPhone}
-                  onChange={(e) => setNewPhone(e.target.value)}
+                  value={formPhone}
+                  onChange={(e) => setFormPhone(e.target.value)}
                   placeholder="Enter 10-digit mobile number"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
                 />
@@ -261,10 +322,32 @@ export default function AdminCustomersPage() {
                 <label className="block font-bold text-slate-700 mb-1">Place / Town (Optional)</label>
                 <input
                   type="text"
-                  value={newPlace}
-                  onChange={(e) => setNewPlace(e.target.value)}
-                  placeholder="e.g. Moonniyur, Tirur"
+                  value={formPlace}
+                  onChange={(e) => setFormPlace(e.target.value)}
+                  placeholder="Enter town or locality"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Email (Optional)</label>
+                <input
+                  type="email"
+                  value={formEmail}
+                  onChange={(e) => setFormEmail(e.target.value)}
+                  placeholder="Enter email address"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Notes (Optional)</label>
+                <textarea
+                  rows={2}
+                  value={formNotes}
+                  onChange={(e) => setFormNotes(e.target.value)}
+                  placeholder="Any customer notes"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium resize-none"
                 />
               </div>
 
@@ -272,7 +355,7 @@ export default function AdminCustomersPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    setShowAddModal(false);
+                    setModalOpen(false);
                     setModalError(null);
                   }}
                   className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 font-bold"
@@ -284,7 +367,11 @@ export default function AdminCustomersPage() {
                   disabled={savingCustomer}
                   className="px-5 py-2 rounded-xl bg-[#245bcb] text-white font-bold disabled:opacity-50"
                 >
-                  {savingCustomer ? "Saving..." : "Save Profile"}
+                  {savingCustomer
+                    ? "Saving..."
+                    : editingCustomer
+                      ? "Save Changes"
+                      : "Save Profile"}
                 </button>
               </div>
             </form>

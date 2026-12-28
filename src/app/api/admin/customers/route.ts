@@ -48,6 +48,7 @@ export async function GET(req: NextRequest) {
         phone: key,
         email: c.email || null,
         place: c.place || null,
+        notes: c.notes || null,
         totalBookings: 0,
         cancelledBookings: 0,
         totalSpent: 0,
@@ -64,6 +65,7 @@ export async function GET(req: NextRequest) {
           phone: key,
           email: b.customerEmail || null,
           place: b.customerPlace || null,
+          notes: null,
           totalBookings: 0,
           cancelledBookings: 0,
           totalSpent: 0,
@@ -107,6 +109,44 @@ export async function GET(req: NextRequest) {
   }
 }
 
+function parseAndValidateCustomerInput(body: any):
+  | {
+      ok: true;
+      data: {
+        name: string;
+        phone: string;
+        email: string | null;
+        place: string | null;
+        notes: string | null;
+      };
+    }
+  | { ok: false; error: string } {
+  const { name, phone, email, place, notes } = body || {};
+  if (!name || !String(name).trim() || !phone) {
+    return {
+      ok: false,
+      error: "Customer name and valid 10-digit phone are required.",
+    };
+  }
+  const normPhone = normalizeIndianPhone10(phone);
+  if (!normPhone) {
+    return {
+      ok: false,
+      error: "Please enter a valid 10-digit Indian phone number.",
+    };
+  }
+  return {
+    ok: true,
+    data: {
+      name: String(name).trim(),
+      phone: normPhone,
+      email: typeof email === "string" && email.trim() ? email.trim() : null,
+      place: typeof place === "string" && place.trim() ? place.trim() : null,
+      notes: typeof notes === "string" && notes.trim() ? notes.trim() : null,
+    },
+  };
+}
+
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user) {
@@ -117,21 +157,11 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { name, phone, email, place, notes } = await req.json();
-    if (!name || !String(name).trim() || !phone) {
-      return NextResponse.json(
-        { error: "Customer name and valid 10-digit phone are required." },
-        { status: 400 }
-      );
+    const parsed = parseAndValidateCustomerInput(await req.json());
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
-
-    const normPhone = normalizeIndianPhone10(phone);
-    if (!normPhone) {
-      return NextResponse.json(
-        { error: "Please enter a valid 10-digit Indian phone number." },
-        { status: 400 }
-      );
-    }
+    const { name, phone: normPhone, email, place, notes } = parsed.data;
 
     const existing = await prisma.customer.findFirst({
       where: {
@@ -147,11 +177,11 @@ export async function POST(req: NextRequest) {
 
     const created = await prisma.customer.create({
       data: {
-        name: String(name).trim(),
+        name,
         phone: normPhone,
-        email: typeof email === "string" && email.trim() ? email.trim() : null,
-        place: typeof place === "string" && place.trim() ? place.trim() : null,
-        notes: typeof notes === "string" && notes.trim() ? notes.trim() : null,
+        email,
+        place,
+        notes,
       },
     });
 
@@ -171,6 +201,93 @@ export async function POST(req: NextRequest) {
     console.error("Create customer error:", err);
     return NextResponse.json(
       { error: err.message || "Failed to create customer profile." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!hasPermission(user.role, user.permissions, PERMISSIONS.BOOKINGS_EDIT)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  try {
+    const body = await req.json();
+    const parsed = parseAndValidateCustomerInput(body);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
+    const { name, phone: normPhone, email, place, notes } = parsed.data;
+
+    let target = null;
+    if (typeof body?.id === "string" && body.id.trim()) {
+      target = await prisma.customer.findUnique({ where: { id: body.id.trim() } });
+      if (!target) {
+        return NextResponse.json({ error: "Customer profile not found." }, { status: 404 });
+      }
+    } else if (typeof body?.originalPhone === "string" && body.originalPhone.trim()) {
+      const origNorm = normalizeIndianPhone10(body.originalPhone) || body.originalPhone.trim();
+      target = await prisma.customer.findFirst({
+        where: {
+          phone: { in: [origNorm, `+91${origNorm}`, `91${origNorm}`] },
+        },
+      });
+    }
+
+    const conflict = await prisma.customer.findFirst({
+      where: {
+        phone: { in: [normPhone, `+91${normPhone}`, `91${normPhone}`] },
+        ...(target ? { id: { not: target.id } } : {}),
+      },
+    });
+    if (conflict) {
+      return NextResponse.json(
+        { error: "Another customer profile already uses this mobile number." },
+        { status: 409 }
+      );
+    }
+
+    const saved = target
+      ? await prisma.customer.update({
+          where: { id: target.id },
+          data: {
+            name,
+            phone: normPhone,
+            email,
+            place,
+            notes,
+          },
+        })
+      : await prisma.customer.create({
+          data: {
+            name,
+            phone: normPhone,
+            email,
+            place,
+            notes,
+          },
+        });
+
+    await prisma.auditLog.create({
+      data: {
+        entityType: "CUSTOMER",
+        entityId: saved.id,
+        action: target ? "UPDATE" : "CREATE",
+        performedByUserId: user.userId,
+        userRole: user.role,
+        details: `${target ? "Updated" : "Created"} customer CRM profile for ${saved.name} (${normPhone})`,
+      },
+    });
+
+    return NextResponse.json({ success: true, customer: saved });
+  } catch (err: any) {
+    console.error("Update customer error:", err);
+    return NextResponse.json(
+      { error: err.message || "Failed to update customer profile." },
       { status: 500 }
     );
   }
