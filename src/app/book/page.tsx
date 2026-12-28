@@ -45,8 +45,10 @@ import {
   extractPlaceOptionsFromBigDataCloud,
   extractPlaceOptionsFromPhoton,
   formatDistanceLabel,
+  getLocalPoolSuggestions,
   mergePlaceOptions,
   PlaceSuggestion,
+  searchLocalPoolSuggestions,
 } from "@/lib/reverse-geocode";
 
 function BookingContent() {
@@ -187,12 +189,14 @@ function BookingContent() {
               : [];
           const bdcJson = bdcRes.status === "fulfilled" ? bdcRes.value : null;
           const bdcOptions = extractPlaceOptionsFromBigDataCloud(bdcJson);
+          const localOptions = getLocalPoolSuggestions(latitude, longitude);
 
           detectedOptions = mergePlaceOptions(
             detectedOptions,
+            localOptions,
             photonOptions,
             bdcOptions
-          ).slice(0, 10);
+          ).slice(0, 22);
 
           if (!detectedPlace) {
             detectedPlace =
@@ -2018,8 +2022,16 @@ function BookingContent() {
                         if (placeOptions.length > 0) setShowPlaceDropdown(true);
                       }}
                       onChange={(e) => {
-                        setCustomerPlace(e.target.value);
-                        setShowPlaceDropdown(false);
+                        const val = e.target.value;
+                        setCustomerPlace(val);
+                        const matches = searchLocalPoolSuggestions(val);
+                        if (matches.length > 0) {
+                          setPlaceOptions(matches);
+                          setLocationAccuracyM(null);
+                          setShowPlaceDropdown(true);
+                        } else {
+                          setShowPlaceDropdown(false);
+                        }
                         if (fieldErrors.place) setFieldErrors((prev) => ({ ...prev, place: undefined }));
                         if (error) setError(null);
                       }}
@@ -2078,17 +2090,15 @@ function BookingContent() {
                                   }
                                   if (error) setError(null);
                                 }}
-                                className={`w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-2 text-xs transition ${
-                                  isSelected
+                                className={`w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-2 text-xs transition ${isSelected
                                     ? "bg-sky-50 text-[#1D68BD] font-semibold"
                                     : "text-slate-800 hover:bg-slate-50 font-medium"
-                                }`}
+                                  }`}
                               >
                                 <span className="flex items-center gap-2 min-w-0">
                                   <MapPin
-                                    className={`w-3.5 h-3.5 shrink-0 ${
-                                      isSelected ? "text-[#1D68BD]" : "text-slate-400"
-                                    }`}
+                                    className={`w-3.5 h-3.5 shrink-0 ${isSelected ? "text-[#1D68BD]" : "text-slate-400"
+                                      }`}
                                   />
                                   <span className="truncate">{opt.name}</span>
                                 </span>

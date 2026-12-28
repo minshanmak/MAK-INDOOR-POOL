@@ -7,6 +7,7 @@ import {
   extractPlaceOptionsFromNominatim,
   extractPlaceOptionsFromOverpass,
   extractPlaceOptionsFromPhoton,
+  getLocalPoolSuggestions,
   mergePlaceOptions,
   NominatimResponse,
   OverpassResponse,
@@ -53,7 +54,8 @@ export async function GET(req: NextRequest) {
     String(lat)
   )}&lon=${encodeURIComponent(String(lon))}&limit=8&lang=en`;
 
-  const overpassQuery = `[out:json][timeout:4];node["place"~"^(city|town|village|suburb|neighbourhood|hamlet|quarter)$"](around:5000,${lat},${lon});out 12;`;
+  // Small-circle OSM scan: places (including locality/hamlet), residential colonies, and bus stops
+  const overpassQuery = `[out:json][timeout:4];(nwr["place"](around:4500,${lat},${lon});node["highway"="bus_stop"]["name"](around:2000,${lat},${lon});way["landuse"="residential"]["name"](around:2500,${lat},${lon}););out center 25;`;
   const overpassUrl = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(overpassQuery)}`;
 
   const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
@@ -94,11 +96,15 @@ export async function GET(req: NextRequest) {
   const nomOptions = extractPlaceOptionsFromNominatim(nomJson);
   const photonOptions = extractPlaceOptionsFromPhoton(photonJson, lat, lon);
   const bdcOptions = extractPlaceOptionsFromBigDataCloud(bdcJson);
+  const localPoolOptions = getLocalPoolSuggestions(lat, lon);
 
   // Rank pinpoint local matches (< 0.8 km), then containing Nominatim boundary places,
-  // then remaining nearby distance-sorted Overpass settlements, then Photon & BigDataCloud.
+  // then local Moonniyur/Pool wards, remaining Overpass settlements, Photon & BigDataCloud.
   const veryCloseOverpass = overpassOptions.filter(
     (opt) => typeof opt.distanceKm === "number" && opt.distanceKm <= 0.8
+  );
+  const veryCloseLocalPool = localPoolOptions.filter(
+    (opt) => typeof opt.distanceKm === "number" && opt.distanceKm <= 1.5
   );
   const nomLocal = nomOptions.filter(
     (opt) => opt.label !== "District" && opt.label !== "Taluk / Area"
@@ -108,19 +114,26 @@ export async function GET(req: NextRequest) {
   );
 
   const pinpointOverpass = veryCloseOverpass[0]?.name;
+  const pinpointLocal = localPoolOptions.find(
+    (opt) => typeof opt.distanceKm === "number" && opt.distanceKm <= 0.5
+  )?.name;
 
   const primaryPlace =
     pinpointOverpass ||
+    pinpointLocal ||
     extractPlaceFromNominatim(nomJson) ||
     overpassOptions[0]?.name ||
+    localPoolOptions[0]?.name ||
     nomLocal[0]?.name ||
     photonOptions[0]?.name ||
     extractPlaceFromBigDataCloud(bdcJson) ||
     "";
 
   const primaryMatch = primaryPlace
-    ? nomOptions.find((o) => o.name.toLowerCase() === primaryPlace.toLowerCase()) ||
+    ? veryCloseLocalPool.find((o) => o.name.toLowerCase() === primaryPlace.toLowerCase()) ||
+      nomOptions.find((o) => o.name.toLowerCase() === primaryPlace.toLowerCase()) ||
       overpassOptions.find((o) => o.name.toLowerCase() === primaryPlace.toLowerCase()) ||
+      localPoolOptions.find((o) => o.name.toLowerCase() === primaryPlace.toLowerCase()) ||
       photonOptions.find((o) => o.name.toLowerCase() === primaryPlace.toLowerCase()) ||
       bdcOptions.find((o) => o.name.toLowerCase() === primaryPlace.toLowerCase()) ||
       { name: primaryPlace, label: "Detected Place" }
@@ -131,12 +144,14 @@ export async function GET(req: NextRequest) {
   const options: PlaceSuggestion[] = mergePlaceOptions(
     veryCloseOverpass,
     primaryEntry,
+    veryCloseLocalPool,
+    localPoolOptions,
     nomLocal,
     overpassOptions.slice(0, 6),
     photonOptions,
     nomBroader,
     bdcOptions
-  ).slice(0, 10);
+  ).slice(0, 22);
 
   if (primaryPlace) {
     const source =
@@ -146,9 +161,11 @@ export async function GET(req: NextRequest) {
           ? "nominatim"
           : overpassOptions.length > 0
             ? "overpass"
-            : photonOptions.length > 0
-              ? "photon"
-              : "bigdatacloud";
+            : localPoolOptions.length > 0
+              ? "local"
+              : photonOptions.length > 0
+                ? "photon"
+                : "bigdatacloud";
     return NextResponse.json({
       place: primaryPlace,
       options: options.length > 0 ? options : [{ name: primaryPlace, label: "Place" }],

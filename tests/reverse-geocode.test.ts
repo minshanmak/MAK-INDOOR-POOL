@@ -6,7 +6,9 @@ import {
   extractPlaceOptionsFromNominatim,
   extractPlaceOptionsFromOverpass,
   formatDistanceLabel,
+  getLocalPoolSuggestions,
   haversineDistanceKm,
+  searchLocalPoolSuggestions,
 } from "@/lib/reverse-geocode";
 import { GET } from "@/app/api/reverse-geocode/route";
 
@@ -76,6 +78,17 @@ describe("Reverse Geocode API (/api/reverse-geocode)", () => {
     expect(overpassList[0].name).toBe("Moonniyur");
     expect(overpassList[1].name).toBe("Tirurangadi");
     expect(overpassList[0].distanceKm).toBeLessThan(overpassList[1].distanceKm!);
+
+    // Localities near M.A.K Indoor Pool (Kalathingalpara, Moonniyur)
+    const poolNearby = getLocalPoolSuggestions(11.0603, 75.8932);
+    const poolNames = poolNearby.map((p) => p.name);
+    expect(poolNames).toContain("Kalathingalpara");
+    expect(poolNames).toContain("Salamath Nagar");
+    expect(poolNames).toContain("Ottapeedika");
+    expect(getLocalPoolSuggestions(10.0, 76.3)).toEqual([]);
+
+    expect(searchLocalPoolSuggestions("sal").map((p) => p.name)).toContain("Salamath Nagar");
+    expect(searchLocalPoolSuggestions("otta").map((p) => p.name)).toContain("Ottapeedika");
   });
 
   it("rejects missing or out-of-range coordinates with 400", async () => {

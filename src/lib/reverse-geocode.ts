@@ -54,12 +54,61 @@ export interface OverpassElement {
     name?: string;
     "name:en"?: string;
     place?: string;
+    highway?: string;
+    landuse?: string;
   };
 }
 
 export interface OverpassResponse {
   elements?: OverpassElement[];
 }
+
+// M.A.K Indoor Pool anchor (Kalathingalpara / Kunnathparamba, Moonniyur)
+export const MAK_POOL_COORDS = { lat: 11.0603, lon: 75.8932 };
+
+interface PinnedLocality {
+  name: string;
+  label: string;
+  lat: number;
+  lon: number;
+}
+
+// Verified OSM coordinates around Moonniyur / M.A.K Indoor Pool
+const PINNED_POOL_LOCALITIES: PinnedLocality[] = [
+  { name: "Kalathingalpara", label: "Pool Locality", lat: 11.0603, lon: 75.8932 },
+  { name: "Parakkavu", label: "Moonniyur Ward", lat: 11.06, lon: 75.8927 },
+  { name: "Kunnath paramb", label: "Moonniyur Ward", lat: 11.0579, lon: 75.8843 },
+  { name: "Alinchuvadu", label: "Nearby Place", lat: 11.0596, lon: 75.9059 },
+  { name: "Parakkadavu", label: "Moonniyur Ward", lat: 11.0547, lon: 75.9067 },
+  { name: "Kaliyattamukku", label: "Moonniyur Ward", lat: 11.0712, lon: 75.8858 },
+  { name: "Talappara", label: "Moonniyur Ward", lat: 11.0725, lon: 75.9027 },
+  { name: "Kariparambu", label: "Nearby Place", lat: 11.0419, lon: 75.899 },
+  { name: "Pathinarungal", label: "Nearby Place", lat: 11.0393, lon: 75.8894 },
+  { name: "Chuzhali", label: "Moonniyur Ward", lat: 11.0427, lon: 75.8749 },
+  { name: "Ullanam North", label: "Nearby Place", lat: 11.0571, lon: 75.8718 },
+  { name: "Thayyilappadi", label: "Nearby Place", lat: 11.0551, lon: 75.8723 },
+  { name: "Velimukku", label: "Moonniyur Ward", lat: 11.0804, lon: 75.9019 },
+  { name: "Chemmad", label: "Town / Area", lat: 11.0429, lon: 75.9127 },
+  { name: "Mampuram", label: "Nearby Place", lat: 11.0454, lon: 75.9189 },
+  { name: "VK Padi", label: "Nearby Place", lat: 11.0675, lon: 75.9232 },
+  { name: "Padikkal", label: "Moonniyur Ward", lat: 11.0976, lon: 75.897 },
+  { name: "Chelari", label: "Moonniyur Ward", lat: 11.1145, lon: 75.899 },
+  { name: "Tirurangadi", label: "Town", lat: 11.0422, lon: 75.9279 },
+  { name: "Parappanangadi", label: "Town", lat: 11.055, lon: 75.854 },
+];
+
+// Official Moonniyur Grama Panchayat wards/localities not individually pinned in OSM
+const MOONNIYUR_WARD_LOCALITIES: PlaceSuggestion[] = [
+  { name: "Moonniyur", label: "Panchayat" },
+  { name: "Salamath Nagar", label: "Moonniyur Ward" },
+  { name: "Ottapeedika", label: "Moonniyur Locality" },
+  { name: "Chinakkal", label: "Moonniyur Ward" },
+  { name: "Odungattuchina", label: "Moonniyur Ward" },
+  { name: "A.C. Bazar", label: "Moonniyur Ward" },
+  { name: "M.H. Nagar", label: "Moonniyur Ward" },
+  { name: "Vellayippadam", label: "Moonniyur Ward" },
+  { name: "Koottumuchi", label: "Nearby Locality" },
+];
 
 export function haversineDistanceKm(
   lat1: number,
@@ -96,7 +145,50 @@ function isUsablePlaceName(raw: string | undefined): raw is string {
   if (/^\d+$/.test(cleaned)) return false;
   // Filter out pure road/highway codes like NH66, SH28
   if (/^(NH|SH|AH)\s*-?\s*\d+$/i.test(cleaned)) return false;
+  // Filter out non-place POIs like schools/clinics/shops when returned in `data.name`
+  if (/\b(school|amlp|amup|gmlps|hospital|clinic|masjid|mosque|temple|church|anganavadi|anganwadi|akshaya|turf|shop)\b/i.test(cleaned)) {
+    return false;
+  }
   return true;
+}
+
+function normalizePlaceKey(raw: string): string {
+  return raw.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+export function getLocalPoolSuggestions(lat: number, lon: number): PlaceSuggestion[] {
+  const distFromPool = haversineDistanceKm(lat, lon, MAK_POOL_COORDS.lat, MAK_POOL_COORDS.lon);
+  if (distFromPool > 12) return [];
+
+  const pinned = PINNED_POOL_LOCALITIES.map((loc) => ({
+    name: loc.name,
+    label: loc.label,
+    distanceKm: haversineDistanceKm(lat, lon, loc.lat, loc.lon),
+  }))
+    .filter((loc) => loc.distanceKm <= 6.5)
+    .sort((a, b) => a.distanceKm - b.distanceKm);
+
+  if (distFromPool <= 6) {
+    return mergePlaceOptions(pinned.slice(0, 8), MOONNIYUR_WARD_LOCALITIES, pinned.slice(8));
+  }
+  return mergePlaceOptions(pinned);
+}
+
+export function searchLocalPoolSuggestions(query: string): PlaceSuggestion[] {
+  const q = normalizePlaceKey(query);
+  if (q.length < 2) return [];
+
+  const allLocal: PlaceSuggestion[] = mergePlaceOptions(
+    PINNED_POOL_LOCALITIES.map(({ name, label }) => ({ name, label })),
+    MOONNIYUR_WARD_LOCALITIES
+  );
+
+  return allLocal
+    .filter((item) => {
+      const normalized = item.name.toLowerCase();
+      return normalized.includes(q) && normalized !== q;
+    })
+    .slice(0, 6);
 }
 
 export function mergePlaceOptions(...lists: PlaceSuggestion[][]): PlaceSuggestion[] {
@@ -106,7 +198,7 @@ export function mergePlaceOptions(...lists: PlaceSuggestion[][]): PlaceSuggestio
     for (const item of list) {
       if (!isUsablePlaceName(item.name)) continue;
       const cleaned = item.name.trim();
-      const key = cleaned.toLowerCase();
+      const key = normalizePlaceKey(cleaned);
       const existing = byKey.get(key);
       if (!existing) {
         byKey.set(key, {
@@ -228,6 +320,9 @@ export function extractPlaceOptionsFromOverpass(
     neighbourhood: "Locality",
     quarter: "Locality",
     hamlet: "Locality",
+    locality: "Locality",
+    isolated_dwelling: "Locality",
+    yes: "Locality",
     suburb: "Area",
     village: "Village",
     town: "Town",
@@ -237,17 +332,28 @@ export function extractPlaceOptionsFromOverpass(
   const raw: PlaceSuggestion[] = [];
 
   for (const el of elements) {
-    const name = el.tags?.["name:en"] || el.tags?.name;
+    const rawName = el.tags?.["name:en"] || el.tags?.name;
     const lat = el.lat ?? el.center?.lat;
     const lon = el.lon ?? el.center?.lon;
-    if (!isUsablePlaceName(name) || typeof lat !== "number" || typeof lon !== "number") {
+    if (!isUsablePlaceName(rawName) || typeof lat !== "number" || typeof lon !== "number") {
       continue;
     }
 
-    const placeType = (el.tags?.place || "").toLowerCase();
+    const cleanedName = rawName.replace(/\s+bus\s*stop$/i, "").trim();
+    if (!isUsablePlaceName(cleanedName)) continue;
+
+    let label = "Nearby Place";
+    if (el.tags?.place) {
+      label = placeLabelMap[el.tags.place.toLowerCase()] || "Locality";
+    } else if (el.tags?.landuse === "residential") {
+      label = "Colony / Area";
+    } else if (el.tags?.highway === "bus_stop") {
+      label = "Junction / Stop";
+    }
+
     raw.push({
-      name: name.trim(),
-      label: placeLabelMap[placeType] || "Nearby Place",
+      name: cleanedName,
+      label,
       distanceKm: haversineDistanceKm(originLat, originLon, lat, lon),
     });
   }
