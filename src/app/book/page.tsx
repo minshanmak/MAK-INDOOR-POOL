@@ -43,6 +43,8 @@ import {
 import {
   extractPlaceFromBigDataCloud,
   extractPlaceOptionsFromBigDataCloud,
+  extractPlaceOptionsFromPhoton,
+  formatDistanceLabel,
   mergePlaceOptions,
   PlaceSuggestion,
 } from "@/lib/reverse-geocode";
@@ -88,6 +90,7 @@ function BookingContent() {
   const [customerPlace, setCustomerPlace] = useState("");
   const [locatingPlace, setLocatingPlace] = useState(false);
   const [placeOptions, setPlaceOptions] = useState<PlaceSuggestion[]>([]);
+  const [locationAccuracyM, setLocationAccuracyM] = useState<number | null>(null);
   const [showPlaceDropdown, setShowPlaceDropdown] = useState(false);
   const placeWrapperRef = useRef<HTMLDivElement | null>(null);
   const [notes, setNotes] = useState("");
@@ -132,96 +135,127 @@ function BookingContent() {
     setLocatingPlace(true);
     setFieldErrors((prev) => ({ ...prev, place: undefined }));
 
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        try {
-          const { latitude, longitude } = position.coords;
-          let detectedPlace = "";
-          let detectedOptions: PlaceSuggestion[] = [];
-          let apiError = "";
-          try {
-            const res = await fetch(
-              `/api/reverse-geocode?lat=${encodeURIComponent(String(latitude))}&lon=${encodeURIComponent(
-                String(longitude)
-              )}`
-            );
-            const data = await res.json().catch(() => ({}));
-            if (res.ok && data.place) {
-              detectedPlace = String(data.place).trim();
-              if (Array.isArray(data.options)) {
-                detectedOptions = data.options.filter(
-                  (opt: any): opt is PlaceSuggestion =>
-                    Boolean(opt && typeof opt.name === "string" && opt.name.trim())
-                );
-              }
-            } else if (data?.error) {
-              apiError = String(data.error);
-            }
-          } catch {
-            // Fall through to client-side fallback below
-          }
+    const processPosition = async (position: GeolocationPosition) => {
+      try {
+        const { latitude, longitude, accuracy } = position.coords;
+        setLocationAccuracyM(
+          typeof accuracy === "number" && Number.isFinite(accuracy) ? Math.round(accuracy) : null
+        );
+        let detectedPlace = "";
+        let detectedOptions: PlaceSuggestion[] = [];
+        let apiError = "";
 
-          if (!detectedPlace || detectedOptions.length < 2) {
-            try {
-              const clientRes = await fetch(
-                `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
-                  String(latitude)
-                )}&longitude=${encodeURIComponent(String(longitude))}&localityLanguage=en`
+        try {
+          const res = await fetch(
+            `/api/reverse-geocode?lat=${encodeURIComponent(String(latitude))}&lon=${encodeURIComponent(
+              String(longitude)
+            )}`
+          );
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.place) {
+            detectedPlace = String(data.place).trim();
+            if (Array.isArray(data.options)) {
+              detectedOptions = data.options.filter(
+                (opt: any): opt is PlaceSuggestion =>
+                  Boolean(opt && typeof opt.name === "string" && opt.name.trim())
               );
-              if (clientRes.ok) {
-                const clientJson = await clientRes.json();
-                const clientOptions = extractPlaceOptionsFromBigDataCloud(clientJson);
-                detectedOptions = mergePlaceOptions(detectedOptions, clientOptions).slice(0, 8);
-                if (!detectedPlace) {
-                  detectedPlace =
-                    extractPlaceFromBigDataCloud(clientJson) || detectedOptions[0]?.name || "";
-                }
-              }
-            } catch {
-              // Ignore and show manual entry prompt
             }
+          } else if (data?.error) {
+            apiError = String(data.error);
           }
+        } catch {
+          // Fall through to client-side fallback below
+        }
+
+        if (!detectedPlace || detectedOptions.length < 3) {
+          const [photonRes, bdcRes] = await Promise.allSettled([
+            fetch(
+              `https://photon.komoot.io/reverse?lat=${encodeURIComponent(
+                String(latitude)
+              )}&lon=${encodeURIComponent(String(longitude))}&limit=6&lang=en`
+            ).then((r) => (r.ok ? r.json() : null)),
+            fetch(
+              `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
+                String(latitude)
+              )}&longitude=${encodeURIComponent(String(longitude))}&localityLanguage=en`
+            ).then((r) => (r.ok ? r.json() : null)),
+          ]);
+
+          const photonOptions =
+            photonRes.status === "fulfilled"
+              ? extractPlaceOptionsFromPhoton(photonRes.value, latitude, longitude)
+              : [];
+          const bdcJson = bdcRes.status === "fulfilled" ? bdcRes.value : null;
+          const bdcOptions = extractPlaceOptionsFromBigDataCloud(bdcJson);
+
+          detectedOptions = mergePlaceOptions(
+            detectedOptions,
+            photonOptions,
+            bdcOptions
+          ).slice(0, 10);
 
           if (!detectedPlace) {
-            setFieldErrors((prev) => ({
-              ...prev,
-              place: apiError || "Could not detect your town. Please enter it manually.",
-            }));
-            return;
+            detectedPlace =
+              detectedOptions[0]?.name || extractPlaceFromBigDataCloud(bdcJson) || "";
           }
+        }
 
-          const finalOptions =
-            detectedOptions.length > 0
-              ? detectedOptions
-              : [{ name: detectedPlace, label: "Detected Place" }];
-          setPlaceOptions(finalOptions);
-          setCustomerPlace(detectedPlace);
-          setShowPlaceDropdown(true);
-          setFieldErrors((prev) => ({ ...prev, place: undefined }));
-          if (error) setError(null);
-        } catch {
+        if (!detectedPlace) {
           setFieldErrors((prev) => ({
             ...prev,
-            place: "Could not look up your location. Please enter your town manually.",
+            place: apiError || "Could not detect your town. Please enter it manually.",
           }));
-        } finally {
-          setLocatingPlace(false);
+          return;
         }
-      },
-      (geoErr) => {
-        let message = "Could not access your location. Please enter your town manually.";
-        if (geoErr.code === 1) {
-          message =
-            typeof window !== "undefined" && !window.isSecureContext
-              ? "Location requires HTTPS on mobile browsers. Please enter your town manually."
-              : "Location permission was denied. Please allow access or enter your town manually.";
-        } else if (geoErr.code === 3) {
-          message = "Location request timed out. Please try again or enter your town manually.";
-        }
-        setFieldErrors((prev) => ({ ...prev, place: message }));
+
+        const finalOptions =
+          detectedOptions.length > 0
+            ? detectedOptions
+            : [{ name: detectedPlace, label: "Detected Place" }];
+        setPlaceOptions(finalOptions);
+        setCustomerPlace(detectedPlace);
+        setShowPlaceDropdown(true);
+        setFieldErrors((prev) => ({ ...prev, place: undefined }));
+        if (error) setError(null);
+      } catch {
+        setFieldErrors((prev) => ({
+          ...prev,
+          place: "Could not look up your location. Please enter your town manually.",
+        }));
+      } finally {
         setLocatingPlace(false);
+      }
+    };
+
+    const handleGeoError = (geoErr: GeolocationPositionError) => {
+      let message = "Could not access your location. Please enter your town manually.";
+      if (geoErr.code === 1) {
+        message =
+          typeof window !== "undefined" && !window.isSecureContext
+            ? "Location requires HTTPS on mobile browsers. Please enter your town manually."
+            : "Location permission was denied. Please allow access or enter your town manually.";
+      } else if (geoErr.code === 3) {
+        message = "Location request timed out. Please try again or enter your town manually.";
+      }
+      setFieldErrors((prev) => ({ ...prev, place: message }));
+      setLocatingPlace(false);
+    };
+
+    // Request fresh pinpoint GPS first; if high-accuracy times out on desktop, fall back once
+    navigator.geolocation.getCurrentPosition(
+      processPosition,
+      (geoErr) => {
+        if (geoErr.code === 3 || geoErr.code === 2) {
+          navigator.geolocation.getCurrentPosition(processPosition, handleGeoError, {
+            enableHighAccuracy: false,
+            timeout: 8000,
+            maximumAge: 60000,
+          });
+          return;
+        }
+        handleGeoError(geoErr);
       },
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
     );
   };
 
@@ -2010,23 +2044,28 @@ function BookingContent() {
 
                     {showPlaceDropdown && placeOptions.length > 0 && (
                       <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden">
-                        <div className="flex items-center justify-between px-3 py-2 bg-slate-50 border-b border-slate-100">
-                          <span className="text-[11px] font-semibold text-slate-500">
-                            Select accurate place
+                        <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 border-b border-slate-100">
+                          <span className="text-[11px] font-semibold text-slate-500 truncate">
+                            {locationAccuracyM !== null && locationAccuracyM > 1500
+                              ? `Approx. location (~${(locationAccuracyM / 1000).toFixed(1)} km) — choose or type`
+                              : locationAccuracyM !== null && locationAccuracyM <= 150
+                                ? `High-accuracy GPS (~${locationAccuracyM} m) — select place`
+                                : "Select accurate place"}
                           </span>
                           <button
                             type="button"
                             onClick={() => setShowPlaceDropdown(false)}
                             aria-label="Close suggestions"
-                            className="p-0.5 rounded text-slate-400 hover:text-slate-700"
+                            className="p-0.5 rounded text-slate-400 hover:text-slate-700 shrink-0"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                        <div className="max-h-52 overflow-y-auto divide-y divide-slate-100">
+                        <div className="max-h-56 overflow-y-auto divide-y divide-slate-100">
                           {placeOptions.map((opt) => {
                             const isSelected =
                               customerPlace.trim().toLowerCase() === opt.name.toLowerCase();
+                            const distLabel = formatDistanceLabel(opt.distanceKm);
                             return (
                               <button
                                 key={`${opt.name}-${opt.label}`}
@@ -2055,7 +2094,7 @@ function BookingContent() {
                                 </span>
                                 <span className="flex items-center gap-1.5 shrink-0">
                                   <span className="text-[10px] font-normal text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
-                                    {opt.label}
+                                    {distLabel ? `${opt.label} · ${distLabel}` : opt.label}
                                   </span>
                                   {isSelected && <Check className="w-3.5 h-3.5 text-[#1D68BD]" />}
                                 </span>
