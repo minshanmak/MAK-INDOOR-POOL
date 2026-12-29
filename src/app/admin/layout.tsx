@@ -170,6 +170,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   useEffect(() => {
     if (pathname === "/admin/login") return;
 
+    fetch("/api/pool-config")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((cfg) => {
+        if (cfg?.poolName) setPoolName(cfg.poolName);
+      })
+      .catch(() => {});
+  }, [pathname === "/admin/login"]);
+
+  useEffect(() => {
+    if (pathname === "/admin/login") return;
+
     const fetchNotificationsSummary = async () => {
       try {
         const res = await fetch("/api/admin/notifications");
@@ -183,18 +194,32 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     };
 
     fetchNotificationsSummary();
-    fetch("/api/pool-config")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((cfg) => {
-        if (cfg?.poolName) setPoolName(cfg.poolName);
-      })
-      .catch(() => { });
-    const interval = setInterval(fetchNotificationsSummary, 30000);
-    return () => clearInterval(interval);
+
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        fetchNotificationsSummary();
+      }
+    }, 30000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        fetchNotificationsSummary();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [pathname]);
 
   useEffect(() => {
     if (pathname === "/admin/login") {
+      setLoading(false);
+      return;
+    }
+    if (user) {
       setLoading(false);
       return;
     }
@@ -220,7 +245,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     };
 
     checkAuth();
-  }, [pathname, router]);
+  }, [pathname, router, user]);
 
   const handleLogout = async () => {
     try {

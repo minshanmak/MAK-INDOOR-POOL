@@ -12,11 +12,18 @@ export async function GET() {
     });
 
     const photos = parseGalleryPhotos(settings?.galleryData);
-    return NextResponse.json({
-      photos,
-      maxCapacity: settings?.maxCapacity ?? 25,
-      holdTtlMinutes: settings?.holdTtlMinutes ?? 15,
-    });
+    return NextResponse.json(
+      {
+        photos,
+        maxCapacity: settings?.maxCapacity ?? 25,
+        holdTtlMinutes: settings?.holdTtlMinutes ?? 15,
+      },
+      {
+        headers: {
+          "Cache-Control": "public, max-age=15, s-maxage=30, stale-while-revalidate=120",
+        },
+      }
+    );
   } catch (err) {
     console.error("Error fetching gallery photos:", err);
     return NextResponse.json({

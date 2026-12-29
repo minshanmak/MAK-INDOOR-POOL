@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, Suspense } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Users,
@@ -27,15 +28,19 @@ import {
 import { formatPoolDate, formatPoolTime, formatSlotTime } from "@/lib/timezone";
 import { offlineStore } from "@/lib/offline-store";
 import CounterTimeline from "@/components/admin/CounterTimeline";
-import WalkInSheetModal from "@/components/admin/WalkInSheetModal";
-import SlotHoldModal from "@/components/admin/SlotHoldModal";
-import WaterLogModal from "@/components/admin/WaterLogModal";
-import EndOfDayModal from "@/components/admin/EndOfDayModal";
-import StaffBookingModal from "@/components/admin/StaffBookingModal";
-import WalkInCheckoutModal, { WalkInCheckoutTarget } from "@/components/admin/WalkInCheckoutModal";
-import ThermalReceiptSlipModal, { ThermalSlipData } from "@/components/admin/ThermalReceiptSlip";
-import CounterPosModal, { PosTargetSession } from "@/components/admin/CounterPosModal";
-import HeldDepositsModal from "@/components/admin/HeldDepositsModal";
+import type { WalkInCheckoutTarget } from "@/components/admin/WalkInCheckoutModal";
+import type { ThermalSlipData } from "@/components/admin/ThermalReceiptSlip";
+import type { PosTargetSession } from "@/components/admin/CounterPosModal";
+
+const WalkInSheetModal = dynamic(() => import("@/components/admin/WalkInSheetModal"), { ssr: false });
+const SlotHoldModal = dynamic(() => import("@/components/admin/SlotHoldModal"), { ssr: false });
+const WaterLogModal = dynamic(() => import("@/components/admin/WaterLogModal"), { ssr: false });
+const EndOfDayModal = dynamic(() => import("@/components/admin/EndOfDayModal"), { ssr: false });
+const StaffBookingModal = dynamic(() => import("@/components/admin/StaffBookingModal"), { ssr: false });
+const WalkInCheckoutModal = dynamic(() => import("@/components/admin/WalkInCheckoutModal"), { ssr: false });
+const ThermalReceiptSlipModal = dynamic(() => import("@/components/admin/ThermalReceiptSlip"), { ssr: false });
+const CounterPosModal = dynamic(() => import("@/components/admin/CounterPosModal"), { ssr: false });
+const HeldDepositsModal = dynamic(() => import("@/components/admin/HeldDepositsModal"), { ssr: false });
 
 function AdminCounterDashboardContent() {
   const router = useRouter();
@@ -167,11 +172,22 @@ function AdminCounterDashboardContent() {
 
   useEffect(() => {
     fetchDashboardMetrics();
-    // Auto-refresh every 30 seconds for live counter updates
+    // Auto-refresh every 30 seconds for live counter updates when tab is visible
     const interval = setInterval(() => {
-      fetchDashboardMetrics(true);
+      if (document.visibilityState === "visible") {
+        fetchDashboardMetrics(true);
+      }
     }, 30000);
-    return () => clearInterval(interval);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        fetchDashboardMetrics(true);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [fetchDashboardMetrics]);
 
   // Session Actions: Check Out
@@ -1794,63 +1810,72 @@ function AdminCounterDashboardContent() {
       )}
 
       {/* MODALS */}
-      <WalkInSheetModal
-        isOpen={isWalkInOpen}
-        onClose={() => setIsWalkInOpen(false)}
-        currentOccupancy={publicGauge.currentSwimmers}
-        maxCapacity={publicGauge.maxCapacity}
-        ratePerHour={metrics.defaultPublicRate || 150}
-        openHour={openHourNum}
-        publicEndHour={publicEndHourNum}
-        isPrivateSessionActive={currentMode === "PRIVATE"}
-        isPoolClosed={currentMode === "CLOSED"}
-        maintenanceMode={maintenanceMode}
-        maintenanceMessage={maintenanceMessage}
-        nextPublicSessionText={nextPublicSessionText}
-        onSuccess={() => {
-          refreshPendingSyncCount();
-          setNotification({ type: "success", message: "Walk-in admitted successfully." });
-          fetchDashboardMetrics(true);
-        }}
-      />
+      {isWalkInOpen && (
+        <WalkInSheetModal
+          isOpen={isWalkInOpen}
+          onClose={() => setIsWalkInOpen(false)}
+          currentOccupancy={publicGauge.currentSwimmers}
+          maxCapacity={publicGauge.maxCapacity}
+          ratePerHour={metrics.defaultPublicRate || 150}
+          openHour={openHourNum}
+          publicEndHour={publicEndHourNum}
+          isPrivateSessionActive={currentMode === "PRIVATE"}
+          isPoolClosed={currentMode === "CLOSED"}
+          maintenanceMode={maintenanceMode}
+          maintenanceMessage={maintenanceMessage}
+          nextPublicSessionText={nextPublicSessionText}
+          onSuccess={() => {
+            refreshPendingSyncCount();
+            setNotification({ type: "success", message: "Walk-in admitted successfully." });
+            fetchDashboardMetrics(true);
+          }}
+        />
+      )}
 
-      <StaffBookingModal
-        isOpen={isStaffBookingOpen}
-        onClose={() => setIsStaffBookingOpen(false)}
-        onSuccess={() => {
-          setNotification({ type: "success", message: "Booking created successfully." });
-          fetchDashboardMetrics(true);
-        }}
-      />
+      {isStaffBookingOpen && (
+        <StaffBookingModal
+          isOpen={isStaffBookingOpen}
+          onClose={() => setIsStaffBookingOpen(false)}
+          onSuccess={() => {
+            setNotification({ type: "success", message: "Booking created successfully." });
+            fetchDashboardMetrics(true);
+          }}
+        />
+      )}
 
-      <SlotHoldModal
-        isOpen={isHoldOpen}
-        onClose={() => setIsHoldOpen(false)}
-        holdTtlMinutes={holdTtlMinutes}
-        maxCapacity={publicGauge.maxCapacity}
-        onSuccess={(holdData: any) => {
-          const duration = holdData?.holdTtlMinutes || holdTtlMinutes;
-          setNotification({ type: "success", message: `Slot soft hold reserved for ${duration} minutes.` });
-          fetchDashboardMetrics(true);
-        }}
-        onReleased={() => {
-          setNotification({ type: "success", message: "Soft hold released." });
-          fetchDashboardMetrics(true);
-        }}
-      />
+      {isHoldOpen && (
+        <SlotHoldModal
+          isOpen={isHoldOpen}
+          onClose={() => setIsHoldOpen(false)}
+          holdTtlMinutes={holdTtlMinutes}
+          maxCapacity={publicGauge.maxCapacity}
+          onSuccess={(holdData: any) => {
+            const duration = holdData?.holdTtlMinutes || holdTtlMinutes;
+            setNotification({ type: "success", message: `Slot soft hold reserved for ${duration} minutes.` });
+            fetchDashboardMetrics(true);
+          }}
+          onReleased={() => {
+            setNotification({ type: "success", message: "Soft hold released." });
+            fetchDashboardMetrics(true);
+          }}
+        />
+      )}
 
-      <WaterLogModal
-        isOpen={isWaterLogOpen}
-        onClose={() => setIsWaterLogOpen(false)}
-        onSuccess={() => {
-          setIsWaterLogOpen(false);
-          setNotification({ type: "success", message: "Water reading recorded successfully." });
-          fetchDashboardMetrics(true);
-        }}
-      />
+      {isWaterLogOpen && (
+        <WaterLogModal
+          isOpen={isWaterLogOpen}
+          onClose={() => setIsWaterLogOpen(false)}
+          onSuccess={() => {
+            setIsWaterLogOpen(false);
+            setNotification({ type: "success", message: "Water reading recorded successfully." });
+            fetchDashboardMetrics(true);
+          }}
+        />
+      )}
 
-      <EndOfDayModal
-        isOpen={isClosingOpen}
+      {isClosingOpen && (
+        <EndOfDayModal
+          isOpen={isClosingOpen}
         onClose={() => setIsClosingOpen(false)}
         expectedData={{
           expectedCash: metrics.todayCollections?.netCash ?? publicGauge.todayCash,
@@ -1871,9 +1896,11 @@ function AdminCounterDashboardContent() {
           fetchDashboardMetrics(true);
         }}
       />
+      )}
 
-      <WalkInCheckoutModal
-        walkIn={checkoutWalkIn}
+      {checkoutWalkIn && (
+        <WalkInCheckoutModal
+          walkIn={checkoutWalkIn}
         onClose={() => setCheckoutWalkIn(null)}
         onCompleted={({ walkIn, overstayCollected, depositRefunded }) => {
           setCheckoutWalkIn(null);
@@ -1931,6 +1958,7 @@ function AdminCounterDashboardContent() {
           }
         }}
       />
+      )}
 
       {/* Walk-in Extend Modal (supports +1h / +2h and Cash / UPI) */}
       {extendTarget && (() => {
@@ -2136,31 +2164,37 @@ function AdminCounterDashboardContent() {
       )}
 
       {/* Counter POS & Held Deposits Modals */}
-      <CounterPosModal
-        isOpen={isPosOpen}
-        session={posSession}
-        onClose={() => setIsPosOpen(false)}
-        onSuccess={(msg, slip) => {
-          setIsPosOpen(false);
-          setNotification({ type: "success", message: msg });
-          if (slip) setThermalSlip(slip);
-          fetchDashboardMetrics(true);
-        }}
-        onError={(msg) => setNotification({ type: "error", message: msg })}
-        onDepositUpdated={() => fetchDashboardMetrics(true)}
-      />
+      {isPosOpen && (
+        <CounterPosModal
+          isOpen={isPosOpen}
+          session={posSession}
+          onClose={() => setIsPosOpen(false)}
+          onSuccess={(msg, slip) => {
+            setIsPosOpen(false);
+            setNotification({ type: "success", message: msg });
+            if (slip) setThermalSlip(slip);
+            fetchDashboardMetrics(true);
+          }}
+          onError={(msg) => setNotification({ type: "error", message: msg })}
+          onDepositUpdated={() => fetchDashboardMetrics(true)}
+        />
+      )}
 
-      <HeldDepositsModal
-        isOpen={isHeldDepositsOpen}
-        onClose={() => setIsHeldDepositsOpen(false)}
-        onSettled={(msg) => {
-          setNotification({ type: "success", message: msg });
-          fetchDashboardMetrics(true);
-        }}
-        onError={(msg) => setNotification({ type: "error", message: msg })}
-      />
+      {isHeldDepositsOpen && (
+        <HeldDepositsModal
+          isOpen={isHeldDepositsOpen}
+          onClose={() => setIsHeldDepositsOpen(false)}
+          onSettled={(msg) => {
+            setNotification({ type: "success", message: msg });
+            fetchDashboardMetrics(true);
+          }}
+          onError={(msg) => setNotification({ type: "error", message: msg })}
+        />
+      )}
 
-      <ThermalReceiptSlipModal slip={thermalSlip} onClose={() => setThermalSlip(null)} />
+      {thermalSlip && (
+        <ThermalReceiptSlipModal slip={thermalSlip} onClose={() => setThermalSlip(null)} />
+      )}
     </div>
   );
 }

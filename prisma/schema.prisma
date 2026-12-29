@@ -133,6 +133,12 @@ model Booking {
   reminders         ScheduledReminder[]
   feedbacks         CustomerFeedback[]
   addonOrders       AddonOrder[]
+
+  @@index([bookingDate, status, type])
+  @@index([status, balanceAmount])
+  @@index([customerPhone])
+  @@index([customerId])
+  @@index([createdAt])
 }
 
 model SlotHold {
@@ -146,6 +152,9 @@ model SlotHold {
   expiresAt    DateTime
   status       String   @default("ACTIVE") // ACTIVE, CONVERTED, EXPIRED
   createdAt    DateTime @default(now())
+
+  @@index([date, status, expiresAt])
+  @@index([status, expiresAt])
 }
 
 model WalkIn {
@@ -177,6 +186,9 @@ model WalkIn {
   payments              Payment[]
   receipts              Receipt[]
   addonOrders           AddonOrder[]
+
+  @@index([status])
+  @@index([createdAt])
 }
 
 model Payment {
@@ -201,6 +213,12 @@ model Payment {
   createdAt         DateTime    @default(now())
 
   refunds           Refund[]
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@index([bookingId])
+  @@index([walkInId])
+  @@index([memberPassId])
 }
 
 model Refund {
@@ -219,6 +237,10 @@ model Refund {
   processedAt      DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
+
+  @@index([status, processedAt])
+  @@index([bookingId])
+  @@index([createdAt])
 }
 
 model Receipt {
@@ -238,6 +260,10 @@ model Receipt {
   paymentMethod  String
   itemsSummary   String?     // JSON array of line items for 80mm thermal slip
   issuedAt       DateTime    @default(now())
+
+  @@index([bookingId])
+  @@index([walkInId])
+  @@index([memberPassId])
 }
 
 model AddonCatalog {
@@ -284,6 +310,12 @@ model AddonOrder {
   staffUserId     String?
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
+
+  @@index([depositStatus, returnedAt])
+  @@index([walkInId])
+  @@index([bookingId])
+  @@index([memberCheckInId])
+  @@index([createdAt])
 }
 
 model MembershipPlan {
@@ -328,6 +360,10 @@ model MemberPass {
   checkIns          MemberCheckIn[]
   payments          Payment[]
   receipts          Receipt[]
+
+  @@index([status, expiryDate])
+  @@index([customerPhone])
+  @@index([createdAt])
 }
 
 model MemberCheckIn {
@@ -346,6 +382,10 @@ model MemberCheckIn {
   updatedAt        DateTime     @updatedAt
 
   addonOrders      AddonOrder[]
+
+  @@index([status])
+  @@index([memberPassId, status])
+  @@index([checkInTime])
 }
 
 model MaintenanceChecklist {
@@ -362,6 +402,8 @@ model MaintenanceChecklist {
   staffUserId          String?
   staffUser            User?    @relation(fields: [staffUserId], references: [id])
   createdAt            DateTime @default(now())
+
+  @@index([date, createdAt])
 }
 
 model WaterReading {
@@ -377,6 +419,8 @@ model WaterReading {
   staffUserId   String?
   staffUser     User?    @relation(fields: [staffUserId], references: [id])
   createdAt     DateTime @default(now())
+
+  @@index([date, createdAt])
 }
 
 model MaintenanceIssue {
@@ -394,6 +438,8 @@ model MaintenanceIssue {
   resolvedAt       DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
+
+  @@index([status, createdAt])
 }
 
 model EndOfDayClosing {
@@ -432,6 +478,8 @@ model Complaint {
   resolvedAt     DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
+
+  @@index([status, createdAt])
 }
 
 model CustomerFeedback {
@@ -455,6 +503,9 @@ model NotificationLog {
   errorMessage String?
   attempts     Int      @default(1)
   createdAt    DateTime @default(now())
+
+  @@index([status, createdAt])
+  @@index([recipient])
 }
 
 model ScheduledReminder {
@@ -466,6 +517,9 @@ model ScheduledReminder {
   status       String    @default("SCHEDULED") // SCHEDULED, SENT, CANCELLED, FAILED
   sentAt       DateTime?
   createdAt    DateTime  @default(now())
+
+  @@index([status, scheduledFor])
+  @@index([bookingId, status])
 }
 
 model AuditLog {
@@ -479,6 +533,10 @@ model AuditLog {
   details          String   // JSON or text audit message
   ipAddress        String?
   createdAt        DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entityType, action, createdAt])
+  @@index([entityType, entityId])
 }
 
 model SystemAlert {

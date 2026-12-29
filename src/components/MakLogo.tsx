@@ -108,6 +108,7 @@ export default function MakLogo({
         alt="M.A.K Indoor Pool"
         className={`${heightClass} w-auto object-contain transition-transform duration-200 group-hover:scale-105`}
         loading={priority ? "eager" : "lazy"}
+        decoding="async"
       />
     </span>
   );

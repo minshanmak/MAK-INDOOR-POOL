@@ -14,18 +14,21 @@ export async function GET() {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const cancellationRequests = await prisma.booking.findMany({
-    where: {
-      cancellationReason: { not: null },
-    },
-    orderBy: { updatedAt: "desc" },
-    include: { payments: true, refunds: true },
-  });
-
-  const refunds = await prisma.refund.findMany({
-    orderBy: { createdAt: "desc" },
-    include: { booking: true },
-  });
+  const [cancellationRequests, refunds] = await Promise.all([
+    prisma.booking.findMany({
+      where: {
+        cancellationReason: { not: null },
+      },
+      orderBy: { updatedAt: "desc" },
+      include: { payments: true, refunds: true },
+      take: 250,
+    }),
+    prisma.refund.findMany({
+      orderBy: { createdAt: "desc" },
+      include: { booking: true },
+      take: 250,
+    }),
+  ]);
 
   return NextResponse.json({
     pendingRequests: cancellationRequests,

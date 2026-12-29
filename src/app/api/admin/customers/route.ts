@@ -21,6 +21,14 @@ export async function GET(req: NextRequest) {
 
     const [dbCustomers, bookings] = await Promise.all([
       prisma.customer.findMany({
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          email: true,
+          place: true,
+          notes: true,
+        },
         orderBy: { createdAt: "desc" },
       }),
       prisma.booking.findMany({

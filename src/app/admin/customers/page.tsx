@@ -42,12 +42,13 @@ export default function AdminCustomersPage() {
     setModalOpen(true);
   };
 
-  const fetchCustomers = async () => {
+  const fetchCustomers = async (searchTerm = search) => {
     setLoading(true);
     setListError(null);
     try {
-      const url = search
-        ? `/api/admin/customers?search=${encodeURIComponent(search)}`
+      const trimmed = searchTerm.trim();
+      const url = trimmed
+        ? `/api/admin/customers?search=${encodeURIComponent(trimmed)}`
         : "/api/admin/customers";
       const res = await fetch(url);
       const data = await res.json();
@@ -62,12 +63,15 @@ export default function AdminCustomersPage() {
   };
 
   useEffect(() => {
-    fetchCustomers();
-  }, []);
+    const timer = setTimeout(() => {
+      fetchCustomers(search);
+    }, search ? 350 : 0);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    fetchCustomers();
+    fetchCustomers(search);
   };
 
   const getInitials = (fullName: string) => {
@@ -109,7 +113,7 @@ export default function AdminCustomersPage() {
           <span>{listError}</span>
           <button
             type="button"
-            onClick={fetchCustomers}
+            onClick={() => fetchCustomers()}
             className="px-3 py-1 rounded-lg bg-rose-600 text-white text-xs font-bold"
           >
             Retry

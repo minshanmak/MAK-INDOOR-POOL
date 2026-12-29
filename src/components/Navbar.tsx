@@ -10,7 +10,7 @@ export default function Navbar() {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState("home");
-  const [isScrolled, setIsScrolled] = useState(false);
+  const isHiddenRoute = pathname.startsWith("/admin") || pathname.startsWith("/book");
 
   // References to navigation anchor links for measuring the sliding indicator position
   const navItemRefs = useRef<{ [key: string]: HTMLAnchorElement | null }>({});
@@ -62,13 +62,15 @@ export default function Navbar() {
     };
   }, [activeSection, pathname]);
 
-  // Scroll-Spy to track active section
+  // Scroll-Spy to track active section (throttled with requestAnimationFrame)
   useEffect(() => {
-    const handleScroll = () => {
-      const scrollY = window.scrollY;
-      setIsScrolled(scrollY > 20);
+    if (isHiddenRoute || pathname !== "/") return;
 
-      if (pathname !== "/") return;
+    let rafPending = false;
+
+    const evaluateScroll = () => {
+      rafPending = false;
+      const scrollY = window.scrollY;
 
       // If user clicked a tab, let smooth scroll finish without jittering intermediate tabs
       if (isClickScrollingRef.current) return;
@@ -111,8 +113,14 @@ export default function Navbar() {
       }
     };
 
+    const handleScroll = () => {
+      if (rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(evaluateScroll);
+    };
+
     window.addEventListener("scroll", handleScroll, { passive: true });
-    handleScroll();
+    evaluateScroll();
 
     return () => {
       window.removeEventListener("scroll", handleScroll);
@@ -120,10 +128,10 @@ export default function Navbar() {
         clearTimeout(clickScrollTimeoutRef.current);
       }
     };
-  }, [pathname]);
+  }, [pathname, isHiddenRoute]);
 
   // Do not render public header on admin or booking wizard routes
-  if (pathname.startsWith("/admin") || pathname.startsWith("/book")) {
+  if (isHiddenRoute) {
     return null;
   }
 
@@ -171,7 +179,7 @@ export default function Navbar() {
           className="flex items-center group py-0.5 shrink-0 select-none"
           aria-label="M.A.K Indoor Pool - Home"
         >
-          <MakLogo size="sm" showTagline={true} light={false} />
+          <MakLogo size="sm" showTagline={true} light={false} priority />
         </Link>
 
         {/* 2. Desktop Navigation Links (Floating directly inside island without nested grey box) */}
@@ -205,11 +213,10 @@ export default function Navbar() {
                 }}
                 href={targetHref}
                 onClick={(e) => handleNavClick(e, item.id)}
-                className={`relative z-10 px-3.5 py-1.5 rounded-full text-xs font-semibold select-none transition-colors duration-200 ${
-                  isActive
-                    ? "text-slate-950 font-bold"
-                    : "text-slate-600 hover:text-slate-950"
-                }`}
+                className={`relative z-10 px-3.5 py-1.5 rounded-full text-xs font-semibold select-none transition-colors duration-200 ${isActive
+                  ? "text-slate-950 font-bold"
+                  : "text-slate-600 hover:text-slate-950"
+                  }`}
               >
                 {item.label}
               </a>
@@ -221,11 +228,10 @@ export default function Navbar() {
         <div className="hidden sm:flex items-center gap-1.5 shrink-0">
           <Link
             href="/booking-status"
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
-              pathname === "/booking-status"
-                ? "bg-slate-100 text-slate-900 font-bold"
-                : "text-slate-600 hover:text-slate-950 hover:bg-slate-100/70"
-            }`}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${pathname === "/booking-status"
+              ? "bg-slate-100 text-slate-900 font-bold"
+              : "text-slate-600 hover:text-slate-950 hover:bg-slate-100/70"
+              }`}
           >
             Find Booking
           </Link>
@@ -242,11 +248,10 @@ export default function Navbar() {
         <div className="flex lg:hidden items-center gap-1.5 shrink-0">
           <Link
             href="/booking-status"
-            className={`sm:hidden px-2.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition active:scale-95 ${
-              pathname === "/booking-status"
-                ? "bg-sky-50 text-[#0284C7] border border-sky-200 font-bold"
-                : "bg-slate-100 text-slate-700 hover:text-slate-950 hover:bg-slate-200/80 border border-slate-200/70"
-            }`}
+            className={`sm:hidden px-2.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition active:scale-95 ${pathname === "/booking-status"
+              ? "bg-sky-50 text-[#0284C7] border border-sky-200 font-bold"
+              : "bg-slate-100 text-slate-700 hover:text-slate-950 hover:bg-slate-200/80 border border-slate-200/70"
+              }`}
           >
             Find Booking
           </Link>
@@ -288,11 +293,10 @@ export default function Navbar() {
                   key={item.id}
                   href={targetHref}
                   onClick={(e) => handleNavClick(e, item.id)}
-                  className={`px-3.5 py-2 rounded-2xl text-xs font-semibold cursor-pointer transition ${
-                    isActive
-                      ? "bg-slate-950 text-white font-bold shadow-sm"
-                      : "text-slate-700 hover:text-slate-950 hover:bg-slate-100"
-                  }`}
+                  className={`px-3.5 py-2 rounded-2xl text-xs font-semibold cursor-pointer transition ${isActive
+                    ? "bg-slate-950 text-white font-bold shadow-sm"
+                    : "text-slate-700 hover:text-slate-950 hover:bg-slate-100"
+                    }`}
                 >
                   {item.label}
                 </a>

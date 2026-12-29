@@ -255,7 +255,7 @@ export default function HomePage() {
           muted
           loop
           playsInline
-          preload="auto"
+          preload="metadata"
           poster={siteMedia.heroPosterUrl}
           className="absolute inset-0 w-full h-full object-cover object-center brightness-[1.02] contrast-[1.03] saturate-[1.05] will-change-transform transform-gpu select-none pointer-events-none"
         />
@@ -279,6 +279,7 @@ export default function HomePage() {
             <img
               src="/images/hero-mak-indoor-pool.png"
               alt="M.A.K INDOOR POOL"
+              decoding="async"
               className="h-9 sm:h-12 md:h-14 lg:h-16 w-auto max-w-[92vw] object-contain drop-shadow-[0_4px_24px_rgba(0,0,0,0.85)] select-none pointer-events-none"
             />
           </h1>
@@ -458,10 +459,12 @@ export default function HomePage() {
                 <video
                   key={siteMedia.aboutVideoUrl}
                   src={siteMedia.aboutVideoUrl}
+                  poster={siteMedia.aboutThumbnailUrl}
                   autoPlay
                   muted
                   loop
                   playsInline
+                  preload="none"
                   controls
                   className="w-full h-full object-cover"
                 />
@@ -644,6 +647,8 @@ export default function HomePage() {
                 <img
                   src={siteMedia.mainPoolPhotoUrl}
                   alt="M.A.K Main Indoor Pool"
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute top-3 left-3 px-3 py-1 rounded-full bg-slate-950/80 backdrop-blur-md text-white text-[11px] font-bold">
@@ -691,6 +696,8 @@ export default function HomePage() {
                 <img
                   src={siteMedia.kidsPoolPhotoUrl}
                   alt="M.A.K Dedicated Kids Pool"
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute top-3 left-3 px-3 py-1 rounded-full bg-sky-600 text-white text-[11px] font-bold">
@@ -1125,6 +1132,8 @@ export default function HomePage() {
                 <img
                   src={photo.src}
                   alt={photo.title}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-slate-900/10 group-hover:bg-transparent transition-colors" />
@@ -1576,6 +1585,7 @@ export default function HomePage() {
             <img
               src={filteredGallery[lightboxIndex].src}
               alt={filteredGallery[lightboxIndex].title}
+              decoding="async"
               className="max-h-[65vh] sm:max-h-[70vh] w-auto rounded-2xl object-contain shadow-2xl"
             />
             <div className="text-center text-white mt-4 space-y-1">

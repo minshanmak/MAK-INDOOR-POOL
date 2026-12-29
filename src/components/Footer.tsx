@@ -22,8 +22,10 @@ import {
 export default function Footer() {
   const pathname = usePathname();
   const [branding, setBranding] = useState(DEFAULT_FACILITY_BRANDING);
+  const isHiddenRoute = pathname.startsWith("/admin") || pathname === "/book";
 
   useEffect(() => {
+    if (isHiddenRoute) return;
     fetch("/api/pool-config")
       .then((res) => res.json())
       .then((cfg) => {
@@ -37,10 +39,10 @@ export default function Footer() {
         }
       })
       .catch(() => {});
-  }, []);
+  }, [isHiddenRoute]);
 
   // Do not render public footer on admin management pages or booking page
-  if (pathname.startsWith("/admin") || pathname === "/book") {
+  if (isHiddenRoute) {
     return null;
   }
 

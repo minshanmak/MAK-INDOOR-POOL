@@ -1,8 +1,15 @@
 "use client";
 
 import React, { useState, useEffect, useRef, Suspense, useMemo } from "react";
-import BookingPassCard from "@/components/BookingPassCard";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
+
+const BookingPassCard = dynamic(() => import("@/components/BookingPassCard"), {
+  ssr: false,
+  loading: () => (
+    <div className="p-6 text-center text-xs text-slate-400">Loading entry pass...</div>
+  ),
+});
 import Link from "next/link";
 import PhoneEmailButton, {
   PHONE_EMAIL_CLIENT_ID,

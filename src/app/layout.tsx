@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans, Manrope, JetBrains_Mono } from "next/font/google";
-import localFont from "next/font/local";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -23,23 +22,6 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-jetbrains-mono",
-  display: "swap",
-});
-
-const simplyRounded = localFont({
-  src: [
-    {
-      path: "../../public/fonts/simply-rounded-regular.woff2",
-      weight: "400",
-      style: "normal",
-    },
-    {
-      path: "../../public/fonts/simply-rounded-bold.woff2",
-      weight: "700",
-      style: "normal",
-    },
-  ],
-  variable: "--font-simply-rounded",
   display: "swap",
 });
 
@@ -90,7 +72,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${plusJakarta.variable} ${manrope.variable} ${jetbrainsMono.variable} ${simplyRounded.variable}`}>
+    <html lang="en" className={`${plusJakarta.variable} ${manrope.variable} ${jetbrainsMono.variable}`}>
       <body className={`${plusJakarta.className} min-h-screen flex flex-col bg-slate-50 text-slate-900 antialiased selection:bg-lagoon-500 selection:text-ocean-950 font-sans`}>
         <Navbar />
         <main className="flex-1">{children}</main>

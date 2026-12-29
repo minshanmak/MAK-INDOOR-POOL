@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
   AlertTriangle,
   Bell,
@@ -34,11 +35,14 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import AuditLogsView from "@/components/admin/AuditLogsView";
-import AddonCatalogManager from "@/components/admin/AddonCatalogManager";
-import FaqSettingsManager from "@/components/admin/FaqSettingsManager";
-import SiteMediaManager from "@/components/admin/SiteMediaManager";
-import { ThermalReceiptPaper } from "@/components/admin/ThermalReceiptSlip";
+const AuditLogsView = dynamic(() => import("@/components/admin/AuditLogsView"), { ssr: false });
+const AddonCatalogManager = dynamic(() => import("@/components/admin/AddonCatalogManager"), { ssr: false });
+const FaqSettingsManager = dynamic(() => import("@/components/admin/FaqSettingsManager"), { ssr: false });
+const SiteMediaManager = dynamic(() => import("@/components/admin/SiteMediaManager"), { ssr: false });
+const ThermalReceiptPaper = dynamic(
+  () => import("@/components/admin/ThermalReceiptSlip").then((m) => m.ThermalReceiptPaper),
+  { ssr: false }
+);
 import {
   calculateBookingPrice,
   calculatePrivateOverstay,
@@ -296,10 +300,21 @@ export default function AdminSettingsPage() {
     fetchSettings();
   }, []);
 
+  const savedSnapshotObj = useMemo(() => {
+    if (!savedSnapshot) return null;
+    try {
+      return JSON.parse(savedSnapshot) as PoolSettingsForm;
+    } catch {
+      return null;
+    }
+  }, [savedSnapshot]);
+
   const isDirty = useMemo(() => {
-    if (!savedSnapshot) return false;
-    return JSON.stringify(settings) !== savedSnapshot;
-  }, [settings, savedSnapshot]);
+    if (!savedSnapshotObj) return false;
+    return (Object.keys(settings) as Array<keyof PoolSettingsForm>).some(
+      (k) => settings[k] !== savedSnapshotObj[k]
+    );
+  }, [settings, savedSnapshotObj]);
 
   const liveValidation = useMemo(() => validateSettingsPayload(settings), [settings]);
   const validationMap = useMemo(() => getSettingsValidationMap(settings), [settings]);

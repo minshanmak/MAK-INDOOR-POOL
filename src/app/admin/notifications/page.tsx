@@ -72,7 +72,11 @@ export default function AdminNotificationsPage() {
 
   useEffect(() => {
     fetchNotifications();
-    const interval = setInterval(() => fetchNotifications(true), 25000);
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        fetchNotifications(true);
+      }
+    }, 25000);
     return () => clearInterval(interval);
   }, [fetchNotifications]);
 

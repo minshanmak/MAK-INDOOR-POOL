@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
-import { prisma } from "@/lib/prisma";
+import { POOL_SETTING_CORE_SELECT, prisma } from "@/lib/prisma";
 import { getPoolDate, getPoolTime, getPoolHour } from "@/lib/timezone";
 import { timeToMinutes } from "@/lib/booking-engine";
 import { getAddonStockStatus } from "@/lib/addon-presets";
@@ -31,9 +31,56 @@ export async function GET() {
   const currentHour = getPoolHour(now);
   const currentMinutes = timeToMinutes(currentTimeStr);
 
-  const settings = await prisma.poolSetting.findUnique({
-    where: { id: "singleton_settings" },
-  });
+  const [
+    settings,
+    todayReadings,
+    activeWalkIns,
+    todayBookings,
+    pendingRefunds,
+    pendingCancellations,
+    openComplaints,
+    todayClosing,
+    trackedAddons,
+  ] = await Promise.all([
+    prisma.poolSetting.findUnique({
+      where: { id: "singleton_settings" },
+      select: POOL_SETTING_CORE_SELECT,
+    }),
+    prisma.waterReading.findMany({
+      where: { date: todayStr },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.walkIn.findMany({
+      where: { status: "ACTIVE" },
+    }),
+    prisma.booking.findMany({
+      where: { bookingDate: todayStr },
+    }),
+    prisma.refund.findMany({
+      where: { status: "PENDING" },
+      include: { booking: true },
+      take: 5,
+    }),
+    prisma.booking.findMany({
+      where: {
+        status: "CONFIRMED",
+        cancellationReason: { not: null },
+      },
+      take: 5,
+    }),
+    prisma.complaint.findMany({
+      where: { status: "OPEN" },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+    }),
+    prisma.endOfDayClosing.findUnique({
+      where: { date: todayStr },
+    }),
+    prisma.addonCatalog.findMany({
+      where: { isActive: true, trackStock: true },
+      orderBy: [{ stockQty: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
+    }),
+  ]);
   const openHour = settings?.openHour ?? 9;
   const publicEndHour = settings?.publicEndHour ?? 16;
   const closeHour = settings?.closeHour ?? 23;
@@ -47,10 +94,6 @@ export async function GET() {
   const notifications: AdminNotification[] = [];
 
   // 1. Water Quality & Safety Notifications
-  const todayReadings = await prisma.waterReading.findMany({
-    where: { date: todayStr },
-    orderBy: { createdAt: "desc" },
-  });
   const latestWater = todayReadings[0] || null;
 
   if (currentHour >= openHour && todayReadings.length === 0) {
@@ -123,10 +166,6 @@ export async function GET() {
   }
 
   // 3. Active Overdue Sessions
-  const activeWalkIns = await prisma.walkIn.findMany({
-    where: { status: "ACTIVE" },
-  });
-
   for (const w of activeWalkIns) {
     const durationMs = (w.durationHours || 1) * 3600000;
     const plannedEndMs = w.checkInTime.getTime() + durationMs;
@@ -145,10 +184,6 @@ export async function GET() {
       });
     }
   }
-
-  const todayBookings = await prisma.booking.findMany({
-    where: { bookingDate: todayStr },
-  });
 
   for (const b of todayBookings) {
     if (b.checkInStatus === "CHECKED_IN" && b.status === "CONFIRMED") {
@@ -219,11 +254,6 @@ export async function GET() {
   }
 
   // 6. Pending Cancellation & Refund Requests
-  const pendingRefunds = await prisma.refund.findMany({
-    where: { status: "PENDING" },
-    include: { booking: true },
-    take: 5,
-  });
   for (const r of pendingRefunds) {
     notifications.push({
       id: `refund-pending-${r.id}`,
@@ -238,13 +268,6 @@ export async function GET() {
     });
   }
 
-  const pendingCancellations = await prisma.booking.findMany({
-    where: {
-      status: "CONFIRMED",
-      cancellationReason: { not: null },
-    },
-    take: 5,
-  });
   for (const b of pendingCancellations) {
     notifications.push({
       id: `cancel-request-${b.id}`,
@@ -260,11 +283,6 @@ export async function GET() {
   }
 
   // 7. Open Complaints
-  const openComplaints = await prisma.complaint.findMany({
-    where: { status: "OPEN" },
-    orderBy: { createdAt: "desc" },
-    take: 5,
-  });
   for (const c of openComplaints) {
     notifications.push({
       id: `complaint-open-${c.id}`,
@@ -286,9 +304,6 @@ export async function GET() {
 
   // 8. End-of-Day Closing (1 hour before closeHour)
   if (currentHour >= closeHour - 1) {
-    const todayClosing = await prisma.endOfDayClosing.findUnique({
-      where: { date: todayStr },
-    });
     if (!todayClosing || todayClosing.status === "DRAFT") {
       notifications.push({
         id: `closing-pending-${todayStr}`,
@@ -305,11 +320,6 @@ export async function GET() {
   }
 
   // 9. Counter Add-on Stock Alerts
-  const trackedAddons = await prisma.addonCatalog.findMany({
-    where: { isActive: true, trackStock: true },
-    orderBy: [{ stockQty: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
-  });
-
   for (const addon of trackedAddons) {
     const stockStatus = getAddonStockStatus(addon);
     if (stockStatus === "OUT") {

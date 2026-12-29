@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkAvailability, getDaySlotsAvailability, timeToMinutes } from "@/lib/booking-engine";
 import { calculateBookingPrice, resolvePricingConfig } from "@/lib/pricing";
-import { prisma } from "@/lib/prisma";
+import { POOL_SETTING_CORE_SELECT, prisma } from "@/lib/prisma";
 import { isValidIsoDate, isValidTimeSlot } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
@@ -35,11 +35,13 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const daySlots = await getDaySlotsAvailability(date, bookingType);
-
-    const settings = await prisma.poolSetting.findUnique({
-      where: { id: "singleton_settings" },
-    });
+    const [daySlots, settings] = await Promise.all([
+      getDaySlotsAvailability(date, bookingType),
+      prisma.poolSetting.findUnique({
+        where: { id: "singleton_settings" },
+        select: POOL_SETTING_CORE_SELECT,
+      }),
+    ]);
     const holdTtlMinutes = settings?.holdTtlMinutes || 15;
     const maxCapacity = settings?.maxCapacity ?? 25;
 

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
-import { prisma } from "@/lib/prisma";
+import { POOL_SETTING_CORE_SELECT, prisma } from "@/lib/prisma";
 import {
   getPoolDate,
   getPoolTime,
@@ -38,6 +38,7 @@ export async function GET() {
   // 1. Settings & Dynamic Operating Hours
   const settings = await prisma.poolSetting.findUnique({
     where: { id: "singleton_settings" },
+    select: POOL_SETTING_CORE_SELECT,
   });
   const openHour = settings?.openHour ?? 9;
   const closeHour = settings?.closeHour ?? 23;

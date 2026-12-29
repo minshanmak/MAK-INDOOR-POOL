@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { prisma } from "./prisma";
+import { POOL_SETTING_CORE_SELECT, prisma } from "./prisma";
 import {
   calculateBookingPrice,
   resolvePricingConfig,
@@ -247,6 +247,7 @@ export async function checkAvailability(
 
   const settings = await db.poolSetting.findUnique({
     where: { id: "singleton_settings" },
+    select: POOL_SETTING_CORE_SELECT,
   });
 
   if (settings?.maintenanceMode) {
@@ -524,6 +525,7 @@ export async function getDaySlotsAvailability(
 
   const settings = await db.poolSetting.findUnique({
     where: { id: "singleton_settings" },
+    select: POOL_SETTING_CORE_SELECT,
   });
   const openHour = settings?.openHour ?? 9;
   const closeHour = settings?.closeHour ?? 23;
@@ -549,34 +551,31 @@ export async function getDaySlotsAvailability(
     data: { status: "EXPIRED" },
   });
 
-  const bookings = await db.booking.findMany({
-    where: {
-      bookingDate: date,
-      status: { in: ["CONFIRMED", "HOLD"] },
-    },
-  });
-
-  const holds = await db.slotHold.findMany({
-    where: {
-      date,
-      status: "ACTIVE",
-      expiresAt: { gt: now },
-    },
-  });
-
-  let activeWalkIns: any[] = [];
-  let activeMemberCheckIns: any[] = [];
   if (date === todayStr) {
     await closeStalePreviousDayWalkIns(db, now);
-    activeWalkIns = await db.walkIn.findMany({
-      where: { status: "ACTIVE" },
-    });
-    if (db.memberCheckIn) {
-      activeMemberCheckIns = await db.memberCheckIn.findMany({
-        where: { status: "ACTIVE" },
-      });
-    }
   }
+
+  const [bookings, holds, activeWalkIns, activeMemberCheckIns] = await Promise.all([
+    db.booking.findMany({
+      where: {
+        bookingDate: date,
+        status: { in: ["CONFIRMED", "HOLD"] },
+      },
+    }),
+    db.slotHold.findMany({
+      where: {
+        date,
+        status: "ACTIVE",
+        expiresAt: { gt: now },
+      },
+    }),
+    date === todayStr
+      ? db.walkIn.findMany({ where: { status: "ACTIVE" } })
+      : Promise.resolve([]),
+    date === todayStr && db.memberCheckIn
+      ? db.memberCheckIn.findMany({ where: { status: "ACTIVE" } })
+      : Promise.resolve([]),
+  ]);
 
   const result: Record<string, SlotStatusInfo> = {};
 

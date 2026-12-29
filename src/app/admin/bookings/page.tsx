@@ -2,15 +2,19 @@
 
 import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { getPoolDate, getPoolTime, formatSlotTime } from "@/lib/timezone";
 import { offlineStore } from "@/lib/offline-store";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
-import StaffBookingModal from "@/components/admin/StaffBookingModal";
-import EditBookingModal from "@/components/admin/EditBookingModal";
-import CancelBookingModal from "@/components/admin/CancelBookingModal";
-import WalkInCheckoutModal, { WalkInCheckoutTarget } from "@/components/admin/WalkInCheckoutModal";
-import ThermalReceiptSlipModal, { ThermalSlipData } from "@/components/admin/ThermalReceiptSlip";
+import type { WalkInCheckoutTarget } from "@/components/admin/WalkInCheckoutModal";
+import type { ThermalSlipData } from "@/components/admin/ThermalReceiptSlip";
+
+const StaffBookingModal = dynamic(() => import("@/components/admin/StaffBookingModal"), { ssr: false });
+const EditBookingModal = dynamic(() => import("@/components/admin/EditBookingModal"), { ssr: false });
+const CancelBookingModal = dynamic(() => import("@/components/admin/CancelBookingModal"), { ssr: false });
+const WalkInCheckoutModal = dynamic(() => import("@/components/admin/WalkInCheckoutModal"), { ssr: false });
+const ThermalReceiptSlipModal = dynamic(() => import("@/components/admin/ThermalReceiptSlip"), { ssr: false });
 import {
   Calendar,
   Search,
@@ -53,6 +57,7 @@ function AdminBookingsContent() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const requestSeqRef = useRef(0);
   const [search, setSearch] = useState(queryParamSearch);
+  const [debouncedSearch, setDebouncedSearch] = useState(queryParamSearch);
   const [filterType, setFilterType] = useState<"ALL" | "PUBLIC" | "FAMILY">(
     queryParamType === "PUBLIC" || queryParamType === "FAMILY" ? queryParamType : "ALL"
   );
@@ -70,6 +75,7 @@ function AdminBookingsContent() {
     const t = searchParams.get("type");
     if (q !== null && q !== undefined) {
       setSearch(q);
+      setDebouncedSearch(q);
       // Clear today date filter when deep-linking directly by booking ID focus
       if (focus && d === null) {
         setSelectedDate("");
@@ -189,12 +195,20 @@ function AdminBookingsContent() {
     }
   };
 
-  const fetchBookings = useCallback(async () => {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const fetchBookings = useCallback(async (overrideSearch?: string) => {
     const reqId = ++requestSeqRef.current;
+    const activeSearch = overrideSearch !== undefined ? overrideSearch : debouncedSearch;
     setLoading(true);
     try {
       let url = `/api/admin/bookings?type=${filterType}&status=${filterStatus}`;
-      if (search) url += `&search=${encodeURIComponent(search)}`;
+      if (activeSearch) url += `&search=${encodeURIComponent(activeSearch)}`;
       if (selectedDate) url += `&date=${selectedDate}`;
       const res = await fetch(url);
       const data = await res.json().catch(() => ({}));
@@ -206,7 +220,7 @@ function AdminBookingsContent() {
         setBookings(fetched);
         setCurrentTimeStr(getPoolTime());
         setLoadError(null);
-        if (!search && filterStatus === "ALL" && filterType === "ALL" && (!selectedDate || selectedDate === todayStr)) {
+        if (!activeSearch && filterStatus === "ALL" && filterType === "ALL" && (!selectedDate || selectedDate === todayStr)) {
           const todays = fetched.filter((b: any) => b.bookingDate === todayStr);
           if (todays.length > 0) {
             offlineStore.cacheTodayBookings(todays);
@@ -223,7 +237,7 @@ function AdminBookingsContent() {
         setLoading(false);
       }
     }
-  }, [filterType, filterStatus, selectedDate, search]);
+  }, [filterType, filterStatus, selectedDate, debouncedSearch]);
 
   useEffect(() => {
     fetchBookings();
@@ -231,14 +245,17 @@ function AdminBookingsContent() {
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setCurrentTimeStr(getPoolTime());
+      if (document.visibilityState === "visible") {
+        setCurrentTimeStr(getPoolTime());
+      }
     }, 30000);
     return () => clearInterval(timer);
   }, []);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    fetchBookings();
+    setDebouncedSearch(search);
+    fetchBookings(search);
   };
 
   const handleCollectBalance = async (e: React.FormEvent) => {
@@ -1164,88 +1181,98 @@ function AdminBookingsContent() {
       )}
 
       {/* Modern Smart Staff Booking Modal — keep open on success so QR/WhatsApp receipt confirmation works */}
-      <StaffBookingModal
-        isOpen={showCreateModal}
-        onClose={() => setShowCreateModal(false)}
-        onSuccess={() => {
-          fetchBookings();
-        }}
-      />
+      {showCreateModal && (
+        <StaffBookingModal
+          isOpen={showCreateModal}
+          onClose={() => setShowCreateModal(false)}
+          onSuccess={() => {
+            fetchBookings();
+          }}
+        />
+      )}
 
       {/* Admin Edit Booking Modal */}
-      <EditBookingModal
-        booking={editingBooking}
-        isOpen={!!editingBooking}
-        onClose={() => setEditingBooking(null)}
-        onRequestCancel={(b) => setCancellingBooking(b)}
-        onSuccess={() => {
-          setEditingBooking(null);
-          fetchBookings();
-          setToastMsg("Booking updated & customer notified!");
-          setTimeout(() => setToastMsg(null), 3500);
-        }}
-      />
+      {editingBooking && (
+        <EditBookingModal
+          booking={editingBooking}
+          isOpen={!!editingBooking}
+          onClose={() => setEditingBooking(null)}
+          onRequestCancel={(b) => setCancellingBooking(b)}
+          onSuccess={() => {
+            setEditingBooking(null);
+            fetchBookings();
+            setToastMsg("Booking updated & customer notified!");
+            setTimeout(() => setToastMsg(null), 3500);
+          }}
+        />
+      )}
 
       {/* Admin Cancel Booking Modal */}
-      <CancelBookingModal
-        booking={cancellingBooking}
-        isOpen={!!cancellingBooking}
-        userRole={userRole}
-        canApproveCancel={canApproveCancel}
-        onClose={() => setCancellingBooking(null)}
-        onSuccess={() => {
-          setCancellingBooking(null);
-          fetchBookings();
-          setToastMsg(
-            canApproveCancel
-              ? "Booking cancelled & slot released!"
-              : "Cancellation request submitted for owner approval."
-          );
-          setTimeout(() => setToastMsg(null), 4000);
-        }}
-      />
+      {cancellingBooking && (
+        <CancelBookingModal
+          booking={cancellingBooking}
+          isOpen={!!cancellingBooking}
+          userRole={userRole}
+          canApproveCancel={canApproveCancel}
+          onClose={() => setCancellingBooking(null)}
+          onSuccess={() => {
+            setCancellingBooking(null);
+            fetchBookings();
+            setToastMsg(
+              canApproveCancel
+                ? "Booking cancelled & slot released!"
+                : "Cancellation request submitted for owner approval."
+            );
+            setTimeout(() => setToastMsg(null), 4000);
+          }}
+        />
+      )}
 
       {/* Overstay & Deposit Exit Settlement Modal (Online Bookings with held deposits/overstay) */}
-      <WalkInCheckoutModal
-        walkIn={checkoutBookingTarget}
-        onClose={() => setCheckoutBookingTarget(null)}
-        onCompleted={({ walkIn, overstayCollected, depositRefunded }) => {
-          setCheckoutBookingTarget(null);
-          setToastMsg(
-            `${walkIn.customerName || "Booking"} checked out.${
-              overstayCollected > 0 ? ` Overstay ₹${overstayCollected} settled.` : ""
-            }${depositRefunded > 0 ? ` Refunded ₹${depositRefunded} deposit.` : ""}`
-          );
-          setTimeout(() => setToastMsg(null), 4000);
-          fetchBookings();
-        }}
-        onOpenThermalSlip={(w, details) => {
-          const totalSettled = details.overstayCollected;
-          setThermalSlip({
-            title: "BOOKING EXIT SLIP",
-            receiptNumber: w.receiptNumber || undefined,
-            referenceId: w.id || checkoutBookingTarget?.id || "",
-            customerName: checkoutBookingTarget?.customerName || w.customerName || "Guest",
-            customerPhone: checkoutBookingTarget?.customerPhone || w.customerPhone || null,
-            sessionType: "ONLINE BOOKING",
-            dateStr: todayStr,
-            guests: checkoutBookingTarget?.visitorCount || 1,
-            lockerNumber: checkoutBookingTarget?.lockerNumber || null,
-            lineItems: [
-              ...(totalSettled > 0 ? [{ label: "Overstay Settled", amount: totalSettled }] : []),
-              ...(details.depositRefunded > 0
-                ? [{ label: "Deposit Returned", amount: details.depositRefunded }]
-                : []),
-            ],
-            totalAmount: totalSettled,
-            paidAmount: totalSettled,
-            refundedDeposit: details.depositRefunded || undefined,
-            paymentMethod: details.overstayPaymentMethod || checkoutBookingTarget?.paymentMethod || "CASH",
-          });
-        }}
-      />
+      {checkoutBookingTarget && (
+        <WalkInCheckoutModal
+          walkIn={checkoutBookingTarget}
+          onClose={() => setCheckoutBookingTarget(null)}
+          onCompleted={({ walkIn, overstayCollected, depositRefunded }) => {
+            setCheckoutBookingTarget(null);
+            setToastMsg(
+              `${walkIn.customerName || "Booking"} checked out.${
+                overstayCollected > 0 ? ` Overstay ₹${overstayCollected} settled.` : ""
+              }${depositRefunded > 0 ? ` Refunded ₹${depositRefunded} deposit.` : ""}`
+            );
+            setTimeout(() => setToastMsg(null), 4000);
+            fetchBookings();
+          }}
+          onOpenThermalSlip={(w, details) => {
+            const totalSettled = details.overstayCollected;
+            setThermalSlip({
+              title: "BOOKING EXIT SLIP",
+              receiptNumber: w.receiptNumber || undefined,
+              referenceId: w.id || checkoutBookingTarget?.id || "",
+              customerName: checkoutBookingTarget?.customerName || w.customerName || "Guest",
+              customerPhone: checkoutBookingTarget?.customerPhone || w.customerPhone || null,
+              sessionType: "ONLINE BOOKING",
+              dateStr: todayStr,
+              guests: checkoutBookingTarget?.visitorCount || 1,
+              lockerNumber: checkoutBookingTarget?.lockerNumber || null,
+              lineItems: [
+                ...(totalSettled > 0 ? [{ label: "Overstay Settled", amount: totalSettled }] : []),
+                ...(details.depositRefunded > 0
+                  ? [{ label: "Deposit Returned", amount: details.depositRefunded }]
+                  : []),
+              ],
+              totalAmount: totalSettled,
+              paidAmount: totalSettled,
+              refundedDeposit: details.depositRefunded || undefined,
+              paymentMethod: details.overstayPaymentMethod || checkoutBookingTarget?.paymentMethod || "CASH",
+            });
+          }}
+        />
+      )}
 
-      <ThermalReceiptSlipModal slip={thermalSlip} onClose={() => setThermalSlip(null)} />
+      {thermalSlip && (
+        <ThermalReceiptSlipModal slip={thermalSlip} onClose={() => setThermalSlip(null)} />
+      )}
 
       {/* Operational Toast Notification */}
       {toastMsg && (

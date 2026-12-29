@@ -19,11 +19,18 @@ import {
   ChevronRight,
 } from "lucide-react";
 import Link from "next/link";
-import BookingPassCard from "@/components/BookingPassCard";
+import dynamic from "next/dynamic";
 import PhoneEmailButton, {
   PHONE_EMAIL_CLIENT_ID,
   openPhoneEmailPopup,
 } from "@/components/PhoneEmailButton";
+
+const BookingPassCard = dynamic(() => import("@/components/BookingPassCard"), {
+  ssr: false,
+  loading: () => (
+    <div className="p-6 text-center text-xs text-slate-400">Loading entry pass...</div>
+  ),
+});
 
 function BookingStatusContent() {
   const searchParams = useSearchParams();

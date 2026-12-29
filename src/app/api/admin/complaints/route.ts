@@ -15,14 +15,17 @@ export async function GET() {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const complaints = await prisma.complaint.findMany({
-    orderBy: { createdAt: "desc" },
-    include: { assignedUser: { select: { name: true } } },
-  });
-
-  const feedbacks = await prisma.customerFeedback.findMany({
-    orderBy: { createdAt: "desc" },
-  });
+  const [complaints, feedbacks] = await Promise.all([
+    prisma.complaint.findMany({
+      orderBy: { createdAt: "desc" },
+      include: { assignedUser: { select: { name: true } } },
+      take: 250,
+    }),
+    prisma.customerFeedback.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 250,
+    }),
+  ]);
 
   return NextResponse.json({
     complaints,
