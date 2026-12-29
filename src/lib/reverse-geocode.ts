@@ -47,6 +47,7 @@ export interface PhotonResponse {
 }
 
 export interface OverpassElement {
+  type?: string;
   lat?: number;
   lon?: number;
   center?: { lat?: number; lon?: number };
@@ -54,8 +55,9 @@ export interface OverpassElement {
     name?: string;
     "name:en"?: string;
     place?: string;
-    highway?: string;
-    landuse?: string;
+    boundary?: string;
+    admin_level?: string;
+    "local_authority:IN"?: string;
   };
 }
 
@@ -76,36 +78,38 @@ interface PinnedLocality {
 // Verified OSM coordinates around Moonniyur / M.A.K Indoor Pool
 const PINNED_POOL_LOCALITIES: PinnedLocality[] = [
   { name: "Kalathingalpara", label: "Pool Locality", lat: 11.0603, lon: 75.8932 },
-  { name: "Parakkavu", label: "Moonniyur Ward", lat: 11.06, lon: 75.8927 },
-  { name: "Kunnath paramb", label: "Moonniyur Ward", lat: 11.0579, lon: 75.8843 },
+  { name: "Parakkavu", label: "Moonniyur Ward", lat: 11.0562, lon: 75.8942 },
+  { name: "Salamath Nagar", label: "Moonniyur Ward", lat: 11.0645, lon: 75.8963 },
+  { name: "Chinakkal", label: "Moonniyur Ward", lat: 11.0616, lon: 75.9 },
+  { name: "Kunnathparamba", label: "Moonniyur Ward", lat: 11.0606, lon: 75.8833 },
+  { name: "M.H. Nagar", label: "Moonniyur Ward", lat: 11.0686, lon: 75.8837 },
+  { name: "Parakkadavu", label: "Moonniyur Ward", lat: 11.0545, lon: 75.904 },
   { name: "Alinchuvadu", label: "Nearby Place", lat: 11.0596, lon: 75.9059 },
-  { name: "Parakkadavu", label: "Moonniyur Ward", lat: 11.0547, lon: 75.9067 },
-  { name: "Kaliyattamukku", label: "Moonniyur Ward", lat: 11.0712, lon: 75.8858 },
-  { name: "Talappara", label: "Moonniyur Ward", lat: 11.0725, lon: 75.9027 },
+  { name: "Kaliyattamukku", label: "Moonniyur Ward", lat: 11.0733, lon: 75.8822 },
+  { name: "Thalappara", label: "Moonniyur Ward", lat: 11.0725, lon: 75.9027 },
+  { name: "Velimukku", label: "Moonniyur Ward", lat: 11.0754, lon: 75.896 },
+  { name: "Moonniyur", label: "Panchayat", lat: 11.0761, lon: 75.893 },
+  { name: "Chuzhali", label: "Moonniyur Ward", lat: 11.0474, lon: 75.8832 },
   { name: "Kariparambu", label: "Nearby Place", lat: 11.0419, lon: 75.899 },
   { name: "Pathinarungal", label: "Nearby Place", lat: 11.0393, lon: 75.8894 },
-  { name: "Chuzhali", label: "Moonniyur Ward", lat: 11.0427, lon: 75.8749 },
   { name: "Ullanam North", label: "Nearby Place", lat: 11.0571, lon: 75.8718 },
   { name: "Thayyilappadi", label: "Nearby Place", lat: 11.0551, lon: 75.8723 },
-  { name: "Velimukku", label: "Moonniyur Ward", lat: 11.0804, lon: 75.9019 },
   { name: "Chemmad", label: "Town / Area", lat: 11.0429, lon: 75.9127 },
   { name: "Mampuram", label: "Nearby Place", lat: 11.0454, lon: 75.9189 },
   { name: "VK Padi", label: "Nearby Place", lat: 11.0675, lon: 75.9232 },
-  { name: "Padikkal", label: "Moonniyur Ward", lat: 11.0976, lon: 75.897 },
+  { name: "Alungal", label: "Moonniyur Ward", lat: 11.0903, lon: 75.8925 },
+  { name: "Pappanur", label: "Nearby Place", lat: 11.0886, lon: 75.8867 },
+  { name: "Padikkal", label: "Moonniyur Ward", lat: 11.0975, lon: 75.8942 },
   { name: "Chelari", label: "Moonniyur Ward", lat: 11.1145, lon: 75.899 },
-  { name: "Tirurangadi", label: "Town", lat: 11.0422, lon: 75.9279 },
-  { name: "Parappanangadi", label: "Town", lat: 11.055, lon: 75.854 },
+  { name: "Tirurangadi", label: "Town", lat: 11.033, lon: 75.9171 },
+  { name: "Parappanangadi", label: "Town", lat: 11.051, lon: 75.8651 },
 ];
 
-// Official Moonniyur Grama Panchayat wards/localities not individually pinned in OSM
+// Official Moonniyur wards/localities without standalone ward polygon pins in OSM
 const MOONNIYUR_WARD_LOCALITIES: PlaceSuggestion[] = [
-  { name: "Moonniyur", label: "Panchayat" },
-  { name: "Salamath Nagar", label: "Moonniyur Ward" },
   { name: "Ottapeedika", label: "Moonniyur Locality" },
-  { name: "Chinakkal", label: "Moonniyur Ward" },
   { name: "Odungattuchina", label: "Moonniyur Ward" },
   { name: "A.C. Bazar", label: "Moonniyur Ward" },
-  { name: "M.H. Nagar", label: "Moonniyur Ward" },
   { name: "Vellayippadam", label: "Moonniyur Ward" },
   { name: "Koottumuchi", label: "Nearby Locality" },
 ];
@@ -138,22 +142,44 @@ export function formatDistanceLabel(distanceKm?: number): string {
   return `${distanceKm.toFixed(1)} km`;
 }
 
+function cleanPlaceLabelText(raw: string): string {
+  const cleaned = raw
+    .replace(/\s+(Grama\s+Panchayat|Block\s+Panchayath?|Taluk|District|Municipality)$/i, "")
+    .replace(/^Salamathnagar$/i, "Salamath Nagar")
+    .replace(/^Velimukku\s*west$/i, "Velimukku West")
+    .replace(/^Kunnath\s*paramb[au]?$/i, "Kunnathparamba")
+    .replace(/^Par[ae]kk?av[ou]?$/i, "Parakkavu")
+    .replace(/^T(h)?alappara$/i, "Thalappara")
+    .replace(/^Thiroorangadi$/i, "Tirurangadi")
+    .trim();
+  if (!cleaned) return "";
+  return cleaned.charAt(0) === cleaned.charAt(0).toLowerCase()
+    ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1)
+    : cleaned;
+}
+
 function isUsablePlaceName(raw: string | undefined): raw is string {
   if (!raw) return false;
-  const cleaned = raw.trim();
+  const cleaned = cleanPlaceLabelText(raw);
   if (!cleaned || cleaned.length > 48) return false;
   if (/^\d+$/.test(cleaned)) return false;
-  // Filter out pure road/highway codes like NH66, SH28
   if (/^(NH|SH|AH)\s*-?\s*\d+$/i.test(cleaned)) return false;
-  // Filter out non-place POIs like schools/clinics/shops when returned in `data.name`
-  if (/\b(school|amlp|amup|gmlps|hospital|clinic|masjid|mosque|temple|church|anganavadi|anganwadi|akshaya|turf|shop)\b/i.test(cleaned)) {
+  if (
+    /\b(school|amlp|amup|gmlps|hospital|clinic|masjid|mosque|temple|church|anganavadi|anganwadi|akshaya|turf|shop|colony|subcontinent|continent|railway|galleria|constituency|election|ward\s+\d+)\b/i.test(
+      cleaned
+    )
+  ) {
     return false;
   }
   return true;
 }
 
 function normalizePlaceKey(raw: string): string {
-  return raw.trim().toLowerCase().replace(/\s+/g, " ");
+  const cleaned = cleanPlaceLabelText(raw);
+  return cleaned
+    .toLowerCase()
+    .replace(/[\s.\-_]+/g, "")
+    .replace(/talappara/g, "thalappara");
 }
 
 export function getLocalPoolSuggestions(lat: number, lon: number): PlaceSuggestion[] {
@@ -169,13 +195,13 @@ export function getLocalPoolSuggestions(lat: number, lon: number): PlaceSuggesti
     .sort((a, b) => a.distanceKm - b.distanceKm);
 
   if (distFromPool <= 6) {
-    return mergePlaceOptions(pinned.slice(0, 8), MOONNIYUR_WARD_LOCALITIES, pinned.slice(8));
+    return mergePlaceOptions(pinned, MOONNIYUR_WARD_LOCALITIES);
   }
   return mergePlaceOptions(pinned);
 }
 
 export function searchLocalPoolSuggestions(query: string): PlaceSuggestion[] {
-  const q = normalizePlaceKey(query);
+  const q = query.trim().toLowerCase().replace(/\s+/g, " ");
   if (q.length < 2) return [];
 
   const allLocal: PlaceSuggestion[] = mergePlaceOptions(
@@ -197,7 +223,7 @@ export function mergePlaceOptions(...lists: PlaceSuggestion[][]): PlaceSuggestio
   for (const list of lists) {
     for (const item of list) {
       if (!isUsablePlaceName(item.name)) continue;
-      const cleaned = item.name.trim();
+      const cleaned = cleanPlaceLabelText(item.name);
       const key = normalizePlaceKey(cleaned);
       const existing = byKey.get(key);
       if (!existing) {
@@ -242,7 +268,7 @@ export function extractPlaceOptionsFromNominatim(
   const items: PlaceSuggestion[] = [];
   for (const f of fields) {
     if (isUsablePlaceName(f.value)) {
-      items.push({ name: f.value.trim(), label: f.label });
+      items.push({ name: cleanPlaceLabelText(f.value), label: f.label });
     }
   }
 
@@ -266,13 +292,14 @@ export function extractPlaceOptionsFromPhoton(
     const coords = feature.geometry?.coordinates;
     const distanceKm =
       typeof originLat === "number" &&
-      typeof originLon === "number" &&
-      Array.isArray(coords) &&
-      typeof coords[1] === "number" &&
-      typeof coords[0] === "number"
+        typeof originLon === "number" &&
+        Array.isArray(coords) &&
+        typeof coords[1] === "number" &&
+        typeof coords[0] === "number"
         ? haversineDistanceKm(originLat, originLon, coords[1], coords[0])
         : undefined;
 
+    const osmVal = (props.osm_value || "").toLowerCase();
     const isPlaceFeature = [
       "neighbourhood",
       "quarter",
@@ -282,26 +309,27 @@ export function extractPlaceOptionsFromPhoton(
       "town",
       "city",
       "locality",
-    ].includes((props.osm_value || "").toLowerCase());
+      "local_authority",
+    ].includes(osmVal);
 
     if (isPlaceFeature && isUsablePlaceName(props.name)) {
       items.push({
-        name: props.name.trim(),
-        label: "Nearby Place",
+        name: cleanPlaceLabelText(props.name),
+        label: osmVal === "local_authority" ? "Ward / Locality" : "Nearby Place",
         distanceKm,
       });
     }
     if (isUsablePlaceName(props.locality)) {
-      items.push({ name: props.locality.trim(), label: "Locality" });
+      items.push({ name: cleanPlaceLabelText(props.locality), label: "Locality" });
     }
     if (isUsablePlaceName(props.district)) {
-      items.push({ name: props.district.trim(), label: "Area" });
+      items.push({ name: cleanPlaceLabelText(props.district), label: "Area" });
     }
     if (isUsablePlaceName(props.city)) {
-      items.push({ name: props.city.trim(), label: "Town / City" });
+      items.push({ name: cleanPlaceLabelText(props.city), label: "Town / City" });
     }
     if (isUsablePlaceName(props.county)) {
-      items.push({ name: props.county.trim(), label: "Taluk / Area" });
+      items.push({ name: cleanPlaceLabelText(props.county), label: "Taluk / Area" });
     }
   }
 
@@ -329,37 +357,46 @@ export function extractPlaceOptionsFromOverpass(
     city: "City",
   };
 
-  const raw: PlaceSuggestion[] = [];
+  // Exact polygon containing the user's coordinates (`is_in -> area`)
+  const containingWards: PlaceSuggestion[] = [];
+  const containingPanchayats: PlaceSuggestion[] = [];
+  const nearbyNodes: PlaceSuggestion[] = [];
 
   for (const el of elements) {
     const rawName = el.tags?.["name:en"] || el.tags?.name;
-    const lat = el.lat ?? el.center?.lat;
-    const lon = el.lon ?? el.center?.lon;
-    if (!isUsablePlaceName(rawName) || typeof lat !== "number" || typeof lon !== "number") {
+    if (!isUsablePlaceName(rawName)) continue;
+    const cleanedName = cleanPlaceLabelText(rawName);
+
+    if (el.type === "area" && el.tags?.boundary === "local_authority") {
+      const level = el.tags.admin_level || "";
+      if (level === "10" || level === "9") {
+        containingWards.push({ name: cleanedName, label: "Your Ward" });
+      } else if (level === "8") {
+        containingPanchayats.push({ name: cleanedName, label: "Panchayat / Town" });
+      }
       continue;
     }
 
-    const cleanedName = rawName.replace(/\s+bus\s*stop$/i, "").trim();
-    if (!isUsablePlaceName(cleanedName)) continue;
+    const lat = el.lat ?? el.center?.lat;
+    const lon = el.lon ?? el.center?.lon;
+    if (typeof lat !== "number" || typeof lon !== "number") continue;
 
     let label = "Nearby Place";
-    if (el.tags?.place) {
+    if (el.tags?.boundary === "local_authority") {
+      label = "Ward / Locality";
+    } else if (el.tags?.place) {
       label = placeLabelMap[el.tags.place.toLowerCase()] || "Locality";
-    } else if (el.tags?.landuse === "residential") {
-      label = "Colony / Area";
-    } else if (el.tags?.highway === "bus_stop") {
-      label = "Junction / Stop";
     }
 
-    raw.push({
+    nearbyNodes.push({
       name: cleanedName,
       label,
       distanceKm: haversineDistanceKm(originLat, originLon, lat, lon),
     });
   }
 
-  raw.sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
-  return mergePlaceOptions(raw);
+  nearbyNodes.sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
+  return mergePlaceOptions(containingWards, containingPanchayats, nearbyNodes);
 }
 
 export function extractPlaceOptionsFromBigDataCloud(
@@ -376,41 +413,27 @@ export function extractPlaceOptionsFromBigDataCloud(
 
   const pushIfPlace = (raw: string | undefined, label: string) => {
     if (!isUsablePlaceName(raw)) return;
-    const cleaned = raw.trim();
+    const cleaned = cleanPlaceLabelText(raw);
     if (skipSet.has(cleaned.toLowerCase())) return;
     items.push({ name: cleaned, label });
   };
-
-  pushIfPlace(data.locality, "Locality / Town");
-  pushIfPlace(data.city, "Town / City");
-
-  const informative = data.localityInfo?.informative || [];
-  for (const info of informative) {
-    const desc = (info.description || "").toLowerCase();
-    if (
-      desc.includes("postal") ||
-      desc.includes("time zone") ||
-      desc.includes("country") ||
-      desc.includes("continent")
-    ) {
-      continue;
-    }
-    pushIfPlace(info.name, "Nearby Area");
-  }
 
   const admin = [...(data.localityInfo?.administrative || [])].sort(
     (a, b) => (b.adminLevel ?? 0) - (a.adminLevel ?? 0)
   );
   for (const adm of admin) {
-    if ((adm.adminLevel ?? 0) < 5) continue;
+    if ((adm.adminLevel ?? 0) < 6) continue;
     const label =
       (adm.adminLevel ?? 0) >= 8
-        ? "Town / Village"
+        ? "Town / Panchayat"
         : (adm.adminLevel ?? 0) >= 6
           ? "Taluk / Area"
           : "District";
     pushIfPlace(adm.name, label);
   }
+
+  pushIfPlace(data.locality, "Locality / Town");
+  pushIfPlace(data.city, "Town / City");
 
   return mergePlaceOptions(items);
 }
@@ -435,8 +458,9 @@ export function extractPlaceFromNominatim(data: NominatimResponse | null | undef
   ];
 
   for (const candidate of candidates) {
-    const cleaned = candidate?.trim();
-    if (cleaned) return cleaned;
+    if (isUsablePlaceName(candidate)) {
+      return cleanPlaceLabelText(candidate);
+    }
   }
   return "";
 }
@@ -444,10 +468,11 @@ export function extractPlaceFromNominatim(data: NominatimResponse | null | undef
 export function extractPlaceFromBigDataCloud(
   data: BigDataCloudResponse | null | undefined
 ): string {
+  const options = extractPlaceOptionsFromBigDataCloud(data);
+  if (options.length > 0) return options[0].name;
   const candidates = [data?.locality, data?.city, data?.principalSubdivision];
   for (const candidate of candidates) {
-    const cleaned = candidate?.trim();
-    if (cleaned) return cleaned;
+    if (isUsablePlaceName(candidate)) return cleanPlaceLabelText(candidate);
   }
   return "";
 }

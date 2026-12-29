@@ -52,10 +52,11 @@ export async function GET(req: NextRequest) {
 
   const photonUrl = `https://photon.komoot.io/reverse?lat=${encodeURIComponent(
     String(lat)
-  )}&lon=${encodeURIComponent(String(lon))}&limit=8&lang=en`;
+  )}&lon=${encodeURIComponent(String(lon))}&limit=10&lang=en`;
 
-  // Small-circle OSM scan: places (including locality/hamlet), residential colonies, and bus stops
-  const overpassQuery = `[out:json][timeout:4];(nwr["place"](around:4500,${lat},${lon});node["highway"="bus_stop"]["name"](around:2000,${lat},${lon});way["landuse"="residential"]["name"](around:2500,${lat},${lon}););out center 25;`;
+  // Query containing Kerala ward/panchayat polygons (`is_in -> area[boundary=local_authority]`)
+  // plus nearby ward boundaries and mapped places within 3.5 km.
+  const overpassQuery = `[out:json][timeout:4];is_in(${lat},${lon})->.a;(area.a["boundary"="local_authority"]["admin_level"~"^(8|9|10)$"];relation["boundary"="local_authority"]["admin_level"="10"](around:2500,${lat},${lon});nwr["place"~"^(city|town|village|suburb|neighbourhood|hamlet|quarter|locality)$"](around:3500,${lat},${lon}););out tags center 25;`;
   const overpassUrl = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(overpassQuery)}`;
 
   const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
@@ -98,8 +99,9 @@ export async function GET(req: NextRequest) {
   const bdcOptions = extractPlaceOptionsFromBigDataCloud(bdcJson);
   const localPoolOptions = getLocalPoolSuggestions(lat, lon);
 
-  // Rank pinpoint local matches (< 0.8 km), then containing Nominatim boundary places,
-  // then local Moonniyur/Pool wards, remaining Overpass settlements, Photon & BigDataCloud.
+  // Containing ward polygon (`Your Ward`) or local pinpoint (`<= 0.5 km`) wins first
+  const containingWard = overpassOptions.find((opt) => opt.label === "Your Ward");
+  const containingPanchayat = overpassOptions.find((opt) => opt.label === "Panchayat / Town");
   const veryCloseOverpass = overpassOptions.filter(
     (opt) => typeof opt.distanceKm === "number" && opt.distanceKm <= 0.8
   );
@@ -113,41 +115,49 @@ export async function GET(req: NextRequest) {
     (opt) => opt.label === "Taluk / Area" || opt.label === "District"
   );
 
-  const pinpointOverpass = veryCloseOverpass[0]?.name;
   const pinpointLocal = localPoolOptions.find(
-    (opt) => typeof opt.distanceKm === "number" && opt.distanceKm <= 0.5
+    (opt) => typeof opt.distanceKm === "number" && opt.distanceKm <= 0.4
   )?.name;
+  const pinpointOverpass = veryCloseOverpass[0]?.name;
 
   const primaryPlace =
-    pinpointOverpass ||
+    containingWard?.name ||
     pinpointLocal ||
+    pinpointOverpass ||
+    containingPanchayat?.name ||
     extractPlaceFromNominatim(nomJson) ||
     overpassOptions[0]?.name ||
     localPoolOptions[0]?.name ||
-    nomLocal[0]?.name ||
     photonOptions[0]?.name ||
     extractPlaceFromBigDataCloud(bdcJson) ||
     "";
 
   const primaryMatch = primaryPlace
-    ? veryCloseLocalPool.find((o) => o.name.toLowerCase() === primaryPlace.toLowerCase()) ||
-      nomOptions.find((o) => o.name.toLowerCase() === primaryPlace.toLowerCase()) ||
-      overpassOptions.find((o) => o.name.toLowerCase() === primaryPlace.toLowerCase()) ||
-      localPoolOptions.find((o) => o.name.toLowerCase() === primaryPlace.toLowerCase()) ||
-      photonOptions.find((o) => o.name.toLowerCase() === primaryPlace.toLowerCase()) ||
-      bdcOptions.find((o) => o.name.toLowerCase() === primaryPlace.toLowerCase()) ||
-      { name: primaryPlace, label: "Detected Place" }
+    ? [
+        ...(containingWard ? [containingWard] : []),
+        ...veryCloseLocalPool,
+        ...overpassOptions,
+        ...nomOptions,
+        ...localPoolOptions,
+        ...photonOptions,
+        ...bdcOptions,
+      ].find((o) => o.name.toLowerCase() === primaryPlace.toLowerCase()) || {
+        name: primaryPlace,
+        label: "Detected Place",
+      }
     : null;
 
   const primaryEntry: PlaceSuggestion[] = primaryMatch ? [primaryMatch] : [];
 
   const options: PlaceSuggestion[] = mergePlaceOptions(
-    veryCloseOverpass,
     primaryEntry,
+    containingWard ? [containingWard] : [],
     veryCloseLocalPool,
+    veryCloseOverpass,
+    containingPanchayat ? [containingPanchayat] : [],
+    overpassOptions.slice(0, 8),
     localPoolOptions,
     nomLocal,
-    overpassOptions.slice(0, 6),
     photonOptions,
     nomBroader,
     bdcOptions
@@ -155,17 +165,15 @@ export async function GET(req: NextRequest) {
 
   if (primaryPlace) {
     const source =
-      pinpointOverpass
+      containingWard || pinpointOverpass || overpassOptions.length > 0
         ? "overpass"
         : nomOptions.length > 0
           ? "nominatim"
-          : overpassOptions.length > 0
-            ? "overpass"
-            : localPoolOptions.length > 0
-              ? "local"
-              : photonOptions.length > 0
-                ? "photon"
-                : "bigdatacloud";
+          : localPoolOptions.length > 0
+            ? "local"
+            : photonOptions.length > 0
+              ? "photon"
+              : "bigdatacloud";
     return NextResponse.json({
       place: primaryPlace,
       options: options.length > 0 ? options : [{ name: primaryPlace, label: "Place" }],

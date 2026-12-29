@@ -224,7 +224,15 @@ function BookingContent() {
             ? detectedOptions
             : [{ name: detectedPlace, label: "Detected Place" }];
         setPlaceOptions(finalOptions);
-        setCustomerPlace(detectedPlace);
+        // Only auto-fill the text box when GPS lock is reasonably close (<= 2.5 km);
+        // on coarse laptop/tower Wi-Fi IP locations, show suggestions without overwriting with a distant guess.
+        const isCoarseLocation =
+          typeof accuracy === "number" && Number.isFinite(accuracy) && accuracy > 2500;
+        if (!isCoarseLocation || !customerPlace.trim()) {
+          if (!isCoarseLocation) {
+            setCustomerPlace(detectedPlace);
+          }
+        }
         setShowPlaceDropdown(true);
         setFieldErrors((prev) => ({ ...prev, place: undefined }));
         if (error) setError(null);
@@ -252,10 +260,39 @@ function BookingContent() {
       setLocatingPlace(false);
     };
 
-    // Request fresh pinpoint GPS first; if high-accuracy times out on desktop, fall back once
-    navigator.geolocation.getCurrentPosition(
-      processPosition,
+    // Sample high-accuracy GPS briefly via watchPosition so mobile phones upgrade from coarse cell lock to satellite GPS (<= 35m)
+    let bestPosition: GeolocationPosition | null = null;
+    let settled = false;
+    let watchId: number | null = null;
+    let settleTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const finalizeWatch = () => {
+      if (settled) return;
+      settled = true;
+      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+      if (settleTimer !== null) clearTimeout(settleTimer);
+      if (bestPosition) {
+        void processPosition(bestPosition);
+      }
+    };
+
+    watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        if (!bestPosition || position.coords.accuracy < bestPosition.coords.accuracy) {
+          bestPosition = position;
+        }
+        if (position.coords.accuracy <= 35) {
+          finalizeWatch();
+        }
+      },
       (geoErr) => {
+        if (bestPosition) {
+          finalizeWatch();
+          return;
+        }
+        settled = true;
+        if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+        if (settleTimer !== null) clearTimeout(settleTimer);
         if (geoErr.code === 3 || geoErr.code === 2) {
           navigator.geolocation.getCurrentPosition(processPosition, handleGeoError, {
             enableHighAccuracy: false,
@@ -266,8 +303,22 @@ function BookingContent() {
         }
         handleGeoError(geoErr);
       },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
+
+    settleTimer = setTimeout(() => {
+      if (bestPosition) {
+        finalizeWatch();
+      } else if (!settled) {
+        settled = true;
+        if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+        navigator.geolocation.getCurrentPosition(processPosition, handleGeoError, {
+          enableHighAccuracy: false,
+          timeout: 8000,
+          maximumAge: 60000,
+        });
+      }
+    }, 3500);
   };
 
   // Mobile OTP Verification State

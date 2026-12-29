@@ -89,6 +89,35 @@ describe("Reverse Geocode API (/api/reverse-geocode)", () => {
 
     expect(searchLocalPoolSuggestions("sal").map((p) => p.name)).toContain("Salamath Nagar");
     expect(searchLocalPoolSuggestions("otta").map((p) => p.name)).toContain("Ottapeedika");
+
+    const wardOverpass = extractPlaceOptionsFromOverpass(
+      {
+        elements: [
+          {
+            type: "area",
+            tags: {
+              boundary: "local_authority",
+              admin_level: "10",
+              name: "Salamathnagar",
+            },
+          },
+          {
+            type: "area",
+            tags: {
+              boundary: "local_authority",
+              admin_level: "8",
+              name: "Moonniyur",
+            },
+          },
+        ],
+      },
+      11.0644,
+      75.8963
+    );
+    expect(wardOverpass).toEqual([
+      { name: "Salamath Nagar", label: "Your Ward" },
+      { name: "Moonniyur", label: "Panchayat / Town" },
+    ]);
   });
 
   it("rejects missing or out-of-range coordinates with 400", async () => {
