@@ -255,7 +255,7 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     console.error("verify-otp error:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to verify code." },
+      { error: "Failed to verify code." },
       { status: 500 }
     );
   }

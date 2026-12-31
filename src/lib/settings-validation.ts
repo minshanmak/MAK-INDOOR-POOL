@@ -6,7 +6,7 @@ export const DEFAULT_RECEIPT_FOOTER =
 
 export const DEFAULT_FACILITY_BRANDING = {
   poolName: "M.A.K Indoor Pool",
-  address: "Kalathingalpara, Moonniyur, Malappuram, Kerala",
+  address: "Kalathingalpara, Near MAK Auditorium, Moonniyur, Malappuram, Kerala 676311",
   contactPhone: "+91 99477 14716",
   contactEmail: "info@makindoorpool.com",
 };

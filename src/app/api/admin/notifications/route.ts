@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { POOL_SETTING_CORE_SELECT, prisma } from "@/lib/prisma";
 import { getPoolDate, getPoolTime, getPoolHour } from "@/lib/timezone";
 import { timeToMinutes } from "@/lib/booking-engine";
@@ -23,6 +24,14 @@ export async function GET() {
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const canViewNotifications =
+    hasPermission(user.role, user.permissions, PERMISSIONS.BOOKINGS_VIEW) ||
+    hasPermission(user.role, user.permissions, PERMISSIONS.MAINTENANCE_VIEW) ||
+    hasPermission(user.role, user.permissions, PERMISSIONS.COMPLAINTS_MANAGE) ||
+    hasPermission(user.role, user.permissions, PERMISSIONS.PAYMENTS_VIEW);
+  if (!canViewNotifications) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const now = new Date();
@@ -302,19 +311,19 @@ export async function GET() {
     });
   }
 
-  // 8. End-of-Day Closing (1 hour before closeHour)
-  if (currentHour >= closeHour - 1) {
+  // 8. End-of-Day Closing (Strictly AFTER closing time only)
+  if (currentHour >= closeHour) {
     if (!todayClosing || todayClosing.status === "DRAFT") {
       notifications.push({
         id: `closing-pending-${todayStr}`,
         category: "FINANCE",
         priority: "URGENT",
         title: "Daily Register Closing Pending",
-        message: "Operating hours are concluding. Complete blind cash and UPI register reconciliation.",
-        time: "EOD Close",
+        message: "Facility hours have closed for today. Complete blind cash and UPI register reconciliation.",
+        time: "After Close",
         actionUrl: "/admin/closing",
         actionLabel: "Balance Register",
-        createdAt: `${todayStr}T${String(closeHour - 1).padStart(2, "0")}:00:00+05:30`,
+        createdAt: `${todayStr}T${String(Math.min(23, closeHour)).padStart(2, "0")}:00:00+05:30`,
       });
     }
   }
@@ -349,8 +358,31 @@ export async function GET() {
     }
   }
 
+  const visibleNotifications = notifications.filter((n) => {
+    if (n.category === "SAFETY") {
+      return hasPermission(user.role, user.permissions, PERMISSIONS.MAINTENANCE_VIEW);
+    }
+    if (n.category === "OPERATIONS" || n.category === "BOOKING") {
+      return (
+        hasPermission(user.role, user.permissions, PERMISSIONS.BOOKINGS_VIEW) ||
+        hasPermission(user.role, user.permissions, PERMISSIONS.WALKIN_MANAGE)
+      );
+    }
+    if (n.category === "FINANCE") {
+      return (
+        hasPermission(user.role, user.permissions, PERMISSIONS.PAYMENTS_VIEW) ||
+        hasPermission(user.role, user.permissions, PERMISSIONS.CLOSING_SUBMIT) ||
+        hasPermission(user.role, user.permissions, PERMISSIONS.REFUNDS_DECIDE)
+      );
+    }
+    if (n.category === "COMPLAINT") {
+      return hasPermission(user.role, user.permissions, PERMISSIONS.COMPLAINTS_MANAGE);
+    }
+    return true;
+  });
+
   const priorityOrder = { URGENT: 0, IMPORTANT: 1, INFO: 2 };
-  notifications.sort((a, b) => {
+  visibleNotifications.sort((a, b) => {
     if (priorityOrder[a.priority] !== priorityOrder[b.priority]) {
       return priorityOrder[a.priority] - priorityOrder[b.priority];
     }
@@ -358,8 +390,8 @@ export async function GET() {
   });
 
   return NextResponse.json({
-    unreadCount: notifications.length,
-    urgentCount: notifications.filter((n) => n.priority === "URGENT").length,
-    notifications,
+    unreadCount: visibleNotifications.length,
+    urgentCount: visibleNotifications.filter((n) => n.priority === "URGENT").length,
+    notifications: visibleNotifications,
   });
 }

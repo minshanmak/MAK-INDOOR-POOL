@@ -127,7 +127,7 @@ export async function POST(req: NextRequest) {
     }
     console.error("Video upload failed:", err);
     return NextResponse.json(
-      { error: err?.message || "Failed to save uploaded video." },
+      { error: "Failed to save uploaded video." },
       { status: 500 }
     );
   }

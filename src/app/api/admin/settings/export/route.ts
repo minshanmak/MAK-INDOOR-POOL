@@ -3,21 +3,14 @@ import { getCurrentUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { getPoolDate } from "@/lib/timezone";
+import { escapeCsvCell } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
 
-function csvCell(val: unknown): string {
-  const s = val === null || val === undefined ? "" : String(val);
-  if (/[",\r\n]/.test(s)) {
-    return `"${s.replace(/"/g, '""')}"`;
-  }
-  return s;
-}
-
 function toCsv(headers: string[], rows: unknown[][]): string {
   return [
-    headers.map(csvCell).join(","),
-    ...rows.map((row) => row.map(csvCell).join(",")),
+    headers.map(escapeCsvCell).join(","),
+    ...rows.map((row) => row.map(escapeCsvCell).join(",")),
   ].join("\r\n");
 }
 

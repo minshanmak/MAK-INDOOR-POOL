@@ -3,4 +3,5 @@
 process.env.WHATSAPP_PROVIDER = "SIMULATED";
 process.env.SMS_PROVIDER = "SIMULATED";
 process.env.EMAIL_PROVIDER = "SIMULATED";
+process.env.PAYMENT_GATEWAY_PROVIDER = "SIMULATED";
 process.env.FAST2SMS_API_KEY = "";

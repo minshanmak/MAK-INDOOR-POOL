@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/session";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { getPoolDate, getPoolDayBounds } from "@/lib/timezone";
 import { formatDisplayTransactionRef, isUuidLikeRef } from "@/lib/payment-ref";
+import { getPoolTime } from "@/lib/timezone";
 
 export const dynamic = "force-dynamic";
 
@@ -18,38 +19,53 @@ export async function GET(req: NextRequest) {
 
   try {
     const today = getPoolDate();
+    const currentTimeStr = getPoolTime();
     const currentYearMonth = today.substring(0, 7);
     const { startOfDay: todayStart, endOfDay: todayEnd } = getPoolDayBounds(today);
     const monthStart = new Date(`${currentYearMonth}-01T00:00:00+05:30`);
 
     const [
-      todayAgg,
-      monthAgg,
-      outstandingAgg,
-      monthRefunds,
-      payments,
+      rawTodayPayments,
+      rawMonthPayments,
+      openBalanceBookings,
+      rawMonthRefunds,
+      rawPayments,
       bookings,
     ] = await Promise.all([
-      prisma.payment.aggregate({
+      prisma.payment.findMany({
         where: {
           status: "SUCCESS",
           createdAt: { gte: todayStart, lte: todayEnd },
         },
-        _sum: { amount: true },
+        select: {
+          amount: true,
+          booking: { select: { isTest: true } },
+          walkIn: { select: { isTest: true } },
+        },
       }),
-      prisma.payment.aggregate({
+      prisma.payment.findMany({
         where: {
           status: "SUCCESS",
           createdAt: { gte: monthStart, lte: todayEnd },
         },
-        _sum: { amount: true },
+        select: {
+          amount: true,
+          booking: { select: { isTest: true } },
+          walkIn: { select: { isTest: true } },
+        },
       }),
-      prisma.booking.aggregate({
+      prisma.booking.findMany({
         where: {
-          status: "CONFIRMED",
+          isTest: false,
+          status: { in: ["CONFIRMED", "NO_SHOW"] },
           balanceAmount: { gt: 0 },
         },
-        _sum: { balanceAmount: true },
+        select: {
+          status: true,
+          bookingDate: true,
+          endTime: true,
+          balanceAmount: true,
+        },
       }),
       prisma.refund.findMany({
         where: {
@@ -59,7 +75,10 @@ export async function GET(req: NextRequest) {
             { processedAt: null, updatedAt: { gte: monthStart, lte: todayEnd } },
           ],
         },
-        select: { approvedAmount: true },
+        select: {
+          approvedAmount: true,
+          booking: { select: { isTest: true } },
+        },
       }),
       prisma.payment.findMany({
         where: { status: "SUCCESS" },
@@ -67,6 +86,7 @@ export async function GET(req: NextRequest) {
           booking: {
             select: {
               id: true,
+              isTest: true,
               customerName: true,
               customerPhone: true,
               bookingDate: true,
@@ -82,6 +102,7 @@ export async function GET(req: NextRequest) {
           walkIn: {
             select: {
               id: true,
+              isTest: true,
               customerName: true,
               customerPhone: true,
               visitorCount: true,
@@ -101,6 +122,7 @@ export async function GET(req: NextRequest) {
         take: 250,
       }),
       prisma.booking.findMany({
+        where: { isTest: false },
         select: {
           id: true,
           customerName: true,
@@ -117,16 +139,40 @@ export async function GET(req: NextRequest) {
       }),
     ]);
 
-    const todayCollection = todayAgg._sum.amount || 0;
-    const monthlyRevenue = monthAgg._sum.amount || 0;
-    const outstanding = outstandingAgg._sum.balanceAmount || 0;
+    const payments = rawPayments.filter((p) => !p.booking?.isTest && !p.walkIn?.isTest);
+    const monthRefunds = rawMonthRefunds.filter((r) => !r.booking?.isTest);
+    const todayCollection = rawTodayPayments
+      .filter((p) => !p.booking?.isTest && !p.walkIn?.isTest)
+      .reduce((s, p) => s + p.amount, 0);
+    const monthlyRevenue = rawMonthPayments
+      .filter((p) => !p.booking?.isTest && !p.walkIn?.isTest)
+      .reduce((s, p) => s + p.amount, 0);
+    const upcomingOutstanding = openBalanceBookings
+      .filter(
+        (b) =>
+          b.status === "CONFIRMED" &&
+          (b.bookingDate > today || (b.bookingDate === today && b.endTime > currentTimeStr))
+      )
+      .reduce((s, b) => s + b.balanceAmount, 0);
+    const overdueOutstanding = openBalanceBookings
+      .filter(
+        (b) =>
+          b.status === "NO_SHOW" ||
+          b.bookingDate < today ||
+          (b.bookingDate === today && b.endTime <= currentTimeStr)
+      )
+      .reduce((s, b) => s + b.balanceAmount, 0);
+    const outstanding = Math.round((upcomingOutstanding + overdueOutstanding) * 100) / 100;
     const refundsMtd = monthRefunds.reduce((s, r) => s + r.approvedAmount, 0);
 
     // Unified payment transactions ledger (bookings + walk-ins + memberships + counter POS + pending receivables)
     const transactions: any[] = [];
     const seenBookingsWithPayments = new Set<string>();
+    const isTestRef = (rawRef?: string | null) =>
+      typeof rawRef === "string" && /^(TEST[-_]|MOCK[-_]|SIM[-_])/i.test(rawRef.trim());
 
     for (const p of payments) {
+      if (isTestRef(p.transactionRef)) continue;
       const istDate = getPoolDate(p.createdAt);
       const displayRef = formatDisplayTransactionRef(p.transactionRef, p.id);
       const refValidated = Boolean(p.transactionRef && !isUuidLikeRef(p.transactionRef));
@@ -141,13 +187,9 @@ export async function GET(req: NextRequest) {
           amount: p.amount,
           method: p.method,
           status:
-            p.booking.status === "CANCELLED"
-              ? hasApprovedRefund
-                ? "Refunded"
-                : "Cancelled"
-              : p.booking.totalPaid >= p.booking.totalAmount
-              ? "Paid"
-              : "Partial",
+            p.booking.status === "CANCELLED" || hasApprovedRefund
+              ? "Refunded"
+              : "Paid",
           date: istDate,
           type: "BOOKING",
           ref: displayRef,

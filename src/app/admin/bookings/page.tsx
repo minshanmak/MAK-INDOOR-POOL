@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { getPoolDate, getPoolTime, formatSlotTime } from "@/lib/timezone";
 import { offlineStore } from "@/lib/offline-store";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import MaskedPhone from "@/components/admin/MaskedPhone";
 import type { WalkInCheckoutTarget } from "@/components/admin/WalkInCheckoutModal";
 import type { ThermalSlipData } from "@/components/admin/ThermalReceiptSlip";
 
@@ -93,6 +94,8 @@ function AdminBookingsContent() {
   const [collectingBooking, setCollectingBooking] = useState<any | null>(null);
   const [collectAmount, setCollectAmount] = useState<number>(0);
   const [collectMethod, setCollectMethod] = useState<"CASH" | "UPI">("CASH");
+  const [balanceActionMode, setBalanceActionMode] = useState<"COLLECT" | "WAIVE">("COLLECT");
+  const [waiveReason, setWaiveReason] = useState("");
   const [collecting, setCollecting] = useState(false);
   const [collectError, setCollectError] = useState<string | null>(null);
 
@@ -264,24 +267,48 @@ function AdminBookingsContent() {
     setCollecting(true);
     setCollectError(null);
     try {
-      const res = await fetch("/api/admin/bookings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "COLLECT_BALANCE",
-          bookingId: collectingBooking.id,
-          paymentAmount: collectAmount,
-          paymentMethod: collectMethod,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to collect balance.");
+      if (balanceActionMode === "WAIVE") {
+        if (waiveReason.trim().length < 3) {
+          throw new Error("Please enter a brief reason (min 3 characters) to waive/write off this balance.");
+        }
+        const res = await fetch("/api/admin/bookings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "WAIVE_BALANCE",
+            bookingId: collectingBooking.id,
+            amount: collectAmount,
+            reason: waiveReason.trim(),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || "Failed to waive balance.");
+        }
+        setToastMsg(`Waived ₹${collectAmount} balance for ${collectingBooking.customerName}.`);
+        setTimeout(() => setToastMsg(null), 3500);
+      } else {
+        const res = await fetch("/api/admin/bookings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "COLLECT_BALANCE",
+            bookingId: collectingBooking.id,
+            paymentAmount: collectAmount,
+            paymentMethod: collectMethod,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || "Failed to collect balance.");
+        }
       }
       setCollectingBooking(null);
+      setBalanceActionMode("COLLECT");
+      setWaiveReason("");
       fetchBookings();
     } catch (err: any) {
-      setCollectError(err.message || "Failed to collect balance.");
+      setCollectError(err.message || "Failed to resolve balance.");
     } finally {
       setCollecting(false);
     }
@@ -717,13 +744,123 @@ function AdminBookingsContent() {
         </div>
       )}
 
-      {/* 4. Bookings Ledger Table */}
+      {/* 4. Bookings Ledger Table & Mobile Cards */}
       <div className="admin-card overflow-hidden">
         {loading ? (
           <div className="p-8 text-center text-[#55657a] text-xs">Loading bookings ledger...</div>
         ) : displayedBookings.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-[#182638]">
+          <>
+            {/* Mobile Card Layout */}
+            <div className="md:hidden divide-y divide-slate-100 text-xs">
+              {displayedBookings.map((b) => {
+                const isCheckedIn = b.checkInStatus === "CHECKED_IN";
+                const isToday = b.bookingDate === todayStr;
+                const isPast = b.bookingDate < todayStr;
+                const isFuture = b.bookingDate > todayStr;
+                const isSlotEnded = isPast || (isToday && currentTimeStr >= b.endTime);
+
+                return (
+                  <div key={`mob-${b.id}`} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-slate-900 text-sm">{b.customerName}</div>
+                        <div className="text-[11px] font-bold text-[#245bcb] tabular-nums">{b.id}</div>
+                      </div>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                          b.type === "FAMILY"
+                            ? "bg-purple-100 text-purple-800"
+                            : "bg-sky-100 text-sky-800"
+                        }`}
+                      >
+                        {b.type === "FAMILY" ? "Family" : "Public"}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600 tabular-nums">
+                      <span className="font-semibold text-slate-800">
+                        {b.bookingDate} · {formatSlotTime(b.startTime)} – {formatSlotTime(b.endTime)}
+                      </span>
+                      <span>{b.guestCount} {b.guestCount === 1 ? "Swimmer" : "Swimmers"}</span>
+                      <MaskedPhone phone={b.customerPhone} entityType="BOOKING" entityId={b.id} />
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <div className="tabular-nums">
+                        <span className="font-bold text-slate-900">₹{b.totalAmount}</span>
+                        {b.balanceAmount > 0 ? (
+                          <span className="ml-2 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900">
+                            Due ₹{b.balanceAmount}
+                          </span>
+                        ) : (
+                          <span className="ml-2 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
+                            Fully Paid
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[11px] font-semibold text-slate-500">{b.status}</span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      {b.status === "CONFIRMED" && !isCheckedIn && !isSlotEnded && !isFuture && canCheckInBooking && (
+                        <button
+                          type="button"
+                          onClick={() => handleAdmitBooking(b.id)}
+                          className="px-3 py-1.5 rounded-xl bg-[#245bcb] text-white font-bold text-xs"
+                        >
+                          Admit Guest
+                        </button>
+                      )}
+                      {isCheckedIn && canCheckInBooking && (
+                        <button
+                          type="button"
+                          onClick={() => handleCheckoutBooking(b)}
+                          className="px-3 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs"
+                        >
+                          Check Out
+                        </button>
+                      )}
+                      {b.balanceAmount > 0 && (b.status === "CONFIRMED" || b.status === "NO_SHOW") && canCollectPayment && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCollectingBooking(b);
+                            setCollectAmount(b.balanceAmount);
+                            setBalanceActionMode(b.status === "NO_SHOW" ? "WAIVE" : "COLLECT");
+                            setWaiveReason("");
+                            setCollectError(null);
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-amber-500 text-white font-bold text-xs"
+                        >
+                          {b.status === "NO_SHOW" ? `Write off ₹${b.balanceAmount}` : `Collect ₹${b.balanceAmount}`}
+                        </button>
+                      )}
+                      {canEditBooking && b.status === "CONFIRMED" && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingBooking(b)}
+                          className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs"
+                        >
+                          Edit
+                        </button>
+                      )}
+                      {b.status === "CONFIRMED" && !isCheckedIn && (
+                        <button
+                          type="button"
+                          onClick={() => setCancellingBooking(b)}
+                          className="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 font-bold text-xs"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs text-[#182638]">
               <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
                 <tr>
                   <th className="px-4 py-3 min-w-[170px] whitespace-nowrap">Session time</th>
@@ -811,9 +948,12 @@ function AdminBookingsContent() {
                       <td className="px-4 py-3.5 whitespace-nowrap">
                         <div className="font-bold text-slate-900 text-xs">{b.customerName}</div>
                         <div className="flex items-center gap-2 mt-0.5">
-                          <span className="text-slate-700 font-semibold text-xs tabular-nums">
-                            {b.customerPhone}
-                          </span>
+                          <MaskedPhone
+                            phone={b.customerPhone}
+                            entityType="BOOKING"
+                            entityId={b.id}
+                            className="text-slate-700 font-semibold"
+                          />
                           {b.customerPlace && (
                             <span className="inline-flex items-center gap-0.5 text-xs text-cyan-800 bg-cyan-50 px-1.5 py-0.5 rounded font-semibold whitespace-nowrap">
                               <MapPin className="w-2.5 h-2.5" />
@@ -989,9 +1129,26 @@ function AdminBookingsContent() {
                               <span>Completed</span>
                             </span>
                           ) : b.status === "NO_SHOW" ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 whitespace-nowrap">
-                              <span>No-Show</span>
-                            </span>
+                            <div className="inline-flex items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 whitespace-nowrap">
+                                <span>No-Show</span>
+                              </span>
+                              {b.balanceAmount > 0 && canCollectPayment && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setCollectingBooking(b);
+                                    setCollectAmount(b.balanceAmount);
+                                    setBalanceActionMode("WAIVE");
+                                    setWaiveReason("");
+                                    setCollectError(null);
+                                  }}
+                                  className="px-2.5 py-1 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 whitespace-nowrap transition"
+                                >
+                                  Write off ₹{b.balanceAmount}
+                                </button>
+                              )}
+                            </div>
                           ) : isCheckedIn ? (
                             canCheckInBooking ? (
                               <button
@@ -1014,6 +1171,8 @@ function AdminBookingsContent() {
                                   onClick={() => {
                                     setCollectingBooking(b);
                                     setCollectAmount(b.balanceAmount);
+                                    setBalanceActionMode("COLLECT");
+                                    setWaiveReason("");
                                     setCollectError(null);
                                   }}
                                   className="bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold px-2.5 py-1 rounded-xl text-xs shadow-sm transition whitespace-nowrap"
@@ -1091,6 +1250,7 @@ function AdminBookingsContent() {
               </tbody>
             </table>
           </div>
+          </>
         ) : (
           <div className="p-8 text-center text-slate-400 text-xs">
             No bookings found matching current filters.
@@ -1135,20 +1295,69 @@ function AdminBookingsContent() {
                 </div>
               </div>
 
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Payment Method</label>
-                <select
-                  value={collectMethod}
-                  onChange={(e) => setCollectMethod(e.target.value as any)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBalanceActionMode("COLLECT");
+                    setCollectError(null);
+                  }}
+                  className={`py-1.5 rounded-lg font-bold transition ${
+                    balanceActionMode === "COLLECT"
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-slate-600"
+                  }`}
                 >
-                  <option value="CASH">Cash at Counter</option>
-                  <option value="UPI">UPI QR Scanner</option>
-                </select>
+                  Collect Payment
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBalanceActionMode("WAIVE");
+                    setCollectError(null);
+                  }}
+                  className={`py-1.5 rounded-lg font-bold transition ${
+                    balanceActionMode === "WAIVE"
+                      ? "bg-white text-rose-700 shadow-sm"
+                      : "text-slate-600"
+                  }`}
+                >
+                  Waive / Write-off
+                </button>
               </div>
 
+              {balanceActionMode === "COLLECT" ? (
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Payment Method</label>
+                  <select
+                    value={collectMethod}
+                    onChange={(e) => setCollectMethod(e.target.value as any)}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold"
+                  >
+                    <option value="CASH">Cash at Counter</option>
+                    <option value="UPI">UPI QR Scanner</option>
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Waive / Write-off Reason *
+                  </label>
+                  <textarea
+                    rows={2}
+                    required
+                    value={waiveReason}
+                    onChange={(e) => setWaiveReason(e.target.value)}
+                    placeholder="e.g. Guest did not attend / approved courtesy waive"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium resize-none"
+                  />
+                </div>
+              )}
+
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Amount to Collect (₹)</label>
+                <label className="block font-bold text-slate-700 mb-1">
+                  {balanceActionMode === "WAIVE" ? "Amount to Waive (₹)" : "Amount to Collect (₹)"}
+                </label>
                 <input
                   type="number"
                   min={1}
@@ -1170,9 +1379,17 @@ function AdminBookingsContent() {
                 <button
                   type="submit"
                   disabled={collecting}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                  className={`px-4 py-2 rounded-xl text-white font-bold ${
+                    balanceActionMode === "WAIVE"
+                      ? "bg-rose-600 hover:bg-rose-700"
+                      : "bg-emerald-600 hover:bg-emerald-700"
+                  }`}
                 >
-                  {collecting ? "Recording..." : `Confirm ₹${collectAmount}`}
+                  {collecting
+                    ? "Recording..."
+                    : balanceActionMode === "WAIVE"
+                    ? `Waive ₹${collectAmount}`
+                    : `Confirm ₹${collectAmount}`}
                 </button>
               </div>
             </form>

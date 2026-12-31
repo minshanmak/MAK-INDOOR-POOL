@@ -32,8 +32,8 @@ export async function calculateDailyExpectedFigures(
   const { startOfDay, endOfDay } = getPoolDayBounds(date);
 
   const [
-    payments,
-    processedRefunds,
+    rawPayments,
+    rawProcessedRefunds,
     returnedDeposits,
     dayExpenses,
     bookings,
@@ -45,6 +45,10 @@ export async function calculateDailyExpectedFigures(
         createdAt: { gte: startOfDay, lte: endOfDay },
         status: "SUCCESS",
       },
+      include: {
+        booking: { select: { isTest: true } },
+        walkIn: { select: { isTest: true } },
+      },
     }),
     prisma.refund.findMany({
       where: {
@@ -54,7 +58,10 @@ export async function calculateDailyExpectedFigures(
           { processedAt: null, updatedAt: { gte: startOfDay, lte: endOfDay } },
         ],
       },
-      include: { payment: { select: { method: true } } },
+      include: {
+        payment: { select: { method: true } },
+        booking: { select: { isTest: true } },
+      },
     }),
     prisma.addonOrder.findMany({
       where: {
@@ -68,15 +75,18 @@ export async function calculateDailyExpectedFigures(
       select: { amount: true, paymentMethod: true, paidFromDrawer: true },
     }),
     prisma.booking.findMany({
-      where: { bookingDate: date, status: { in: ["CONFIRMED", "COMPLETED"] } },
+      where: { bookingDate: date, status: { in: ["CONFIRMED", "COMPLETED"] }, isTest: false },
     }),
     prisma.walkIn.findMany({
-      where: { createdAt: { gte: startOfDay, lte: endOfDay } },
+      where: { createdAt: { gte: startOfDay, lte: endOfDay }, isTest: false },
     }),
     prisma.memberCheckIn.count({
       where: { checkInTime: { gte: startOfDay, lte: endOfDay } },
     }),
   ]);
+
+  const payments = rawPayments.filter((p) => !p.booking?.isTest && !p.walkIn?.isTest);
+  const processedRefunds = rawProcessedRefunds.filter((r) => !r.booking?.isTest);
 
   const detectRefundChannel = (r: {
     transactionRef?: string | null;

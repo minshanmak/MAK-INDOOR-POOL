@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  verify:
+    name: Prisma, TypeScript & Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: makpool_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/makpool_test
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/makpool_test
+      JWT_SECRET: ci-ephemeral-test-secret-minimum-32-characters
+      WHATSAPP_PROVIDER: SIMULATED
+      SMS_PROVIDER: SIMULATED
+      EMAIL_PROVIDER: SIMULATED
+      PAYMENT_GATEWAY_PROVIDER: SIMULATED
+      FAST2SMS_API_KEY: ""
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate & generate Prisma client
+        run: |
+          npx prisma validate
+          npx prisma generate
+
+      - name: Apply Prisma migrations to CI Postgres
+        run: npx prisma migrate deploy
+
+      - name: Seed baseline settings for test environment
+        run: node prisma/seed.js
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Run test suite
+        run: npm test
+

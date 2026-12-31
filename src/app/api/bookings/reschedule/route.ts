@@ -175,8 +175,9 @@ export async function POST(req: NextRequest) {
       booking: updated,
     });
   } catch (err: any) {
+    console.error("Booking reschedule error:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to reschedule booking." },
+      { error: "Failed to reschedule booking." },
       { status: 500 }
     );
   }

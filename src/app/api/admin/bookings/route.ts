@@ -14,6 +14,8 @@ import { notificationService } from "@/lib/notifications";
 import { isValidIsoDate, isValidTimeSlot, normalizeIndianPhone10 } from "@/lib/phone";
 import { settleHeldAddonDepositsTx } from "@/lib/counter-addons";
 import { normalizeTransactionRef } from "@/lib/payment-ref";
+import { getSafeClientError } from "@/lib/api-error";
+import { maybeSweepExpiredConfirmedBookings } from "@/lib/booking-sweep";
 
 export const dynamic = "force-dynamic";
 
@@ -26,13 +28,15 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
+  await maybeSweepExpiredConfirmedBookings();
+
   const { searchParams } = new URL(req.url);
   const date = searchParams.get("date");
   const type = searchParams.get("type");
   const status = searchParams.get("status");
   const search = searchParams.get("search");
 
-  const where: any = {};
+  const where: any = { isTest: false };
   if (date) where.bookingDate = date;
   if (type && type !== "ALL") where.type = type;
   if (status && status !== "ALL") where.status = status;
@@ -131,7 +135,7 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ success: true, booking: updated });
   } catch (err: any) {
     return NextResponse.json(
-      { error: err.message || "Failed to update booking status." },
+      { error: getSafeClientError(err, "Failed to update booking status.") },
       { status: 400 }
     );
   }
@@ -267,8 +271,116 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, booking: updated });
     } catch (err: any) {
       return NextResponse.json(
-        { error: err.message || "Failed to collect balance." },
+        { error: getSafeClientError(err, "Failed to collect balance.") },
         { status: 400 }
+      );
+    }
+  }
+
+  if (action === "WAIVE_BALANCE") {
+    if (
+      !hasPermission(user.role, user.permissions, PERMISSIONS.PAYMENTS_CREATE) &&
+      !hasPermission(user.role, user.permissions, PERMISSIONS.BOOKINGS_EDIT)
+    ) {
+      return NextResponse.json(
+        { error: "Forbidden: Staff booking or payment permission required." },
+        { status: 403 }
+      );
+    }
+
+    const waiveReason = String(body.reason || "").trim();
+    if (waiveReason.length < 3) {
+      return NextResponse.json(
+        { error: "Please enter a brief reason (min 3 characters) to waive/write off this balance." },
+        { status: 400 }
+      );
+    }
+
+    try {
+      const updated = await prisma.$transaction(async (tx) => {
+        const b = await tx.booking.findUnique({ where: { id: bookingId } });
+        if (!b) throw new Error("Booking not found.");
+        if (b.status === "CANCELLED") {
+          throw new Error("Cannot waive balance on a cancelled booking.");
+        }
+        if (b.balanceAmount <= 0) {
+          throw new Error("This booking has no pending balance.");
+        }
+
+        const requestedAmount =
+          body.amount !== undefined && body.amount !== null
+            ? Number(body.amount)
+            : b.balanceAmount;
+        if (
+          !Number.isFinite(requestedAmount) ||
+          requestedAmount <= 0 ||
+          requestedAmount > b.balanceAmount + 0.01
+        ) {
+          throw new Error(
+            `Waive amount must be between ₹1 and ₹${b.balanceAmount}.`
+          );
+        }
+
+        const waivedNow = Math.min(
+          b.balanceAmount,
+          Math.round(requestedAmount * 100) / 100
+        );
+        const newBalance = Math.max(
+          0,
+          Math.round((b.balanceAmount - waivedNow) * 100) / 100
+        );
+        const totalWaived = Math.round(((b.balanceWaivedAmount || 0) + waivedNow) * 100) / 100;
+        const newPaymentStatus =
+          newBalance <= 0.01
+            ? b.totalPaid > 0
+              ? "PAID"
+              : "WAIVED"
+            : b.totalPaid > 0
+            ? "PARTIAL"
+            : "UNPAID";
+
+        const saved = await tx.booking.update({
+          where: { id: b.id },
+          data: {
+            balanceAmount: newBalance,
+            balanceWaivedAmount: totalWaived,
+            balanceWaivedReason: waiveReason.slice(0, 300),
+            balanceWaivedAt: new Date(),
+            balanceWaivedByUserId: user.userId,
+            paymentStatus: newPaymentStatus,
+          },
+        });
+
+        if (newBalance <= 0.01) {
+          await tx.scheduledReminder.updateMany({
+            where: {
+              bookingId: b.id,
+              reminderType: "BALANCE_DUE",
+              status: { in: ["SCHEDULED", "PROCESSING"] },
+            },
+            data: { status: "CANCELLED" },
+          });
+        }
+
+        await tx.auditLog.create({
+          data: {
+            entityType: "BOOKING",
+            entityId: b.id,
+            action: "WAIVE_BALANCE",
+            performedByUserId: user.userId,
+            userRole: user.role,
+            details: `Waived/wrote off ₹${waivedNow} on booking ${b.id} (${b.status}). Balance ₹${b.balanceAmount} -> ₹${newBalance}. Reason: ${waiveReason}`,
+          },
+        });
+
+        return saved;
+      });
+
+      return NextResponse.json({ success: true, booking: updated });
+    } catch (err: any) {
+      return NextResponse.json(
+        { error: getSafeClientError(err, "Failed to waive pending balance.") },
+        { status: err?.message === "Booking not found." ? 404 : 400 }
       );
     }
   }
@@ -391,8 +503,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, booking: updated });
     } catch (err: any) {
       return NextResponse.json(
-        { error: err.message || "Failed to admit online booking." },
-        { status: err.message === "Booking not found." ? 404 : 400 }
+        { error: getSafeClientError(err, "Failed to admit online booking.") },
+        { status: err?.message === "Booking not found." ? 404 : 400 }
       );
     }
   }
@@ -552,8 +664,8 @@ export async function POST(req: NextRequest) {
       });
     } catch (err: any) {
       return NextResponse.json(
-        { error: err.message || "Failed to check out booking." },
-        { status: err.message === "Booking not found." ? 404 : 400 }
+        { error: getSafeClientError(err, "Failed to check out booking.") },
+        { status: err?.message === "Booking not found." ? 404 : 400 }
       );
     }
   }

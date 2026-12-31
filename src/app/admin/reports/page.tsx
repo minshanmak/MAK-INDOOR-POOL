@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { formatSlotTime, getPoolDate } from "@/lib/timezone";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import MaskedPhone from "@/components/admin/MaskedPhone";
 
 type ActiveTab = "timeline" | "peak-hours" | "places" | "day-of-week" | "mix";
 type ReportSection = "Overview" | "Bookings" | "Walk-ins" | "Expenses" | "Refunds";
@@ -675,15 +676,15 @@ export default function AdminReportsPage() {
                 )}
               </div>
               <p className="mt-3.5 text-sm font-semibold text-[#55657a]">
-                {activePlaceFilter ? `${activePlaceFilter} revenue` : "Net revenue"}
+                {activePlaceFilter ? `${activePlaceFilter} net revenue` : "Net revenue"}
               </p>
               <strong className="mt-0.5 text-2xl font-bold tracking-tight leading-tight text-[#182638] tabular-nums">
-                {rupees(summary.netRevenue)}
+                {rupees(activePlaceFilter ? summary.netRevenue : summary.netProfit)}
               </strong>
               <small className="mt-auto pt-3 text-xs text-[#55657a] tabular-nums">
                 {!activePlaceFilter
-                  ? `Gross ${rupees(summary.totalRevenue)}, expenses ${rupees(summary.totalExpenses)}`
-                  : `Refunds ${rupees(summary.refundsApprovedTotal)}`}
+                  ? `Gross ${rupees(summary.totalRevenue)} − Refunds ${rupees(summary.refundsApprovedTotal)} − Expenses ${rupees(summary.totalExpenses)}`
+                  : `Gross ${rupees(summary.totalRevenue)} − Refunds ${rupees(summary.refundsApprovedTotal)}`}
               </small>
             </div>
 
@@ -1789,7 +1790,11 @@ export default function AdminReportsPage() {
                               {titleCase(b.customerName)}
                             </div>
                             <div className="text-xs text-[#55657a] tabular-nums flex items-center gap-1.5 flex-wrap mt-0.5">
-                              <span>{b.customerPhone}</span>
+                              <MaskedPhone
+                                phone={b.customerPhone}
+                                entityType="BOOKING"
+                                entityId={b.id}
+                              />
                               {b.customerPlace && (
                                 <span className="px-1.5 py-0.5 rounded bg-sky-50 text-[#245bcb] font-medium">
                                   {titleCase(b.customerPlace)}

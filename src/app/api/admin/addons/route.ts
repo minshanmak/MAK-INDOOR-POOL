@@ -12,6 +12,7 @@ import {
 import { normalizeAddonImageUrl } from "@/lib/addon-presets";
 import { nextSequentialReceiptNumber } from "@/lib/booking-engine";
 import { getPoolDate } from "@/lib/timezone";
+import { getSafeClientError } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,13 @@ export async function GET(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const canReadAddons =
+    hasPermission(user.role, user.permissions, PERMISSIONS.SETTINGS_MANAGE) ||
+    hasPermission(user.role, user.permissions, PERMISSIONS.WALKIN_MANAGE) ||
+    hasPermission(user.role, user.permissions, PERMISSIONS.BOOKINGS_VIEW);
+  if (!canReadAddons) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const { searchParams } = new URL(req.url);
@@ -492,7 +500,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, ...result });
     } catch (err: any) {
       return NextResponse.json(
-        { error: err.message || "Failed to charge add-ons." },
+        { error: getSafeClientError(err, "Failed to charge add-ons.") },
         { status: 400 }
       );
     }

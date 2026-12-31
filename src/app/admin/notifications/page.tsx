@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
+import { formatPoolDateTime } from "@/lib/timezone";
 import {
   Bell,
   AlertTriangle,
@@ -19,6 +20,7 @@ import {
   SlidersHorizontal,
   Check,
   ExternalLink,
+  BellOff,
 } from "lucide-react";
 
 interface NotificationItem {
@@ -34,6 +36,7 @@ interface NotificationItem {
 }
 
 const READ_STORAGE_KEY = "mak_admin_read_notifications_v1";
+const SNOOZE_STORAGE_KEY = "mak_admin_snoozed_notifications_v1";
 
 export default function AdminNotificationsPage() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -42,13 +45,24 @@ export default function AdminNotificationsPage() {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [activeFilter, setActiveFilter] = useState<"ALL" | "URGENT" | "SAFETY" | "OPERATIONS" | "FINANCE" | "COMPLAINT">("ALL");
   const [readIds, setReadIds] = useState<string[]>([]);
+  const [snoozedMap, setSnoozedMap] = useState<Record<string, number>>({});
 
-  // Load read notification IDs from local storage
+  // Load read & snoozed notification IDs from local storage
   useEffect(() => {
     if (typeof window !== "undefined") {
       try {
         const stored = localStorage.getItem(READ_STORAGE_KEY);
         if (stored) setReadIds(JSON.parse(stored));
+        const snoozedRaw = localStorage.getItem(SNOOZE_STORAGE_KEY);
+        if (snoozedRaw) {
+          const parsed = JSON.parse(snoozedRaw);
+          const nowMs = Date.now();
+          const active: Record<string, number> = {};
+          for (const [k, exp] of Object.entries(parsed || {})) {
+            if (typeof exp === "number" && exp > nowMs) active[k] = exp;
+          }
+          setSnoozedMap(active);
+        }
       } catch {}
     }
   }, []);
@@ -60,7 +74,20 @@ export default function AdminNotificationsPage() {
       const res = await fetch("/api/admin/notifications");
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Could not load notifications.");
-      setNotifications(data.notifications || []);
+      const list: NotificationItem[] = data.notifications || [];
+      setNotifications(list);
+
+      // Auto-clear stale read/snooze IDs for alerts already resolved on server
+      const liveIds = new Set(list.map((n) => n.id));
+      setReadIds((prev) => {
+        const pruned = prev.filter((id) => liveIds.has(id));
+        if (pruned.length !== prev.length && typeof window !== "undefined") {
+          try {
+            localStorage.setItem(READ_STORAGE_KEY, JSON.stringify(pruned));
+          } catch {}
+        }
+        return pruned;
+      });
     } catch (err: any) {
       console.error("Notifications fetch error", err);
       setFetchError(err?.message || "Could not load notifications.");
@@ -69,6 +96,25 @@ export default function AdminNotificationsPage() {
       setRefreshing(false);
     }
   }, []);
+
+  const snoozeAlert = (id: string, minutes = 60) => {
+    const next = { ...snoozedMap, [id]: Date.now() + minutes * 60 * 1000 };
+    setSnoozedMap(next);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(SNOOZE_STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+    }
+  };
+
+  const clearSnoozes = () => {
+    setSnoozedMap({});
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.removeItem(SNOOZE_STORAGE_KEY);
+      } catch {}
+    }
+  };
 
   useEffect(() => {
     fetchNotifications();
@@ -261,20 +307,31 @@ export default function AdminNotificationsPage() {
           })}
         </div>
 
-        {readIds.length > 0 && (
-          <button
-            type="button"
-            onClick={clearAllRead}
-            className="text-xs font-semibold text-[#55657a] hover:text-[#182638]"
-          >
-            Reset read
-          </button>
-        )}
+        <div className="flex items-center gap-2 flex-wrap">
+          {Object.keys(snoozedMap).length > 0 && (
+            <button
+              type="button"
+              onClick={clearSnoozes}
+              className="text-xs font-semibold text-amber-700 hover:underline"
+            >
+              Clear snoozed ({Object.keys(snoozedMap).length})
+            </button>
+          )}
+          {readIds.length > 0 && (
+            <button
+              type="button"
+              onClick={clearAllRead}
+              className="text-xs font-semibold text-[#55657a] hover:text-[#182638]"
+            >
+              Reset read
+            </button>
+          )}
+        </div>
       </div>
 
       {/* 3. Notifications List */}
       <div className="space-y-2.5">
-        {filteredList.length === 0 ? (
+        {filteredList.filter((item) => !(snoozedMap[item.id] && snoozedMap[item.id] > Date.now())).length === 0 ? (
           <div className="bg-white rounded-xl p-12 text-center border border-slate-200 shadow-sm space-y-3">
             <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-6 h-6 stroke-[1.75]" />
@@ -287,7 +344,9 @@ export default function AdminNotificationsPage() {
             </div>
           </div>
         ) : (
-          filteredList.map((item) => {
+          filteredList
+            .filter((item) => !(snoozedMap[item.id] && snoozedMap[item.id] > Date.now()))
+            .map((item) => {
             const isRead = readIds.includes(item.id);
             const isUrgent = item.priority === "URGENT";
             const isImportant = item.priority === "IMPORTANT";
@@ -345,9 +404,12 @@ export default function AdminNotificationsPage() {
                         {item.priority}
                       </span>
 
-                      <span className="text-xs font-semibold text-slate-400 flex items-center gap-1">
+                      <span className="text-xs font-semibold text-slate-500 flex items-center gap-1 tabular-nums">
                         <Clock className="w-3 h-3 stroke-[1.75]" />
-                        <span>{item.time}</span>
+                        <span>
+                          {item.time}
+                          {item.createdAt ? ` · ${formatPoolDateTime(item.createdAt)}` : ""}
+                        </span>
                       </span>
 
                       {isRead && (
@@ -369,6 +431,15 @@ export default function AdminNotificationsPage() {
 
                 {/* Right Action Buttons */}
                 <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                  <button
+                    type="button"
+                    onClick={() => snoozeAlert(item.id, 60)}
+                    className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition inline-flex items-center gap-1"
+                    title="Snooze this alert for 1 hour"
+                  >
+                    <BellOff className="w-3.5 h-3.5" />
+                    <span>Snooze 1h</span>
+                  </button>
                   {!isRead && (
                     <button
                       type="button"

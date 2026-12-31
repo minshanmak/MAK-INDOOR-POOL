@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { getPoolDate, getPoolDayBounds, getPoolTime } from "@/lib/timezone";
+import { getSafeClientError } from "@/lib/api-error";
 import {
   calculatePeakOverlapGuests,
   isTimeOverlapping,
@@ -151,22 +152,22 @@ export async function GET(req: NextRequest) {
     isFamilySessionActive = true;
     activeFamilyDetails = currentFamilyBooking
       ? {
-          customerName:
-            currentFamilyBooking.customerName ||
-            currentFamilyBooking.customer?.name ||
-            "Private Family",
-          customerPhone: currentFamilyBooking.customerPhone || null,
-          guestCount: currentFamilyBooking.guestCount,
-          startTime: currentFamilyBooking.startTime,
-          endTime: currentFamilyBooking.endTime,
-        }
+        customerName:
+          currentFamilyBooking.customerName ||
+          currentFamilyBooking.customer?.name ||
+          "Private Family",
+        customerPhone: currentFamilyBooking.customerPhone || null,
+        guestCount: currentFamilyBooking.guestCount,
+        startTime: currentFamilyBooking.startTime,
+        endTime: currentFamilyBooking.endTime,
+      }
       : {
-          customerName: "Held Private Session",
-          customerPhone: null,
-          guestCount: currentFamilyHold!.guestCount,
-          startTime: currentFamilyHold!.startTime,
-          endTime: currentFamilyHold!.endTime,
-        };
+        customerName: "Held Private Session",
+        customerPhone: null,
+        guestCount: currentFamilyHold!.guestCount,
+        startTime: currentFamilyHold!.startTime,
+        endTime: currentFamilyHold!.endTime,
+      };
     currentActiveVisitors = activeFamilyDetails.guestCount;
     remainingSpots = 0;
   } else {
@@ -505,7 +506,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const authoritativeRate = settings?.defaultPublicRate || 150;
+    if (!settings) {
+      return NextResponse.json(
+        { error: "Pool pricing configuration is missing. Configure rates in Settings first." },
+        { status: 503 }
+      );
+    }
+
+    const authoritativeRate = settings.defaultPublicRate;
+    if (!Number.isFinite(authoritativeRate) || authoritativeRate <= 0) {
+      return NextResponse.json(
+        { error: "Configured walk-in hourly rate is invalid." },
+        { status: 503 }
+      );
+    }
     const rate =
       ratePerHour !== undefined && ratePerHour !== null
         ? Number(ratePerHour)
@@ -551,14 +565,14 @@ export async function POST(req: NextRequest) {
       computedAddons = await computeValidatedAddonLines(addons);
     } catch (err: any) {
       return NextResponse.json(
-        { error: err.message || "Invalid counter add-on selection." },
+        { error: getSafeClientError(err, "Invalid counter add-on selection.") },
         { status: 400 }
       );
     }
     const finalCharge =
       overrideCharge !== undefined && overrideCharge !== null
         ? Number(overrideCharge)
-        : Math.round(count * duration * rate * 100) / 100;
+        : calculatedCharge;
     const collectedSwim =
       collectedAmount !== undefined && collectedAmount !== null
         ? Number(collectedAmount)
@@ -570,13 +584,30 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+    const discountAmount = Math.max(0, calculatedCharge - collectedSwim);
+    const discountRatio = calculatedCharge > 0 ? discountAmount / calculatedCharge : 0;
     if (
-      Math.abs(collectedSwim - finalCharge) > 0.01 &&
-      (!overrideReason || !String(overrideReason).trim())
+      (Math.abs(collectedSwim - calculatedCharge) > 0.01 ||
+        Math.abs(finalCharge - calculatedCharge) > 0.01) &&
+      (!overrideReason || String(overrideReason).trim().length < 3)
     ) {
       return NextResponse.json(
-        { error: "Partial or waived walk-in collection requires a mandatory reason." },
+        { error: "Walk-in discount or partial/waived collection requires a mandatory reason (min 3 characters)." },
         { status: 400 }
+      );
+    }
+    if (
+      calculatedCharge > 0 &&
+      (collectedSwim <= 0.01 || discountRatio > 0.2001) &&
+      user.role !== "POOL_OWNER" &&
+      user.role !== "SUPER_ADMIN"
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Forbidden: Staff walk-in discounts are capped at 20%. Discounts over 20% or ₹0 free entries require Pool Owner approval.",
+        },
+        { status: 403 }
       );
     }
 
@@ -645,92 +676,92 @@ export async function POST(req: NextRequest) {
           }
 
           const created = await tx.walkIn.create({
-        data: {
-          visitorCount: count,
-          checkInTime: effectiveNow,
-          plannedEndTime,
-          checkOutTime: alreadyEndedOffline ? plannedEndTime : null,
-          durationHours: duration,
-          ratePerHour: rate,
-          calculatedCharge,
-          overrideCharge:
-            overrideCharge !== undefined && overrideCharge !== null
-              ? Number(overrideCharge)
-              : null,
-          overrideReason: overrideReason ? String(overrideReason).trim() : null,
-          lockerNumber: resolvedLocker || null,
-          collectedAmount: collectedSwim,
-          paymentMethod: allowedPayMethod,
-          status: alreadyEndedOffline ? "CHECKED_OUT" : "ACTIVE",
-          customerName: customerName?.trim() || null,
-          customerPhone: cleanPhone,
-          staffUserId: user.userId,
-          createdAt: effectiveNow,
-        },
-      });
+            data: {
+              visitorCount: count,
+              checkInTime: effectiveNow,
+              plannedEndTime,
+              checkOutTime: alreadyEndedOffline ? plannedEndTime : null,
+              durationHours: duration,
+              ratePerHour: rate,
+              calculatedCharge,
+              overrideCharge:
+                overrideCharge !== undefined && overrideCharge !== null
+                  ? Number(overrideCharge)
+                  : null,
+              overrideReason: overrideReason ? String(overrideReason).trim() : null,
+              lockerNumber: resolvedLocker || null,
+              collectedAmount: collectedSwim,
+              paymentMethod: allowedPayMethod,
+              status: alreadyEndedOffline ? "CHECKED_OUT" : "ACTIVE",
+              customerName: customerName?.trim() || null,
+              customerPhone: cleanPhone,
+              staffUserId: user.userId,
+              createdAt: effectiveNow,
+            },
+          });
 
-      if (collectedSwim > 0) {
-        await tx.payment.create({
-          data: {
-            walkInId: created.id,
-            amount: collectedSwim,
-            method: allowedPayMethod,
-            category: "SWIM",
-            status: "SUCCESS",
-            transactionRef: `WALKIN-${effectiveNow.getTime()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`,
-            idempotencyKey: replayKey,
-            recordedByUserId: user.userId,
-            createdAt: effectiveNow,
-          },
-        });
-      }
+          if (collectedSwim > 0) {
+            await tx.payment.create({
+              data: {
+                walkInId: created.id,
+                amount: collectedSwim,
+                method: allowedPayMethod,
+                category: "SWIM",
+                status: "SUCCESS",
+                transactionRef: `WALKIN-${effectiveNow.getTime()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`,
+                idempotencyKey: replayKey,
+                recordedByUserId: user.userId,
+                createdAt: effectiveNow,
+              },
+            });
+          }
 
-      if (computedAddons.lines.length > 0) {
-        await persistAddonOrdersAndPayments(tx, {
-          lines: computedAddons.lines,
-          walkInId: created.id,
-          defaultLocker: resolvedLocker,
-          paymentMethod: allowedPayMethod,
-          staffUserId: user.userId,
-        });
-      }
+          if (computedAddons.lines.length > 0) {
+            await persistAddonOrdersAndPayments(tx, {
+              lines: computedAddons.lines,
+              walkInId: created.id,
+              defaultLocker: resolvedLocker,
+              paymentMethod: allowedPayMethod,
+              staffUserId: user.userId,
+            });
+          }
 
-      let recNum: string | null = null;
-      if (totalCashIn > 0) {
-        recNum = await nextSequentialReceiptNumber(tx, todayStr.replace(/-/g, ""));
-        const summaryItems = [
-          { label: `Pool Entry (${count}x ${duration}h)`, amount: collectedSwim },
-          ...computedAddons.lines.map((l) => ({
-            label: `${l.itemName} x${l.quantity}${l.depositTotal > 0 ? " (Incl. Dep)" : ""}`,
-            amount: l.feeTotal + l.depositTotal,
-          })),
-        ];
-        await tx.receipt.create({
-          data: {
-            receiptNumber: recNum,
-            walkInId: created.id,
-            customerName: created.customerName || `Walk-in (${count} Guests)`,
-            customerPhone: created.customerPhone || "Counter",
-            totalAmount: totalCashIn,
-            paidAmount: totalCashIn,
-            balanceAmount: 0,
-            paymentMethod: allowedPayMethod,
-            itemsSummary: JSON.stringify(summaryItems),
-            issuedAt: effectiveNow,
-          },
-        });
-      }
+          let recNum: string | null = null;
+          if (totalCashIn > 0) {
+            recNum = await nextSequentialReceiptNumber(tx, todayStr.replace(/-/g, ""));
+            const summaryItems = [
+              { label: `Pool Entry (${count}x ${duration}h)`, amount: collectedSwim },
+              ...computedAddons.lines.map((l) => ({
+                label: `${l.itemName} x${l.quantity}${l.depositTotal > 0 ? " (Incl. Dep)" : ""}`,
+                amount: l.feeTotal + l.depositTotal,
+              })),
+            ];
+            await tx.receipt.create({
+              data: {
+                receiptNumber: recNum,
+                walkInId: created.id,
+                customerName: created.customerName || `Walk-in (${count} Guests)`,
+                customerPhone: created.customerPhone || "Counter",
+                totalAmount: totalCashIn,
+                paidAmount: totalCashIn,
+                balanceAmount: 0,
+                paymentMethod: allowedPayMethod,
+                itemsSummary: JSON.stringify(summaryItems),
+                issuedAt: effectiveNow,
+              },
+            });
+          }
 
-      await tx.auditLog.create({
-        data: {
-          entityType: "PAYMENT",
-          entityId: created.id,
-          action: "CREATE",
-          performedByUserId: user.userId,
-          userRole: user.role,
-          details: `Walk-in ${action} created for ${count} visitor(s) (${duration}h). Pool ₹${collectedSwim}${computedAddons.totalFee > 0 ? ` + Add-ons ₹${computedAddons.totalFee}` : ""}${computedAddons.totalDeposit > 0 ? ` + Deposit ₹${computedAddons.totalDeposit}` : ""} via ${allowedPayMethod}.${resolvedLocker ? ` Locker #${resolvedLocker}.` : ""}${overrideReason ? ` (Override: ${overrideReason})` : ""}${isOfflineReplay ? ` [Synced from offline queue${replayKey ? ` ${replayKey}` : ""}]` : ""}`,
-        },
-      });
+          await tx.auditLog.create({
+            data: {
+              entityType: "PAYMENT",
+              entityId: created.id,
+              action: "CREATE",
+              performedByUserId: user.userId,
+              userRole: user.role,
+              details: `Walk-in ${action} created for ${count} visitor(s) (${duration}h). Pool ₹${collectedSwim}${computedAddons.totalFee > 0 ? ` + Add-ons ₹${computedAddons.totalFee}` : ""}${computedAddons.totalDeposit > 0 ? ` + Deposit ₹${computedAddons.totalDeposit}` : ""} via ${allowedPayMethod}.${resolvedLocker ? ` Locker #${resolvedLocker}.` : ""}${overrideReason ? ` (Override: ${overrideReason})` : ""}${isOfflineReplay ? ` [Synced from offline queue${replayKey ? ` ${replayKey}` : ""}]` : ""}`,
+            },
+          });
 
           const withAddons = await tx.walkIn.findUnique({
             where: { id: created.id },
@@ -744,7 +775,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, walkIn: { ...entry, receiptNumber } });
     } catch (err: any) {
       return NextResponse.json(
-        { error: err.message || "Failed to admit walk-in session." },
+        { error: getSafeClientError(err, "Failed to admit walk-in session.") },
         { status: 400 }
       );
     }
@@ -985,7 +1016,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, walkIn: updated });
     } catch (err: any) {
       return NextResponse.json(
-        { error: err.message || "Failed to extend walk-in session." },
+        { error: getSafeClientError(err, "Failed to extend walk-in session.") },
         { status: 400 }
       );
     }
@@ -1068,7 +1099,7 @@ export async function POST(req: NextRequest) {
           Math.round(
             ((checkOutTime.getTime() - existing.checkInTime.getTime()) /
               (1000 * 60 * 60)) *
-              10
+            10
           ) / 10
         );
 
@@ -1138,14 +1169,14 @@ export async function POST(req: NextRequest) {
                   : []),
                 ...(totalSettledDeposit > 0
                   ? [
-                      {
-                        label:
-                          depTargetStatus === "REFUNDED"
-                            ? `Deposit Returned (${depRefundMethod})`
-                            : "Deposit Forfeited",
-                        amount: totalSettledDeposit,
-                      },
-                    ]
+                    {
+                      label:
+                        depTargetStatus === "REFUNDED"
+                          ? `Deposit Returned (${depRefundMethod})`
+                          : "Deposit Forfeited",
+                      amount: totalSettledDeposit,
+                    },
+                  ]
                   : []),
               ]),
             },
@@ -1177,8 +1208,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, walkIn });
     } catch (err: any) {
       return NextResponse.json(
-        { error: err.message || "Failed to check out walk-in session." },
-        { status: err.message === "Walk-in record not found." ? 404 : 400 }
+        { error: getSafeClientError(err, "Failed to check out walk-in session.") },
+        { status: err?.message === "Walk-in record not found." ? 404 : 400 }
       );
     }
   }

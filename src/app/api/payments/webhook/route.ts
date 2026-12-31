@@ -2,16 +2,79 @@ import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { paymentGateway } from "@/lib/payments/payment-gateway";
 
+function safeMatch(expected: string, actual: string): boolean {
+  if (!expected || !actual || expected.length !== actual.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(expected, "utf8"), Buffer.from(actual, "utf8"));
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Razorpay asynchronous webhook handler.
- * Verifies X-Razorpay-Signature against PAYMENT_GATEWAY_WEBHOOK_SECRET and
- * idempotently reconciles captured payments on existing bookings.
+ * Payment gateway asynchronous webhook handler (Razorpay & Cashfree PG v3).
+ * Verifies cryptographic signatures and idempotently reconciles captured payments on existing bookings.
  */
 export async function POST(req: NextRequest) {
   try {
     const rawBody = await req.text();
-    const webhookSecret = process.env.PAYMENT_GATEWAY_WEBHOOK_SECRET;
+    const cfSignature = req.headers.get("x-webhook-signature") || "";
+    const cfTimestamp = req.headers.get("x-webhook-timestamp") || "";
+    const rzpSignature = req.headers.get("x-razorpay-signature") || "";
 
+    // 1. Cashfree Webhook Handling
+    if (cfSignature && cfTimestamp) {
+      const cfSecret =
+        process.env.PAYMENT_GATEWAY_KEY_SECRET || process.env.PAYMENT_WEBHOOK_SECRET;
+      if (!cfSecret) {
+        return NextResponse.json(
+          { error: "Cashfree webhook secret is not configured." },
+          { status: 503 }
+        );
+      }
+
+      const expectedCfSig = crypto
+        .createHmac("sha256", cfSecret)
+        .update(`${cfTimestamp}${rawBody}`)
+        .digest("base64");
+
+      if (!safeMatch(expectedCfSig, cfSignature.trim())) {
+        return NextResponse.json(
+          { error: "Invalid Cashfree webhook signature." },
+          { status: 401 }
+        );
+      }
+
+      const cfEvent = JSON.parse(rawBody);
+      if (cfEvent?.type === "PAYMENT_SUCCESS_WEBHOOK") {
+        const cfOrderId = String(cfEvent?.data?.order?.order_id || "");
+        const cfPaymentId = String(cfEvent?.data?.payment?.cf_payment_id || "");
+        const paidAmount = Math.round((Number(cfEvent?.data?.payment?.payment_amount) || 0) * 100) / 100;
+        const tagBookingId = String(cfEvent?.data?.order?.order_tags?.bookingId || "");
+
+        if (
+          cfOrderId &&
+          cfPaymentId &&
+          tagBookingId &&
+          !tagBookingId.startsWith("HOLD-") &&
+          tagBookingId !== "CHECKOUT"
+        ) {
+          await paymentGateway.verifyAndRecordPayment({
+            orderId: cfOrderId,
+            paymentId: cfPaymentId,
+            bookingId: tagBookingId,
+            amount: paidAmount,
+            idempotencyKey: `cf_wh_${cfPaymentId}`,
+            skipSignatureCheck: true,
+          });
+        }
+      }
+
+      return NextResponse.json({ received: true });
+    }
+
+    // 2. Razorpay Webhook Handling
+    const webhookSecret = process.env.PAYMENT_GATEWAY_WEBHOOK_SECRET;
     if (!webhookSecret) {
       return NextResponse.json(
         { error: "Webhook secret is not configured." },
@@ -19,21 +82,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const receivedSig = req.headers.get("x-razorpay-signature") || "";
     const expectedSig = crypto
       .createHmac("sha256", webhookSecret)
       .update(rawBody)
       .digest("hex");
 
-    const sigMatches =
-      receivedSig.length === expectedSig.length &&
-      receivedSig.length > 0 &&
-      crypto.timingSafeEqual(
-        Buffer.from(expectedSig, "utf8"),
-        Buffer.from(receivedSig.toLowerCase(), "utf8")
-      );
-
-    if (!sigMatches) {
+    if (!safeMatch(expectedSig, rzpSignature.toLowerCase())) {
       return NextResponse.json(
         { error: "Invalid Razorpay webhook signature." },
         { status: 401 }

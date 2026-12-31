@@ -107,8 +107,9 @@ export async function POST(req: NextRequest) {
       booking: updated,
     });
   } catch (err: any) {
+    console.error("Cancel request error:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to submit cancellation request." },
+      { error: "Failed to submit cancellation request." },
       { status: 500 }
     );
   }

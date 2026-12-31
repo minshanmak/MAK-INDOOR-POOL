@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { sanitizeIndianPhoneInput } from "@/lib/phone";
 import { DEFAULT_GALLERY_PHOTOS, GalleryPhotoItem } from "@/lib/default-gallery";
 import { FAQ_CATEGORIES, FaqItem, getDefaultFaqs } from "@/lib/default-faqs";
 import { DEFAULT_SITE_MEDIA, getYouTubeEmbedUrl, SiteMediaConfig } from "@/lib/site-media";
@@ -75,14 +76,17 @@ export default function HomePage() {
 
   // Dynamic Gallery Photos & Pool Settings State from Server
   const [galleryPhotos, setGalleryPhotos] = useState<GalleryPhotoItem[]>(DEFAULT_GALLERY_PHOTOS);
+  const [galleryLoading, setGalleryLoading] = useState<boolean>(true);
   const [siteMedia, setSiteMedia] = useState<SiteMediaConfig>(DEFAULT_SITE_MEDIA);
   const [poolCapacity, setPoolCapacity] = useState<number>(25);
+  const [configLoaded, setConfigLoaded] = useState<boolean>(false);
+  const [configFailed, setConfigFailed] = useState<boolean>(false);
   const [poolPricing, setPoolPricing] = useState({
-    publicRate: 150,
-    familyBaseRate: 1500,
+    publicRate: 0,
+    familyBaseRate: 0,
     familyBaseGuests: 12,
-    familyExtraRate: 100,
-    familyAdvanceAmount: 750,
+    familyExtraRate: 0,
+    familyAdvanceAmount: 0,
     openHour: 9,
     publicEndHour: 16,
     closeHour: 23,
@@ -108,43 +112,48 @@ export default function HomePage() {
           setPoolCapacity(data.maxCapacity);
         }
       })
-      .catch((err) => console.error("Gallery fetch error:", err));
+      .catch((err) => console.error("Gallery fetch error:", err))
+      .finally(() => setGalleryLoading(false));
 
     fetch("/api/pool-config")
-      .then((res) => res.json())
-      .then((cfg) => {
-        if (cfg?.maxCapacity) {
+      .then(async (res) => {
+        const cfg = await res.json().catch(() => ({}));
+        if (!res.ok || !cfg || cfg.error || typeof cfg.defaultPublicRate !== "number") {
+          throw new Error("Config unavailable");
+        }
+        if (cfg.maxCapacity) {
           setPoolCapacity(cfg.maxCapacity);
         }
-        if (cfg && !cfg.error) {
-          setPoolPricing({
-            publicRate: cfg.defaultPublicRate ?? 150,
-            familyBaseRate: cfg.defaultFamilyBaseRate ?? 1500,
-            familyBaseGuests: cfg.familyBaseGuests ?? 12,
-            familyExtraRate: cfg.familyExtraRate ?? 100,
-            familyAdvanceAmount: cfg.familyAdvanceAmount ?? 750,
-            openHour: cfg.openHour ?? 9,
-            publicEndHour: cfg.publicEndHour ?? 16,
-            closeHour: cfg.closeHour ?? 23,
-            holdTtlMinutes: cfg.holdTtlMinutes ?? 15,
-            cancellationCutoffHours: cfg.cancellationCutoffHours ?? 12,
-            rescheduleCutoffHours: cfg.rescheduleCutoffHours ?? 6,
-            maintenanceMode: Boolean(cfg.maintenanceMode),
-            maintenanceMessage: cfg.maintenanceMessage || null,
-            poolName: cfg.poolName || DEFAULT_FACILITY_BRANDING.poolName,
-            address: cfg.address || DEFAULT_FACILITY_BRANDING.address,
-            contactPhone: cfg.contactPhone || DEFAULT_FACILITY_BRANDING.contactPhone,
-            contactEmail: cfg.contactEmail || DEFAULT_FACILITY_BRANDING.contactEmail,
-          });
-          if (Array.isArray(cfg.faqs) && cfg.faqs.length > 0) {
-            setCustomFaqs(cfg.faqs);
-          }
-          if (cfg.siteMedia) {
-            setSiteMedia({ ...DEFAULT_SITE_MEDIA, ...cfg.siteMedia });
-          }
+        setPoolPricing({
+          publicRate: cfg.defaultPublicRate,
+          familyBaseRate: cfg.defaultFamilyBaseRate,
+          familyBaseGuests: cfg.familyBaseGuests,
+          familyExtraRate: cfg.familyExtraRate,
+          familyAdvanceAmount: cfg.familyAdvanceAmount,
+          openHour: cfg.openHour,
+          publicEndHour: cfg.publicEndHour,
+          closeHour: cfg.closeHour,
+          holdTtlMinutes: cfg.holdTtlMinutes,
+          cancellationCutoffHours: cfg.cancellationCutoffHours,
+          rescheduleCutoffHours: cfg.rescheduleCutoffHours,
+          maintenanceMode: Boolean(cfg.maintenanceMode),
+          maintenanceMessage: cfg.maintenanceMessage || null,
+          poolName: cfg.poolName || DEFAULT_FACILITY_BRANDING.poolName,
+          address: cfg.address || DEFAULT_FACILITY_BRANDING.address,
+          contactPhone: cfg.contactPhone || DEFAULT_FACILITY_BRANDING.contactPhone,
+          contactEmail: cfg.contactEmail || DEFAULT_FACILITY_BRANDING.contactEmail,
+        });
+        if (Array.isArray(cfg.faqs) && cfg.faqs.length > 0) {
+          setCustomFaqs(cfg.faqs);
         }
+        if (cfg.siteMedia) {
+          setSiteMedia({ ...DEFAULT_SITE_MEDIA, ...cfg.siteMedia });
+        }
+        setConfigLoaded(true);
       })
-      .catch(() => {});
+      .catch(() => {
+        setConfigFailed(true);
+      });
   }, []);
 
   const filteredGallery =
@@ -245,7 +254,7 @@ export default function HomePage() {
          ========================================================================= */}
       <section
         id="home"
-        className="scroll-mt-24 relative min-h-[580px] sm:min-h-[650px] lg:min-h-[760px] pt-24 sm:pt-32 lg:pt-36 pb-14 sm:pb-16 flex flex-col justify-between items-center overflow-hidden bg-slate-950 text-center"
+        className="scroll-mt-24 relative min-h-[520px] sm:min-h-[650px] lg:min-h-[760px] pt-20 sm:pt-32 lg:pt-36 pb-10 sm:pb-16 flex flex-col justify-between items-center overflow-hidden bg-gradient-to-b from-[#061830] via-[#0a2748] to-[#061426] text-center"
       >
         {/* Background Video (Real M.A.K Indoor Pool Footage) - Crystal Clear High Vibrancy */}
         <video
@@ -279,7 +288,10 @@ export default function HomePage() {
             <img
               src="/images/hero-mak-indoor-pool.png"
               alt="M.A.K INDOOR POOL"
+              width={640}
+              height={96}
               decoding="async"
+              fetchPriority="high"
               className="h-9 sm:h-12 md:h-14 lg:h-16 w-auto max-w-[92vw] object-contain drop-shadow-[0_4px_24px_rgba(0,0,0,0.85)] select-none pointer-events-none"
             />
           </h1>
@@ -769,10 +781,18 @@ export default function HomePage() {
 
               <div>
                 <div className="flex items-baseline gap-1.5">
-                  <span className="text-3xl sm:text-4xl font-bold text-slate-900 tracking-tight tabular-nums">
-                    ₹{poolPricing.publicRate.toLocaleString("en-IN")}
-                  </span>
-                  <span className="text-sm font-semibold text-slate-500">/ hour</span>
+                  {configLoaded ? (
+                    <>
+                      <span className="text-3xl sm:text-4xl font-bold text-slate-900 tracking-tight tabular-nums">
+                        ₹{poolPricing.publicRate.toLocaleString("en-IN")}
+                      </span>
+                      <span className="text-sm font-semibold text-slate-500">/ hour</span>
+                    </>
+                  ) : configFailed ? (
+                    <span className="text-sm font-semibold text-rose-700">Rate unavailable</span>
+                  ) : (
+                    <span className="inline-block h-9 w-24 rounded-lg bg-sky-200/60 animate-pulse" />
+                  )}
                 </div>
                 <div className="text-xs text-slate-500 font-medium mt-0.5">per person</div>
               </div>
@@ -826,10 +846,18 @@ export default function HomePage() {
 
               <div>
                 <div className="flex items-baseline gap-1.5">
-                  <span className="text-3xl sm:text-4xl font-bold text-slate-900 tracking-tight tabular-nums">
-                    ₹{poolPricing.familyBaseRate.toLocaleString("en-IN")}
-                  </span>
-                  <span className="text-sm font-semibold text-slate-500">/ hour</span>
+                  {configLoaded ? (
+                    <>
+                      <span className="text-3xl sm:text-4xl font-bold text-slate-900 tracking-tight tabular-nums">
+                        ₹{poolPricing.familyBaseRate.toLocaleString("en-IN")}
+                      </span>
+                      <span className="text-sm font-semibold text-slate-500">/ hour</span>
+                    </>
+                  ) : configFailed ? (
+                    <span className="text-sm font-semibold text-rose-700">Rate unavailable</span>
+                  ) : (
+                    <span className="inline-block h-9 w-28 rounded-lg bg-purple-200/60 animate-pulse" />
+                  )}
                 </div>
                 <div className="text-xs text-slate-500 font-medium mt-0.5">
                   up to {poolPricing.familyBaseGuests} people
@@ -1009,7 +1037,7 @@ export default function HomePage() {
                 <>
                   <div className="flex justify-between gap-3 text-slate-600">
                     <span>
-                      Base Rate ({calcHours} hrs × ₹{poolPricing.familyBaseRate.toLocaleString("en-IN")}):
+                      Base Rate ({calcHours} {calcHours === 1 ? "hr" : "hrs"} × ₹{poolPricing.familyBaseRate.toLocaleString("en-IN")}):
                     </span>
                     <span className="font-semibold text-slate-800 tabular-nums shrink-0">
                       ₹{familyBaseTotal.toLocaleString("en-IN")}
@@ -1017,7 +1045,7 @@ export default function HomePage() {
                   </div>
                   <div className="flex justify-between gap-3 text-slate-600">
                     <span>
-                      Extra Guests ({extraGuests} extra × ₹{poolPricing.familyExtraRate}/hr × {calcHours} hrs):
+                      Extra Guests ({extraGuests} extra × ₹{poolPricing.familyExtraRate}/hr × {calcHours} {calcHours === 1 ? "hr" : "hrs"}):
                     </span>
                     <span className="font-semibold text-slate-800 tabular-nums shrink-0">
                       ₹{extraPrice.toLocaleString("en-IN")}
@@ -1028,7 +1056,7 @@ export default function HomePage() {
                 <>
                   <div className="flex justify-between gap-3 text-slate-600">
                     <span>
-                      Public Rate ({calcGuests} × ₹{poolPricing.publicRate}/hr × {calcHours} hrs):
+                      Public Rate ({calcGuests} × ₹{poolPricing.publicRate}/hr × {calcHours} {calcHours === 1 ? "hr" : "hrs"}):
                     </span>
                     <span className="font-semibold text-slate-800 tabular-nums shrink-0">
                       ₹{publicTotalPrice.toLocaleString("en-IN")}
@@ -1120,9 +1148,22 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* 6 Photo Cards Grid */}
+        {/* 6 Photo Cards Grid (with loading skeletons until /api/gallery settles) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredGallery.map((photo, index) => (
+          {galleryLoading
+            ? Array.from({ length: 6 }, (_, idx) => (
+                <div
+                  key={`gal-skel-${idx}`}
+                  className="bg-white rounded-3xl overflow-hidden shadow-sm border border-white flex flex-col animate-pulse"
+                >
+                  <div className="aspect-[16/10] bg-slate-200/80" />
+                  <div className="p-4 space-y-2">
+                    <div className="h-4 w-2/3 bg-slate-200 rounded" />
+                    <div className="h-3 w-full bg-slate-100 rounded" />
+                  </div>
+                </div>
+              ))
+            : filteredGallery.map((photo, index) => (
             <div
               key={photo.id || photo.title || index}
               onClick={() => setLightboxIndex(index)}
@@ -1330,16 +1371,19 @@ export default function HomePage() {
                   </div>
                   <div className="min-w-0">
                     <strong className="block text-slate-900 text-xs sm:text-sm">Pool Address</strong>
-                    <span className="text-slate-500 leading-relaxed block mt-0.5">
+                    <span className="text-slate-600 leading-relaxed block mt-0.5">
                       {poolPricing.address}
                     </span>
+                    <span className="text-[11px] font-semibold text-slate-500 block mt-0.5">
+                      Landmark: Near MAK Auditorium &bull; PIN: 676311
+                    </span>
                     <a
-                      href={`https://maps.google.com/?q=${encodeURIComponent(`${poolPricing.poolName} ${poolPricing.address}`)}`}
+                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${poolPricing.poolName} MAK Auditorium Moonniyur Kerala 676311`)}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-block text-[#0284C7] hover:underline font-bold mt-1 text-[11px]"
+                      className="inline-block text-[#0284C7] hover:underline font-bold mt-1.5 text-[11px]"
                     >
-                      View on Google Maps &rarr;
+                      Open Pin in Google Maps &rarr;
                     </a>
                   </div>
                 </div>
@@ -1407,6 +1451,17 @@ export default function HomePage() {
                   </div>
                 </div>
               </div>
+
+              {/* Embedded Google Map Pin Preview */}
+              <div className="pt-2 rounded-2xl overflow-hidden border border-slate-200/80 bg-slate-100">
+                <iframe
+                  title="M.A.K Indoor Pool Location Map — Moonniyur, Kerala 676311"
+                  src="https://www.google.com/maps?q=MAK+Indoor+Pool+MAK+Auditorium+Moonniyur+Malappuram+Kerala+676311&output=embed"
+                  className="w-full h-44 border-0"
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                />
+              </div>
             </div>
           </div>
 
@@ -1464,10 +1519,12 @@ export default function HomePage() {
                       <input
                         type="tel"
                         required
+                        inputMode="numeric"
+                        maxLength={12}
                         placeholder="Enter 10-digit mobile number"
                         value={contactForm.phone}
                         onChange={(e) =>
-                          setContactForm({ ...contactForm, phone: e.target.value })
+                          setContactForm({ ...contactForm, phone: sanitizeIndianPhoneInput(e.target.value) })
                         }
                         className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#0284C7] outline-none"
                       />

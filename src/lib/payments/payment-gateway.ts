@@ -12,6 +12,7 @@ export interface CreateOrderParams {
   amount: number;
   customerName: string;
   customerPhone: string;
+  customerEmail?: string;
   currency?: string;
 }
 
@@ -19,9 +20,11 @@ export interface PaymentOrderResult {
   orderId: string;
   amount: number;
   currency: string;
-  provider: "SIMULATED" | "RAZORPAY" | "STRIPE";
+  provider: "SIMULATED" | "RAZORPAY" | "CASHFREE" | "STRIPE";
   isSimulated: boolean;
   keyId?: string;
+  paymentSessionId?: string;
+  cashfreeMode?: "sandbox" | "production";
 }
 
 export interface VerifyPaymentParams {
@@ -103,6 +106,24 @@ export class PaymentGatewayService {
     return (process.env.PAYMENT_GATEWAY_PROVIDER || "SIMULATED").toUpperCase();
   }
 
+  private getCashfreeMode(): "sandbox" | "production" {
+    const explicit = (process.env.CASHFREE_ENV || "").trim().toUpperCase();
+    if (explicit === "PRODUCTION" || explicit === "PROD") return "production";
+    if (explicit === "SANDBOX" || explicit === "TEST") return "sandbox";
+    const keyId = process.env.PAYMENT_GATEWAY_KEY_ID || "";
+    const keySecret = process.env.PAYMENT_GATEWAY_KEY_SECRET || "";
+    if (keyId.startsWith("TEST") || keySecret.startsWith("cfsk_ma_test_")) {
+      return "sandbox";
+    }
+    return "production";
+  }
+
+  private getCashfreeBaseUrl(mode: "sandbox" | "production"): string {
+    return mode === "sandbox"
+      ? "https://sandbox.cashfree.com/pg"
+      : "https://api.cashfree.com/pg";
+  }
+
   getProviderName(): string {
     return this.getProvider();
   }
@@ -177,6 +198,71 @@ export class PaymentGatewayService {
       };
     }
 
+    if (provider === "CASHFREE") {
+      const clientId = (process.env.PAYMENT_GATEWAY_KEY_ID || "").trim();
+      const clientSecret = (process.env.PAYMENT_GATEWAY_KEY_SECRET || "").trim();
+      if (!clientId || !clientSecret) {
+        throw new Error("Cashfree credentials missing from environment.");
+      }
+
+      const mode = this.getCashfreeMode();
+      const baseUrl = this.getCashfreeBaseUrl(mode);
+      const safeRef = String(params.bookingId || "CHECKOUT")
+        .replace(/[^a-zA-Z0-9_-]/g, "")
+        .slice(0, 24);
+      const cfOrderId = `cf_${safeRef}_${Date.now()}`.slice(0, 48);
+      const cleanPhone =
+        (params.customerPhone || "").replace(/\D/g, "").slice(-10) || "9999999999";
+      const safeCustId = `cust_${cleanPhone}`;
+      const appUrl = (
+        process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
+      ).replace(/\/$/, "");
+
+      const cfRes = await fetch(`${baseUrl}/orders`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-client-id": clientId,
+          "x-client-secret": clientSecret,
+          "x-api-version": "2025-01-01",
+        },
+        body: JSON.stringify({
+          order_id: cfOrderId,
+          order_amount: cleanAmount,
+          order_currency: params.currency || "INR",
+          customer_details: {
+            customer_id: safeCustId,
+            customer_name: (params.customerName || "Customer").slice(0, 60),
+            customer_phone: cleanPhone,
+            ...(params.customerEmail ? { customer_email: params.customerEmail } : {}),
+          },
+          order_meta: {
+            return_url: `${appUrl}/book?cf_order_id={order_id}`,
+          },
+          order_tags: {
+            bookingId: String(params.bookingId || "CHECKOUT").slice(0, 250),
+          },
+        }),
+      });
+
+      const cfData = await cfRes.json().catch(() => ({}));
+      if (!cfRes.ok || !cfData?.payment_session_id) {
+        throw new Error(
+          cfData?.message || "Failed to initialize Cashfree payment order."
+        );
+      }
+
+      return {
+        orderId: String(cfData.order_id || cfOrderId),
+        amount: cleanAmount,
+        currency: cfData.order_currency || "INR",
+        provider: "CASHFREE",
+        isSimulated: false,
+        paymentSessionId: String(cfData.payment_session_id),
+        cashfreeMode: mode,
+      };
+    }
+
     throw new Error(`Unsupported payment provider: ${provider}`);
   }
 
@@ -197,8 +283,9 @@ export class PaymentGatewayService {
       };
     }
 
-    const key =
+    let key =
       params.idempotencyKey || `idem_${params.orderId}_${params.paymentId}`;
+    let resolvedGatewayPaymentId = params.paymentId;
 
     // Check for duplicate processing
     const existingPayment = await prisma.payment.findUnique({
@@ -284,6 +371,77 @@ export class PaymentGatewayService {
           error: "Paid gateway amount does not match booking order amount.",
         };
       }
+    } else if (provider === "CASHFREE") {
+      const clientId = (process.env.PAYMENT_GATEWAY_KEY_ID || "").trim();
+      const clientSecret = (process.env.PAYMENT_GATEWAY_KEY_SECRET || "").trim();
+      if (!clientId || !clientSecret) {
+        return {
+          success: false,
+          transactionRef: "",
+          error: "Cashfree gateway credentials missing.",
+        };
+      }
+
+      const mode = this.getCashfreeMode();
+      const baseUrl = this.getCashfreeBaseUrl(mode);
+      const verifyRes = await fetch(
+        `${baseUrl}/orders/${encodeURIComponent(params.orderId)}/payments`,
+        {
+          headers: {
+            "x-client-id": clientId,
+            "x-client-secret": clientSecret,
+            "x-api-version": "2025-01-01",
+          },
+          cache: "no-store",
+        }
+      );
+      const cfPayments = await verifyRes.json().catch(() => null);
+      if (!verifyRes.ok || !Array.isArray(cfPayments)) {
+        return {
+          success: false,
+          transactionRef: "",
+          error: "Could not verify payment status with Cashfree API.",
+        };
+      }
+
+      const successfulPay = cfPayments.find(
+        (p: any) => String(p?.payment_status || "").toUpperCase() === "SUCCESS"
+      );
+      if (!successfulPay) {
+        return {
+          success: false,
+          transactionRef: "",
+          error: "Payment was not completed on Cashfree. Please try again.",
+        };
+      }
+
+      const paidAmount = Math.round((Number(successfulPay.payment_amount) || 0) * 100) / 100;
+      if (Math.abs(paidAmount - cleanAmount) > 0.01) {
+        return {
+          success: false,
+          transactionRef: "",
+          error: "Paid Cashfree amount does not match booking order amount.",
+        };
+      }
+
+      if (successfulPay.cf_payment_id) {
+        resolvedGatewayPaymentId = String(successfulPay.cf_payment_id);
+        key = params.idempotencyKey || `cf_${params.orderId}_${resolvedGatewayPaymentId}`;
+        const existingCf = await prisma.payment.findFirst({
+          where: {
+            OR: [{ idempotencyKey: key }, { gatewayOrderId: params.orderId, status: "SUCCESS" }],
+          },
+          include: { booking: true },
+        });
+        if (existingCf) {
+          return {
+            success: true,
+            transactionRef: existingCf.transactionRef || existingCf.id,
+            booking: existingCf.booking || undefined,
+            isDuplicate: true,
+          };
+        }
+      }
     } else {
       return {
         success: false,
@@ -304,7 +462,7 @@ export class PaymentGatewayService {
               amount: cleanAmount,
               method: "GATEWAY",
               transactionRef,
-              gatewayPaymentId: params.paymentId,
+              gatewayPaymentId: resolvedGatewayPaymentId,
               gatewayOrderId: params.orderId,
               idempotencyKey: key,
             },
@@ -345,7 +503,7 @@ export class PaymentGatewayService {
           method: "GATEWAY",
           status: "SUCCESS",
           transactionRef,
-          gatewayPaymentId: params.paymentId,
+          gatewayPaymentId: resolvedGatewayPaymentId,
           gatewayOrderId: params.orderId,
           idempotencyKey: key,
         },

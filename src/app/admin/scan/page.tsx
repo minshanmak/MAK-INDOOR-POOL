@@ -594,15 +594,39 @@ function AdminScanContent() {
         </div>
 
         {cameraError && (
-          <div className="mt-3 p-3 bg-amber-500/20 border border-amber-400/30 rounded-xl text-amber-200 text-xs space-y-2 max-w-[340px] mx-auto">
-            <p className="font-semibold">{cameraError}</p>
-            <button
-              type="button"
-              onClick={() => setActiveTab("MANUAL")}
-              className="px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-900 font-bold rounded-lg text-xs transition"
-            >
-              Switch to Manual Lookup
-            </button>
+          <div className="mt-3 p-4 bg-slate-950/90 border border-amber-400/40 rounded-xl text-left text-xs space-y-3 max-w-[340px] mx-auto">
+            <div className="flex items-start gap-2 text-amber-200">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="font-bold text-white">Camera Unavailable</p>
+                <p className="font-medium text-amber-200/90">{cameraError}</p>
+              </div>
+            </div>
+            <form onSubmit={handleManualSubmit} className="space-y-2">
+              <input
+                type="text"
+                placeholder="Enter Pass ID or 10-digit mobile"
+                value={manualCode}
+                onChange={(e) => setManualCode(e.target.value)}
+                className="w-full h-10 px-3 rounded-lg bg-white text-slate-900 text-xs font-semibold placeholder:text-slate-400"
+              />
+              <div className="flex items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={loading || !manualCode.trim()}
+                  className="flex-1 h-9 px-3 bg-[#245bcb] hover:bg-[#184ba9] disabled:opacity-50 text-white font-bold rounded-lg text-xs transition"
+                >
+                  Look Up Pass
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("MANUAL")}
+                  className="h-9 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold rounded-lg text-xs transition"
+                >
+                  Manual Tab
+                </button>
+              </div>
+            </form>
           </div>
         )}
 

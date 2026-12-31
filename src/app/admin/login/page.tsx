@@ -17,6 +17,7 @@ function AdminLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTarget = searchParams.get("redirect") || "/admin";
+  const idleSignedOut = searchParams.get("reason") === "idle";
 
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -81,12 +82,19 @@ function AdminLoginForm() {
             </Link>
 
             <h1 className="mt-4 text-lg font-bold tracking-tight text-[#182638]">
-              Staff &amp; Operations Portal
+              Staff sign-in
             </h1>
             <p className="text-xs text-[#4d5f75] mt-1">
               Sign in with your authorized staff account to manage operations
             </p>
           </div>
+
+          {idleSignedOut && !error && (
+            <div className="p-3.5 rounded-xl bg-amber-50/90 border border-amber-200 text-amber-900 text-xs font-medium flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+              <span>Your session expired due to inactivity. Please sign in again.</span>
+            </div>
+          )}
 
           {error && (
             <div className="p-3.5 rounded-xl bg-rose-50/90 border border-rose-200 text-rose-800 text-xs font-medium flex items-start gap-2.5">
@@ -160,41 +168,6 @@ function AdminLoginForm() {
               {loading ? "Authenticating..." : "Sign In to Operations"}
             </button>
           </form>
-
-          {/* Demonstration Accounts Shortcut (Development Only) */}
-          {process.env.NODE_ENV !== "production" && (
-            <div className="pt-5 border-t border-white/70 space-y-2.5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 block text-center">
-                Quick Demonstration Accounts
-              </span>
-              <div className="grid grid-cols-3 gap-2 text-xs">
-                <button
-                  type="button"
-                  onClick={() => fillDemoAccount("+919999900002", "Password@123")}
-                  className="py-2 px-1.5 rounded-xl bg-white/75 hover:bg-white border border-white text-[#182638] font-semibold shadow-sm hover:border-[#245bcb]/30 hover:text-[#245bcb] text-center transition"
-                >
-                  Pool Owner
-                </button>
-                <button
-                  type="button"
-                  onClick={() => fillDemoAccount("+919999900003", "Password@123")}
-                  className="py-2 px-1.5 rounded-xl bg-white/75 hover:bg-white border border-white text-[#182638] font-semibold shadow-sm hover:border-[#245bcb]/30 hover:text-[#245bcb] text-center transition"
-                >
-                  Duty Staff
-                </button>
-                <button
-                  type="button"
-                  onClick={() => fillDemoAccount("+919999900001", "Password@123")}
-                  className="py-2 px-1.5 rounded-xl bg-white/75 hover:bg-white border border-white text-[#182638] font-semibold shadow-sm hover:border-[#245bcb]/30 hover:text-[#245bcb] text-center transition"
-                >
-                  Super Admin
-                </button>
-              </div>
-              <p className="text-xs text-[#4d5f75] text-center">
-                Dev password: <code className="font-mono font-semibold text-[#182638]">Password@123</code>
-              </p>
-            </div>
-          )}
         </div>
       </main>
 

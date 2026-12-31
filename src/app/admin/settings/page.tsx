@@ -197,6 +197,8 @@ function normalizeLoadedSettings(raw: any): PoolSettingsForm {
 export default function AdminSettingsPage() {
   const [settings, setSettings] = useState<PoolSettingsForm>(DEFAULT_SETTINGS);
   const [savedSnapshot, setSavedSnapshot] = useState<string>("");
+  const [settingsHistory, setSettingsHistory] = useState<Array<{ savedAt: string; snapshot: string }>>([]);
+  const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
   const [gatewayStatus, setGatewayStatus] = useState<GatewayDiagnostics | null>(null);
   const [operationalImpact, setOperationalImpact] = useState<{
     activeInPoolCount: number;
@@ -346,26 +348,67 @@ export default function AdminSettingsPage() {
     };
   }, [settings]);
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFeedback(null);
-
-    if (liveValidation.error) {
-      setFeedback({ type: "error", msg: liveValidation.error });
-      if (validationMap.firstInvalidSection && validationMap.firstInvalidSection !== activeSection) {
-        setActiveSection(validationMap.firstInvalidSection);
+  const settingDiffs = useMemo(() => {
+    if (!savedSnapshot) return [];
+    try {
+      const prevObj = JSON.parse(savedSnapshot) as PoolSettingsForm;
+      const fields: Array<{ key: keyof PoolSettingsForm; label: string }> = [
+        { key: "poolName", label: "Pool Name" },
+        { key: "contactPhone", label: "Contact Phone" },
+        { key: "contactEmail", label: "Contact Email" },
+        { key: "address", label: "Address" },
+        { key: "defaultPublicRate", label: "Public Rate (₹/hr)" },
+        { key: "defaultFamilyBaseRate", label: "Family Base Rate (₹/hr)" },
+        { key: "familyBaseGuests", label: "Family Base Guests" },
+        { key: "familyExtraRate", label: "Extra Guest Rate (₹/hr)" },
+        { key: "familyAdvanceAmount", label: "Family Advance (₹)" },
+        { key: "openHour", label: "Open Hour" },
+        { key: "publicEndHour", label: "Public Cutoff Hour" },
+        { key: "closeHour", label: "Close Hour" },
+        { key: "maxCapacity", label: "Max Capacity" },
+        { key: "holdTtlMinutes", label: "Slot Hold TTL (min)" },
+        { key: "cancellationCutoffHours", label: "Cancel Cutoff (hrs)" },
+        { key: "rescheduleCutoffHours", label: "Reschedule Cutoff (hrs)" },
+        { key: "maintenanceMode", label: "Maintenance Mode" },
+        { key: "maintenanceMessage", label: "Maintenance Notice" },
+        { key: "receiptFooter", label: "Receipt Footer" },
+      ];
+      const diffs: Array<{ label: string; oldVal: string; newVal: string }> = [];
+      for (const f of fields) {
+        const oldVal = String(prevObj[f.key] ?? "");
+        const newVal = String(settings[f.key] ?? "");
+        if (oldVal !== newVal) {
+          diffs.push({ label: f.label, oldVal: oldVal || "—", newVal: newVal || "—" });
+        }
       }
-      return;
+      if (prevObj.galleryData !== settings.galleryData) {
+        diffs.push({ label: "Public Gallery", oldVal: "Previous", newVal: "Updated" });
+      }
+      if (prevObj.faqData !== settings.faqData) {
+        diffs.push({ label: "Website FAQs", oldVal: "Previous", newVal: "Updated" });
+      }
+      if (prevObj.siteMediaData !== settings.siteMediaData) {
+        diffs.push({ label: "Site Media / Videos", oldVal: "Previous", newVal: "Updated" });
+      }
+      return diffs;
+    } catch {
+      return [];
     }
+  }, [settings, savedSnapshot]);
 
+  const commitSaveSettings = async (overrideForm?: PoolSettingsForm) => {
+    setFeedback(null);
     setSaving(true);
     try {
-      const payload = {
-        ...settings,
-        galleryData: JSON.stringify(galleryPhotos),
-        faqData: JSON.stringify(faqItems),
-        siteMediaData: JSON.stringify(siteMedia),
-      };
+      const target = overrideForm || settings;
+      const payload = overrideForm
+        ? overrideForm
+        : {
+            ...settings,
+            galleryData: JSON.stringify(galleryPhotos),
+            faqData: JSON.stringify(faqItems),
+            siteMediaData: JSON.stringify(siteMedia),
+          };
       const res = await fetch("/api/admin/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -374,6 +417,12 @@ export default function AdminSettingsPage() {
       const json = await res.json();
       if (!res.ok) {
         throw new Error(json.error || "Failed to update settings.");
+      }
+      if (savedSnapshot && !overrideForm) {
+        setSettingsHistory((prev) => [
+          { savedAt: new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" }), snapshot: savedSnapshot },
+          ...prev.slice(0, 4),
+        ]);
       }
       const normalized = normalizeLoadedSettings(json.settings);
       const parsedPhotos = parseGalleryPhotos(json.settings?.galleryData);
@@ -390,12 +439,46 @@ export default function AdminSettingsPage() {
       setFaqItems(parsedFaqs);
       setSiteMedia(parsedMedia);
       setSavedSnapshot(JSON.stringify(normalized));
-      setFeedback({ type: "success", msg: "System settings saved and applied live." });
+      setConfirmSaveOpen(false);
+      setFeedback({
+        type: "success",
+        msg: overrideForm
+          ? "Restored previous settings snapshot and applied live."
+          : `System settings saved (${settingDiffs.length} change${settingDiffs.length === 1 ? "" : "s"} applied).`,
+      });
     } catch (err: any) {
       setFeedback({ type: "error", msg: err.message || "Failed to save settings." });
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+
+    if (liveValidation.error) {
+      setFeedback({ type: "error", msg: liveValidation.error });
+      if (validationMap.firstInvalidSection && validationMap.firstInvalidSection !== activeSection) {
+        setActiveSection(validationMap.firstInvalidSection);
+      }
+      return;
+    }
+
+    if (settingDiffs.length === 0 && !isDirty) {
+      setFeedback({ type: "success", msg: "No changes to save." });
+      return;
+    }
+
+    setConfirmSaveOpen(true);
+  };
+
+  const handleUndoLastSave = async () => {
+    if (settingsHistory.length === 0) return;
+    const [latest, ...rest] = settingsHistory;
+    const prevForm = JSON.parse(latest.snapshot) as PoolSettingsForm;
+    setSettingsHistory(rest);
+    await commitSaveSettings(prevForm);
   };
 
   const handleDiscardUnsaved = () => {
@@ -680,6 +763,18 @@ export default function AdminSettingsPage() {
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Discard changes</span>
+            </button>
+          )}
+          {settingsHistory.length > 0 && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleUndoLastSave}
+              className="admin-btn-secondary"
+              title={`Restore settings saved before ${settingsHistory[0].savedAt}`}
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-amber-600" />
+              <span>Undo last save</span>
             </button>
           )}
         </div>
@@ -2094,6 +2189,71 @@ export default function AdminSettingsPage() {
           )}
         </div>
       </form>
+
+      {/* Confirm Settings Diff Dialog (old -> new) */}
+      {confirmSaveOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+          <div className="bg-white w-full max-w-lg rounded-2xl p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[85vh] flex flex-col">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3 shrink-0">
+              <div>
+                <h3 className="font-bold text-base text-slate-900">Confirm Settings Update</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Review live configuration changes before publishing ({settingDiffs.length} field{settingDiffs.length === 1 ? "" : "s"}).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmSaveOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto flex-1 space-y-2 text-xs">
+              {settingDiffs.length === 0 ? (
+                <p className="text-slate-500">Save current settings configuration?</p>
+              ) : (
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                  {settingDiffs.map((d) => (
+                    <div key={d.label} className="p-3 bg-slate-50/70 space-y-1">
+                      <span className="font-bold text-slate-900 block">{d.label}</span>
+                      <div className="flex items-center gap-2 flex-wrap tabular-nums">
+                        <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 line-through">
+                          {d.oldVal}
+                        </span>
+                        <span className="text-slate-400">&rarr;</span>
+                        <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                          {d.newVal}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 shrink-0">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setConfirmSaveOpen(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs"
+              >
+                Back to Edit
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => commitSaveSettings()}
+                className="px-4 py-2 rounded-xl bg-[#245bcb] hover:bg-[#184ba9] text-white font-semibold text-xs"
+              >
+                {saving ? "Saving..." : "Confirm & Apply Live"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Add / Edit Gallery Photo Modal */}
       {isPhotoModalOpen && (

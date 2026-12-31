@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { getPoolDate } from "@/lib/timezone";
+import { getSafeClientError } from "@/lib/api-error";
 import { nextSequentialReceiptNumber } from "@/lib/booking-engine";
 import { closeStalePreviousDayWalkIns } from "@/lib/walkins";
 import { settleHeldAddonDepositsTx } from "@/lib/counter-addons";
@@ -524,7 +525,10 @@ export async function POST(req: NextRequest) {
       });
       return NextResponse.json({ success: true, ...result });
     } catch (err: any) {
-      return NextResponse.json({ error: err.message || "Member check-in failed." }, { status: 400 });
+      return NextResponse.json(
+        { error: getSafeClientError(err, "Member check-in failed.") },
+        { status: 400 }
+      );
     }
   }
 
@@ -579,11 +583,14 @@ export async function POST(req: NextRequest) {
 
       return NextResponse.json({ success: true, checkIn: updated });
     } catch (err: any) {
-      const msg = String(err?.message || "Member check-out failed.");
-      if (msg.startsWith("NOT_FOUND:")) {
-        return NextResponse.json({ error: msg.replace("NOT_FOUND:", "") }, { status: 404 });
+      const rawMsg = typeof err?.message === "string" ? err.message : "";
+      if (rawMsg.startsWith("NOT_FOUND:")) {
+        return NextResponse.json({ error: rawMsg.replace("NOT_FOUND:", "") }, { status: 404 });
       }
-      return NextResponse.json({ error: msg }, { status: 400 });
+      return NextResponse.json(
+        { error: getSafeClientError(err, "Member check-out failed.") },
+        { status: 400 }
+      );
     }
   }
 

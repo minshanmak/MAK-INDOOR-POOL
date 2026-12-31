@@ -96,7 +96,7 @@ export async function GET(req: NextRequest) {
   } catch (err: any) {
     console.error("Availability error:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to check availability." },
+      { error: "Failed to check availability." },
       { status: 500 }
     );
   }

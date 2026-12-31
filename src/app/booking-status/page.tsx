@@ -3,6 +3,7 @@
 import React, { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { getPoolDate, formatSlotTime } from "@/lib/timezone";
+import { normalizeIndianPhone10, sanitizeIndianPhoneInput } from "@/lib/phone";
 import {
   Search,
   CheckCircle2,
@@ -437,9 +438,15 @@ function BookingStatusContent() {
                           type="tel"
                           required
                           autoFocus
+                          inputMode="numeric"
                           maxLength={10}
                           value={mobileNumber}
-                          onChange={(e) => setMobileNumber(e.target.value.replace(/\D/g, ""))}
+                          onChange={(e) => {
+                            const normalized = normalizeIndianPhone10(e.target.value);
+                            setMobileNumber(
+                              normalized ?? e.target.value.replace(/\D/g, "").slice(0, 10)
+                            );
+                          }}
                           placeholder="Enter 10-digit mobile number"
                           className="w-full px-3 py-2.5 bg-transparent text-xs font-semibold text-slate-900 focus:outline-none tabular-nums"
                         />
@@ -580,8 +587,10 @@ function BookingStatusContent() {
                   <input
                     type="tel"
                     required
+                    inputMode="numeric"
+                    maxLength={12}
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={(e) => setPhone(sanitizeIndianPhoneInput(e.target.value))}
                     placeholder="Enter 10-digit mobile number"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:border-[#1D68BD] focus:ring-2 focus:ring-[#1D68BD]/20 tabular-nums transition"
                   />

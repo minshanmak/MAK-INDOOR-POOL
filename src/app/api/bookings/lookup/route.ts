@@ -132,8 +132,9 @@ export async function GET(req: NextRequest) {
       },
     });
   } catch (err: any) {
+    console.error("Booking lookup error:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to lookup booking." },
+      { error: "Failed to look up booking." },
       { status: 500 }
     );
   }

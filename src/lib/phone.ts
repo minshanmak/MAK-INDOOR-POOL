@@ -1,13 +1,49 @@
 /**
- * Shared phone normalization and matching helpers.
- * Prevents short/empty phone IDOR bypasses and duplicate +91/raw customer records.
+ * Shared phone normalization, input sanitization, masking, and CSV helpers.
+ * Strictly accepts 10-digit Indian numbers, 11 digits starting with 0, or 12 digits starting with 91.
  */
 
 export function normalizeIndianPhone10(rawPhone: unknown): string | null {
   if (typeof rawPhone !== "string") return null;
   const digits = rawPhone.replace(/\D/g, "");
-  if (digits.length < 10) return null;
-  return digits.slice(-10);
+  if (digits.length === 10) {
+    return digits;
+  }
+  if (digits.length === 12 && digits.startsWith("91")) {
+    return digits.slice(2);
+  }
+  if (digits.length === 11 && digits.startsWith("0")) {
+    return digits.slice(1);
+  }
+  return null;
+}
+
+/**
+ * Sanitizes interactive phone input to digits-only, enforcing max Indian digit lengths:
+ * - 12 digits when starting with 91
+ * - 11 digits when starting with 0
+ * - 10 digits otherwise
+ */
+export function sanitizeIndianPhoneInput(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.startsWith("91")) return digits.slice(0, 12);
+  if (digits.startsWith("0")) return digits.slice(0, 11);
+  return digits.slice(0, 10);
+}
+
+/**
+ * Masks a phone number while keeping the last 4 digits for visual confirmation.
+ */
+export function maskPhoneNumber(rawPhone: unknown): string {
+  if (typeof rawPhone !== "string" || !rawPhone.trim()) return "—";
+  const digits = rawPhone.replace(/\D/g, "");
+  if (digits.length < 4) return "••••";
+  const last4 = digits.slice(-4);
+  if (digits.length >= 10) {
+    const ten = digits.slice(-10);
+    return `${ten.slice(0, 2)}****${last4}`;
+  }
+  return `••••${last4}`;
 }
 
 /**

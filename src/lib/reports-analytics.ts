@@ -68,9 +68,9 @@ export function buildReportsAnalytics(params: {
   endDate?: string | null;
 }) {
   const {
-    bookings,
+    bookings: rawBookings,
     payments,
-    walkIns,
+    walkIns: rawWalkIns,
     refunds,
     expenses,
     memberCheckIns,
@@ -80,6 +80,9 @@ export function buildReportsAnalytics(params: {
     startDate,
     endDate,
   } = params;
+
+  const bookings = rawBookings.filter((b) => !b.isTest);
+  const walkIns = rawWalkIns.filter((w) => !w.isTest);
 
   const openHour = settings.openHour ?? 9;
   const publicEndHour = settings.publicEndHour ?? 16;

@@ -22,6 +22,7 @@ export async function POST(req: NextRequest) {
       amount,
       customerName,
       customerPhone,
+      customerEmail,
       otpProofToken,
     } = body;
 
@@ -29,6 +30,7 @@ export async function POST(req: NextRequest) {
     let referenceId = "PENDING_CHECKOUT";
     let resolvedName = typeof customerName === "string" ? customerName.trim() : "Customer";
     let resolvedPhone = typeof customerPhone === "string" ? customerPhone.trim() : "";
+    let resolvedEmail = typeof customerEmail === "string" && customerEmail.trim() ? customerEmail.trim() : undefined;
 
     if (holdToken) {
       // Authoritative pricing directly from active SlotHold + PoolSetting
@@ -167,6 +169,7 @@ export async function POST(req: NextRequest) {
       referenceId = booking.id;
       resolvedName = booking.customerName;
       resolvedPhone = booking.customerPhone;
+      resolvedEmail = booking.customerEmail || resolvedEmail;
     } else {
       return NextResponse.json(
         { error: "A valid slot hold or booking ID is required to create an order." },
@@ -186,13 +189,14 @@ export async function POST(req: NextRequest) {
       amount: authoritativeAmount,
       customerName: resolvedName,
       customerPhone: resolvedPhone,
+      customerEmail: resolvedEmail,
     });
 
     return NextResponse.json(order);
   } catch (err: any) {
     console.error("Create payment order error:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to create payment order." },
+      { error: "Failed to create payment order." },
       { status: 500 }
     );
   }

@@ -1,6 +1,6 @@
 # M.A.K Indoor Pool Management System
 
-Production-oriented digital booking and operations management platform for **M.A.K Indoor Pool**, Aluva, Kerala.
+Production-oriented digital booking and operations management platform for **M.A.K Indoor Pool**, Moonniyur, Malappuram, Kerala (676311).
 
 Built with **Next.js 14 (App Router)**, **TypeScript**, **Tailwind CSS**, and **Prisma ORM** with relational SQLite for zero-friction local development and automated testing, seamlessly configurable for PostgreSQL in production.
 
@@ -44,9 +44,9 @@ The system unifies two connected applications sharing an authoritative backend a
 ## 2. Mandatory Business Rules & Pricing
 
 ### Operating Hours & Rules
-- **Overall Hours**: 9:00 AM – 11:00 PM Daily.
-- **Public Swimming**: 9:00 AM – 4:00 PM (Shared pool, max 25 swimmers concurrent capacity).
-- **Exclusive Family Booking**: 4:00 PM – 11:00 PM (100% private pool access).
+- **Overall Hours**: Configurable in Admin Settings (default **9:00 AM – 11:00 PM IST Daily**).
+- **Public Swimming**: **9:00 AM – 4:00 PM IST** (Shared pool, max 25 swimmers concurrent capacity).
+- **Exclusive Family Booking**: **9:00 AM – 11:00 PM IST** (100% private pool access across daytime and evening hours).
 
 ### Pricing Calculations
 - **Public Swimming**: ₹150 / person / hour. Requires full payment for online reservations.
@@ -85,10 +85,11 @@ Pre-seeded demonstration accounts (all use password: `Password@123`):
 # Install dependencies
 npm install
 
-# Push database schema to local SQLite
-npx prisma db push
+# Generate Prisma Client & apply tracked PostgreSQL migrations
+npx prisma generate
+npx prisma migrate deploy
 
-# Seed initial pool settings and demonstration staff accounts
+# Seed initial pool settings (avoid using demo credentials in production)
 node prisma/seed.js
 
 # Run automated test suite
@@ -96,6 +97,11 @@ npm test
 
 # Start development server
 npm run dev
+```
+
+For schema edits in development, create a tracked migration instead of using `db push` alone:
+```bash
+npx prisma migrate dev --name describe_your_change
 ```
 
 Visit the application:

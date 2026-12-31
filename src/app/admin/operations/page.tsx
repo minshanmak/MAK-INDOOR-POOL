@@ -81,6 +81,8 @@ function AdminCounterDashboardContent() {
     fromCheckout?: boolean;
     session?: any;
   } | null>(null);
+  const [balanceMode, setBalanceMode] = useState<"COLLECT" | "WAIVE">("COLLECT");
+  const [waiveReason, setWaiveReason] = useState("");
   const [balanceError, setBalanceError] = useState<string | null>(null);
   const [isPosOpen, setIsPosOpen] = useState(false);
   const [posSession, setPosSession] = useState<PosTargetSession | null>(null);
@@ -393,6 +395,42 @@ function AdminCounterDashboardContent() {
     if (!collectBalanceTarget) return;
     const { id, customerName, balanceDue, method, fromCheckout, session } = collectBalanceTarget;
     setBalanceError(null);
+
+    if (balanceMode === "WAIVE") {
+      if (waiveReason.trim().length < 3) {
+        setBalanceError("Please enter a brief reason (min 3 characters) to waive/write off this balance.");
+        return;
+      }
+      setActionLoadingId(`booking-${id}`);
+      try {
+        const res = await fetch("/api/admin/bookings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "WAIVE_BALANCE",
+            bookingId: id,
+            amount: balanceDue,
+            reason: waiveReason.trim(),
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || "Failed to waive balance.");
+        setCollectBalanceTarget(null);
+        setBalanceMode("COLLECT");
+        setWaiveReason("");
+        setNotification({
+          type: "success",
+          message: `Waived ₹${balanceDue} balance for ${customerName}. Logged to audit trail.`,
+        });
+        fetchDashboardMetrics(true);
+      } catch (err: any) {
+        setBalanceError(err.message || "Failed to waive balance.");
+      } finally {
+        setActionLoadingId(null);
+      }
+      return;
+    }
+
     setActionLoadingId(`booking-${id}`);
     try {
       const res = await fetch("/api/admin/bookings", {
@@ -1758,54 +1796,96 @@ function AdminCounterDashboardContent() {
       {workspaceTab === "LIVE" && (
         <>
 
-          {/* Pending Balances */}
-          {pendingBalancesList.length > 0 && (
-            <div className="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 space-y-3">
-              <div className="flex items-center justify-between">
+          {/* Pending Balances — Split Upcoming vs Overdue / No-Show */}
+          {pendingBalancesList.length > 0 && (() => {
+            const upcomingItems = pendingBalancesList.filter((b: any) => b.bucket !== "OVERDUE_NO_SHOW");
+            const overdueItems = pendingBalancesList.filter((b: any) => b.bucket === "OVERDUE_NO_SHOW");
+            const upcomingSum = upcomingItems.reduce((s: number, b: any) => s + b.balanceDue, 0);
+            const overdueSum = overdueItems.reduce((s: number, b: any) => s + b.balanceDue, 0);
+            const renderRow = (item: any) => (
+              <div key={item.id} className="py-2.5 flex items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">Pending Balances</h3>
-                  <p className="text-xs text-slate-500">Bookings awaiting arrival balance</p>
-                </div>
-                <span className="text-xs tabular-nums font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-lg">
-                  ₹{pendingBalancesList.reduce((sum: number, b: any) => sum + b.balanceDue, 0)} due
-                </span>
-              </div>
-
-              <div className="divide-y divide-slate-100 text-xs">
-                {pendingBalancesList.map((item: any) => (
-                  <div key={item.id} className="py-2.5 flex items-center justify-between gap-3">
-                    <div>
-                      <span className="font-semibold text-slate-900 block">{item.customerName}</span>
-                      <span className="text-slate-500 text-xs">
-                        {item.slotTime} · {item.guestCount} guests · {item.id}
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-semibold text-slate-900">{item.customerName}</span>
+                    {item.bucket === "OVERDUE_NO_SHOW" ? (
+                      <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
+                        {item.status === "NO_SHOW" ? "No-Show" : "Overdue"}
                       </span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <div className="text-right">
-                        <span className="tabular-nums font-bold text-rose-700 block">₹{item.balanceDue}</span>
-                        <span className="text-xs text-slate-400">Paid ₹{item.advancePaid}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBalanceError(null);
-                          setCollectBalanceTarget({
-                            id: item.id,
-                            customerName: item.customerName,
-                            balanceDue: item.balanceDue,
-                            method: "CASH",
-                          });
-                        }}
-                        className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
-                      >
-                        Collect
-                      </button>
-                    </div>
+                    ) : (
+                      <span className="px-1.5 py-0.5 rounded bg-sky-50 text-[#245bcb] border border-sky-200 text-[10px] font-bold">
+                        Upcoming
+                      </span>
+                    )}
                   </div>
-                ))}
+                  <span className="text-slate-500 text-xs block mt-0.5">
+                    {item.bookingDate ? `${item.bookingDate} · ` : ""}{item.slotTime} · {item.guestCount} guests · {item.id}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="text-right">
+                    <span className="tabular-nums font-bold text-rose-700 block">₹{item.balanceDue}</span>
+                    <span className="text-xs text-slate-400">Paid ₹{item.advancePaid}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBalanceError(null);
+                      setBalanceMode("COLLECT");
+                      setWaiveReason("");
+                      setCollectBalanceTarget({
+                        id: item.id,
+                        customerName: item.customerName,
+                        balanceDue: item.balanceDue,
+                        method: "CASH",
+                      });
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+                  >
+                    Resolve
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
+            );
+
+            return (
+              <div className="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">Pending Balances</h3>
+                    <p className="text-xs text-slate-500">
+                      Upcoming receivables separated from past overdue / no-show balances
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap text-xs tabular-nums">
+                    <span className="px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-[#245bcb] font-bold">
+                      Upcoming: ₹{upcomingSum.toLocaleString("en-IN")}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-bold">
+                      Overdue / No-Show: ₹{overdueSum.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                </div>
+
+                {upcomingItems.length > 0 && (
+                  <div className="space-y-1">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Upcoming ({upcomingItems.length})
+                    </p>
+                    <div className="divide-y divide-slate-100 text-xs">{upcomingItems.map(renderRow)}</div>
+                  </div>
+                )}
+
+                {overdueItems.length > 0 && (
+                  <div className="space-y-1 pt-2 border-t border-slate-100">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-rose-600">
+                      Overdue / No-Show ({overdueItems.length})
+                    </p>
+                    <div className="divide-y divide-slate-100 text-xs">{overdueItems.map(renderRow)}</div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </>
       )}
 
@@ -1816,7 +1896,7 @@ function AdminCounterDashboardContent() {
           onClose={() => setIsWalkInOpen(false)}
           currentOccupancy={publicGauge.currentSwimmers}
           maxCapacity={publicGauge.maxCapacity}
-          ratePerHour={metrics.defaultPublicRate || 150}
+          ratePerHour={metrics.defaultPublicRate}
           openHour={openHourNum}
           publicEndHour={publicEndHourNum}
           isPrivateSessionActive={currentMode === "PRIVATE"}
@@ -2115,31 +2195,77 @@ function AdminCounterDashboardContent() {
               </span>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">Payment Method</label>
-              <div className="grid grid-cols-2 gap-2">
-                {(["CASH", "UPI"] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setCollectBalanceTarget((p) => (p ? { ...p, method: m } : null))}
-                    className={`min-h-[40px] rounded-xl border text-xs font-bold ${
-                      collectBalanceTarget.method === m
-                        ? "bg-slate-900 text-white border-slate-900"
-                        : "bg-slate-50 text-slate-700 border-slate-200"
-                    }`}
-                  >
-                    {m}
-                  </button>
-                ))}
+            {!collectBalanceTarget.fromCheckout && (
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBalanceMode("COLLECT");
+                    setBalanceError(null);
+                  }}
+                  className={`py-1.5 rounded-lg font-bold transition ${
+                    balanceMode === "COLLECT" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
+                  }`}
+                >
+                  Collect Payment
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBalanceMode("WAIVE");
+                    setBalanceError(null);
+                  }}
+                  className={`py-1.5 rounded-lg font-bold transition ${
+                    balanceMode === "WAIVE" ? "bg-white text-rose-700 shadow-sm" : "text-slate-600"
+                  }`}
+                >
+                  Waive / Write-off
+                </button>
               </div>
-            </div>
+            )}
+
+            {balanceMode === "WAIVE" && !collectBalanceTarget.fromCheckout ? (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Write-off / Waive Reason *
+                </label>
+                <textarea
+                  rows={2}
+                  value={waiveReason}
+                  onChange={(e) => setWaiveReason(e.target.value)}
+                  placeholder="e.g. Guest did not show up / approved courtesy waive"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium resize-none"
+                />
+              </div>
+            ) : (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">Payment Method</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(["CASH", "UPI"] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setCollectBalanceTarget((p) => (p ? { ...p, method: m } : null))}
+                      className={`min-h-[40px] rounded-xl border text-xs font-bold ${
+                        collectBalanceTarget.method === m
+                          ? "bg-slate-900 text-white border-slate-900"
+                          : "bg-slate-50 text-slate-700 border-slate-200"
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => {
                   setCollectBalanceTarget(null);
+                  setBalanceMode("COLLECT");
+                  setWaiveReason("");
                   setBalanceError(null);
                 }}
                 className="min-h-[42px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
@@ -2150,10 +2276,16 @@ function AdminCounterDashboardContent() {
                 type="button"
                 onClick={handleCollectBookingBalance}
                 disabled={actionLoadingId === `booking-${collectBalanceTarget.id}`}
-                className="min-h-[42px] rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold"
+                className={`min-h-[42px] rounded-xl disabled:opacity-60 text-white text-xs font-bold ${
+                  balanceMode === "WAIVE" && !collectBalanceTarget.fromCheckout
+                    ? "bg-rose-600 hover:bg-rose-700"
+                    : "bg-emerald-600 hover:bg-emerald-700"
+                }`}
               >
                 {actionLoadingId === `booking-${collectBalanceTarget.id}`
                   ? "Processing..."
+                  : balanceMode === "WAIVE" && !collectBalanceTarget.fromCheckout
+                  ? `Waive ₹${collectBalanceTarget.balanceDue}`
                   : collectBalanceTarget.fromCheckout
                   ? "Collect & Out"
                   : "Mark Paid"}

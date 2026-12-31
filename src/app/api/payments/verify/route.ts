@@ -12,6 +12,7 @@ import { verifyOtpProofToken } from "@/lib/auth";
 import { getCurrentUser } from "@/lib/session";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { getPoolDate, getPoolHour } from "@/lib/timezone";
+import { getSafeClientError } from "@/lib/api-error";
 
 export async function POST(req: NextRequest) {
   try {
@@ -28,12 +29,13 @@ export async function POST(req: NextRequest) {
       bookingDetails,
     } = body;
 
-    if (!orderId || !paymentId) {
+    if (!orderId || (!paymentId && paymentGateway.getProviderName() !== "CASHFREE")) {
       return NextResponse.json(
         { error: "Missing required payment verification parameters." },
         { status: 400 }
       );
     }
+    const resolvedPaymentId = String(paymentId || `cf_verify_${orderId}`);
 
     // Checkout flow confirming a SlotHold atomically after verified payment
     if (holdToken && bookingDetails) {
@@ -149,7 +151,7 @@ export async function POST(req: NextRequest) {
 
       const result = await paymentGateway.verifyAndRecordPayment({
         orderId: String(orderId),
-        paymentId: String(paymentId),
+        paymentId: resolvedPaymentId,
         signature: typeof signature === "string" ? signature : undefined,
         bookingId: "NEW_HOLD_CHECKOUT",
         amount: expectedAmount,
@@ -226,7 +228,7 @@ export async function POST(req: NextRequest) {
 
     const result = await paymentGateway.verifyAndRecordPayment({
       orderId: String(orderId),
-      paymentId: String(paymentId),
+      paymentId: resolvedPaymentId,
       signature: typeof signature === "string" ? signature : undefined,
       bookingId: String(bookingId),
       amount: numericAmount,
@@ -248,7 +250,7 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     console.error("Payment verification error:", err);
     return NextResponse.json(
-      { error: err.message || "Error processing payment callback." },
+      { error: getSafeClientError(err, "Error processing payment callback.") },
       { status: 400 }
     );
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { formatPoolDate, formatSlotTime } from "@/lib/timezone";
+import { formatPoolDate, formatSlotTime, getPoolDate } from "@/lib/timezone";
 import CancelBookingModal from "@/components/admin/CancelBookingModal";
 import {
   XCircle,
@@ -24,6 +24,8 @@ export default function AdminCancellationsPage() {
 
   // Active Tab: "REQUESTS" | "REFUNDS" | "ALL"
   const [activeTab, setActiveTab] = useState<"REQUESTS" | "REFUNDS" | "ALL">("REQUESTS");
+  const [refundStatusFilter, setRefundStatusFilter] = useState<string>("ALL");
+  const [filterDate, setFilterDate] = useState<string>("");
 
   // Selected Booking for Cancel / Release Modal
   const [selectedBookingForCancel, setSelectedBookingForCancel] = useState<any | null>(null);
@@ -117,9 +119,22 @@ export default function AdminCancellationsPage() {
     }
   };
 
+  const formatAgeing = (dt?: string | Date | null) => {
+    if (!dt) return "—";
+    const diffDays = Math.max(0, Math.floor((Date.now() - new Date(dt).getTime()) / 86400000));
+    return diffDays === 0 ? "Today" : `${diffDays}d old`;
+  };
+
   const { cancellationRequests = [], refunds = [] } = data || {};
   const pendingRequests = cancellationRequests.filter((b: any) => b.status === "CONFIRMED");
-  const visibleRequests = activeTab === "REQUESTS" ? pendingRequests : cancellationRequests;
+  const visibleRequests = (activeTab === "REQUESTS" ? pendingRequests : cancellationRequests).filter((b: any) =>
+    filterDate ? b.bookingDate === filterDate : true
+  );
+  const filteredRefunds = refunds.filter((r: any) => {
+    if (refundStatusFilter !== "ALL" && r.status !== refundStatusFilter) return false;
+    if (filterDate && r.createdAt && getPoolDate(new Date(r.createdAt)) !== filterDate) return false;
+    return true;
+  });
   const isOwnerOrAdmin = userRole === "POOL_OWNER" || userRole === "SUPER_ADMIN";
 
   return (
@@ -276,105 +291,194 @@ export default function AdminCancellationsPage() {
 
         {/* Refunds Sub-Table */}
         {(activeTab === "REFUNDS" || activeTab === "ALL") && (
-          <div className="overflow-x-auto border-t border-slate-100">
-            <div className="p-4 border-b border-slate-100 flex justify-between items-center bg-[#f7f9fc]">
+          <div className="border-t border-slate-100">
+            <div className="p-4 border-b border-slate-100 flex flex-wrap justify-between items-center gap-2 bg-[#f7f9fc]">
               <span className="font-bold text-xs text-[#182638]">
-                Refund requests &amp; settlements
+                Refund requests &amp; settlements ({filteredRefunds.length})
               </span>
-              <span className="text-xs text-[#55657a]">
-                Owner approval required
-              </span>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <input
+                  type="date"
+                  value={filterDate}
+                  onChange={(e) => setFilterDate(e.target.value)}
+                  className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 font-semibold tabular-nums"
+                />
+                <select
+                  value={refundStatusFilter}
+                  onChange={(e) => setRefundStatusFilter(e.target.value)}
+                  className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 font-semibold"
+                >
+                  <option value="ALL">All statuses</option>
+                  <option value="PENDING">Pending</option>
+                  <option value="APPROVED">Approved (Unsettled)</option>
+                  <option value="PROCESSED">Settled / Processed</option>
+                  <option value="REJECTED">Rejected</option>
+                </select>
+                {(refundStatusFilter !== "ALL" || filterDate) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRefundStatusFilter("ALL");
+                      setFilterDate("");
+                    }}
+                    className="text-rose-600 font-semibold hover:underline"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
             </div>
-            {refunds.length > 0 ? (
-              <table className="w-full text-left text-xs text-[#182638]">
-                <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
-                  <tr>
-                    <th className="px-5 py-3">Booking ID</th>
-                    <th className="px-5 py-3">Requested</th>
-                    <th className="px-5 py-3">Approved</th>
-                    <th className="px-5 py-3">Refund status</th>
-                    <th className="px-5 py-3">Reason</th>
-                    <th className="px-5 py-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {refunds.map((r: any) => (
-                    <tr key={r.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="px-5 py-3.5 tabular-nums font-bold text-[#245bcb]">
-                        {r.bookingId}
-                      </td>
-                      <td className="px-5 py-3.5 font-bold text-slate-900 tabular-nums">
-                        ₹{r.requestedAmount}
-                      </td>
-                      <td className="px-5 py-3.5 font-bold text-emerald-700 tabular-nums">
-                        ₹{r.approvedAmount}
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <span
-                          className={`px-3 py-1 rounded-full text-xs font-bold ${
-                            r.status === "APPROVED"
-                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                              : r.status === "PROCESSED"
-                              ? "bg-blue-50 text-blue-700 border border-blue-200"
-                              : r.status === "REJECTED"
-                              ? "bg-rose-50 text-rose-700 border border-rose-200"
-                              : "bg-amber-50 text-amber-700 border border-amber-200"
-                          }`}
-                        >
+            {filteredRefunds.length > 0 ? (
+              <>
+                <div className="md:hidden divide-y divide-slate-100">
+                  {filteredRefunds.map((r: any) => (
+                    <div key={`mob-ref-${r.id}`} className="p-4 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <span className="font-bold text-[#245bcb] tabular-nums block">{r.bookingId}</span>
+                          <span className="text-[11px] text-slate-500">
+                            Requested {r.createdAt ? formatPoolDate(r.createdAt) : "—"} · {formatAgeing(r.createdAt)}
+                          </span>
+                        </div>
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-800">
                           {r.status}
                         </span>
-                      </td>
-                      <td className="px-5 py-3.5 text-slate-600 max-w-xs truncate">
-                        {r.reason || "Customer refund"}
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        {r.status === "PENDING" ? (
-                          isOwnerOrAdmin ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedRefund(r);
-                                setApprovedAmount(r.requestedAmount);
-                                setRefundChannel("CASH");
-                                setRefundRefNote("");
-                              }}
-                              className="bg-[#245bcb] hover:bg-[#184ba9] active:scale-95 text-white text-xs font-bold px-3 py-1 rounded-xl shadow-sm transition"
-                            >
-                              Review Refund
-                            </button>
-                          ) : (
-                            <span className="text-amber-700 text-xs font-semibold">Owner Review Only</span>
-                          )
-                        ) : r.status === "APPROVED" ? (
-                          isOwnerOrAdmin ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedRefund(r);
-                                setApprovedAmount(r.approvedAmount);
-                                setRefundChannel("CASH");
-                                setRefundRefNote("");
-                              }}
-                              className="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold px-3 py-1 rounded-xl shadow-sm transition"
-                            >
-                              Settle / Mark Paid
-                            </button>
-                          ) : (
-                            <span className="text-emerald-700 text-xs font-semibold">Approved</span>
-                          )
-                        ) : r.status === "REJECTED" ? (
-                          <span className="text-rose-600 text-xs font-semibold">Rejected</span>
-                        ) : (
-                          <span className="text-slate-400 text-xs">Processed</span>
+                      </div>
+                      <div className="flex items-center justify-between tabular-nums">
+                        <span>Requested: <strong>₹{r.requestedAmount}</strong></span>
+                        <span className="text-emerald-700">Approved: <strong>₹{r.approvedAmount}</strong></span>
+                      </div>
+                      <p className="text-slate-600">{r.reason || "Customer refund"}</p>
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-[11px] text-slate-500">
+                          {r.processedAt
+                            ? `Settled ${formatPoolDate(r.processedAt)}${r.transactionRef ? ` (${r.transactionRef})` : ""}`
+                            : r.status === "APPROVED"
+                            ? "Awaiting Payout"
+                            : r.status === "PENDING"
+                            ? "Awaiting Owner Review"
+                            : r.status}
+                        </span>
+                        {isOwnerOrAdmin && (r.status === "PENDING" || r.status === "APPROVED") && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedRefund(r);
+                              setApprovedAmount(r.status === "APPROVED" ? r.approvedAmount : r.requestedAmount);
+                              setRefundChannel("CASH");
+                              setRefundRefNote("");
+                            }}
+                            className="px-3 py-1 rounded-lg bg-[#245bcb] text-white font-bold"
+                          >
+                            {r.status === "PENDING" ? "Review" : "Settle"}
+                          </button>
                         )}
-                      </td>
-                    </tr>
+                      </div>
+                    </div>
                   ))}
-                </tbody>
-              </table>
+                </div>
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs text-[#182638]">
+                    <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
+                      <tr>
+                        <th className="px-5 py-3">Booking ID</th>
+                        <th className="px-5 py-3">Date &amp; Ageing</th>
+                        <th className="px-5 py-3">Requested</th>
+                        <th className="px-5 py-3">Approved</th>
+                        <th className="px-5 py-3">Settlement</th>
+                        <th className="px-5 py-3">Reason</th>
+                        <th className="px-5 py-3 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredRefunds.map((r: any) => (
+                        <tr key={r.id} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="px-5 py-3.5 tabular-nums font-bold text-[#245bcb]">
+                            {r.bookingId}
+                          </td>
+                          <td className="px-5 py-3.5 text-slate-600 tabular-nums">
+                            <div>{r.createdAt ? formatPoolDate(r.createdAt) : "—"}</div>
+                            <div className="text-[11px] font-semibold text-amber-700">{formatAgeing(r.createdAt)}</div>
+                          </td>
+                          <td className="px-5 py-3.5 font-bold text-slate-900 tabular-nums">
+                            ₹{r.requestedAmount}
+                          </td>
+                          <td className="px-5 py-3.5 font-bold text-emerald-700 tabular-nums">
+                            ₹{r.approvedAmount}
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <span
+                              className={`px-3 py-1 rounded-full text-xs font-bold ${
+                                r.status === "APPROVED"
+                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                  : r.status === "PROCESSED"
+                                  ? "bg-blue-50 text-blue-700 border border-blue-200"
+                                  : r.status === "REJECTED"
+                                  ? "bg-rose-50 text-rose-700 border border-rose-200"
+                                  : "bg-amber-50 text-amber-700 border border-amber-200"
+                              }`}
+                            >
+                              {r.status === "PROCESSED" ? "Settled" : r.status}
+                            </span>
+                            {r.processedAt && (
+                              <div className="text-[11px] text-slate-500 mt-1 tabular-nums">
+                                {formatPoolDate(r.processedAt)}{r.transactionRef ? ` · ${r.transactionRef}` : ""}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-5 py-3.5 text-slate-600 max-w-xs truncate">
+                            {r.reason || "Customer refund"}
+                          </td>
+                          <td className="px-5 py-3.5 text-right">
+                            {r.status === "PENDING" ? (
+                              isOwnerOrAdmin ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedRefund(r);
+                                    setApprovedAmount(r.requestedAmount);
+                                    setRefundChannel("CASH");
+                                    setRefundRefNote("");
+                                  }}
+                                  className="bg-[#245bcb] hover:bg-[#184ba9] active:scale-95 text-white text-xs font-bold px-3 py-1 rounded-xl shadow-sm transition"
+                                >
+                                  Review Refund
+                                </button>
+                              ) : (
+                                <span className="text-amber-700 text-xs font-semibold">Owner Review Only</span>
+                              )
+                            ) : r.status === "APPROVED" ? (
+                              isOwnerOrAdmin ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedRefund(r);
+                                    setApprovedAmount(r.approvedAmount);
+                                    setRefundChannel("CASH");
+                                    setRefundRefNote("");
+                                  }}
+                                  className="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold px-3 py-1 rounded-xl shadow-sm transition"
+                                >
+                                  Settle / Mark Paid
+                                </button>
+                              ) : (
+                                <span className="text-emerald-700 text-xs font-semibold">Approved</span>
+                              )
+                            ) : r.status === "REJECTED" ? (
+                              <span className="text-rose-600 text-xs font-semibold">Rejected</span>
+                            ) : (
+                              <span className="text-slate-400 text-xs">Settled</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             ) : (
               <div className="p-8 text-center text-slate-400 text-xs">
-                No refund requests recorded.
+                No refund requests match the selected filters.
               </div>
             )}
           </div>

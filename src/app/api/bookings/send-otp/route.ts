@@ -138,7 +138,7 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     console.error("send-otp error:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to dispatch verification code." },
+      { error: "Failed to dispatch verification code." },
       { status: 500 }
     );
   }

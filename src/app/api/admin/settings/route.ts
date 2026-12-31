@@ -15,6 +15,12 @@ export async function GET() {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (!hasPermission(user.role, user.permissions, PERMISSIONS.SETTINGS_MANAGE)) {
+    return NextResponse.json(
+      { error: "Forbidden: Only authorized owners can view system settings." },
+      { status: 403 }
+    );
+  }
 
   const todayStr = getPoolDate();
   const [settings, activeWalkIns, activeMembers, upcomingBookingsCount] = await Promise.all([
@@ -32,15 +38,13 @@ export async function GET() {
     }),
   ]);
 
-  const canManage = hasPermission(user.role, user.permissions, PERMISSIONS.SETTINGS_MANAGE);
-
   return NextResponse.json({
     settings,
     operationalImpact: {
       activeInPoolCount: activeWalkIns + activeMembers,
       upcomingBookingsCount,
     },
-    ...(canManage ? { gatewayStatus: getGatewayDiagnostics() } : {}),
+    gatewayStatus: getGatewayDiagnostics(),
   });
 }
 

@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { formatPoolTime } from "@/lib/timezone";
 import { offlineStore } from "@/lib/offline-store";
-import { normalizeIndianPhone10 } from "@/lib/phone";
+import { normalizeIndianPhone10, sanitizeIndianPhoneInput } from "@/lib/phone";
 import type { OfflineSyncQueueItem } from "@/lib/counter-types";
 import {
   WifiOff,
@@ -28,7 +28,9 @@ export default function AdminOfflineSyncPage() {
   const [syncing, setSyncing] = useState(false);
   const [syncLog, setSyncLog] = useState<string[]>([]);
 
-  const [ratePerHour, setRatePerHour] = useState(150);
+  const [ratePerHour, setRatePerHour] = useState<number | null>(null);
+  const [configLoading, setConfigLoading] = useState(true);
+  const [configError, setConfigError] = useState<string | null>(null);
   const [offlineVisitorCount, setOfflineVisitorCount] = useState(2);
   const [offlineDuration, setOfflineDuration] = useState(1);
   const [offlineCustName, setOfflineCustName] = useState("");
@@ -41,6 +43,26 @@ export default function AdminOfflineSyncPage() {
     setCacheStats(offlineStore.getCacheStats());
   }, []);
 
+  const loadPoolRate = useCallback(() => {
+    setConfigLoading(true);
+    setConfigError(null);
+    fetch("/api/pool-config")
+      .then(async (res) => {
+        const cfg = await res.json().catch(() => ({}));
+        if (!res.ok || cfg?.error || typeof cfg?.defaultPublicRate !== "number") {
+          throw new Error(cfg?.error || "Live pool rate unavailable.");
+        }
+        setRatePerHour(Number(cfg.defaultPublicRate));
+      })
+      .catch((err: any) => {
+        setRatePerHour(null);
+        setConfigError(err?.message || "Failed to load live pricing config.");
+      })
+      .finally(() => {
+        setConfigLoading(false);
+      });
+  }, []);
+
   useEffect(() => {
     setIsOnline(typeof navigator !== "undefined" ? navigator.onLine : true);
     const handleOnline = () => setIsOnline(true);
@@ -49,19 +71,13 @@ export default function AdminOfflineSyncPage() {
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
     reloadLocalState();
-
-    fetch("/api/pool-config")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((cfg) => {
-        if (cfg?.defaultPublicRate) setRatePerHour(Number(cfg.defaultPublicRate));
-      })
-      .catch(() => {});
+    loadPoolRate();
 
     return () => {
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
-  }, [reloadLocalState]);
+  }, [reloadLocalState, loadPoolRate]);
 
   const handleRefreshBookingCache = async () => {
     if (!isOnline) return;
@@ -84,6 +100,11 @@ export default function AdminOfflineSyncPage() {
   const handleQueueOfflineWalkin = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+
+    if (ratePerHour === null) {
+      setFormError("Live hourly rate has not loaded. Retry fetching configuration before queueing entries.");
+      return;
+    }
 
     let cleanPhone: string | null = null;
     if (offlineCustPhone.trim()) {
@@ -208,7 +229,10 @@ export default function AdminOfflineSyncPage() {
     URL.revokeObjectURL(url);
   };
 
-  const previewAmount = Math.round(offlineVisitorCount * offlineDuration * ratePerHour * 100) / 100;
+  const previewAmount =
+    ratePerHour !== null
+      ? Math.round(offlineVisitorCount * offlineDuration * ratePerHour * 100) / 100
+      : null;
   const conflictCount = offlineQueue.filter((i) => i.status === "CONFLICT").length;
 
   return (
@@ -348,20 +372,37 @@ export default function AdminOfflineSyncPage() {
                 </label>
                 <input
                   type="tel"
+                  inputMode="numeric"
+                  maxLength={12}
                   value={offlineCustPhone}
-                  onChange={(e) => setOfflineCustPhone(e.target.value)}
+                  onChange={(e) => setOfflineCustPhone(sanitizeIndianPhoneInput(e.target.value))}
                   placeholder="Enter 10-digit mobile number"
                   className="w-full px-2.5 py-2 border border-slate-300 rounded-lg tabular-nums"
                 />
               </div>
             </div>
 
-            <button
-              type="submit"
-              className="w-full admin-btn-primary"
-            >
-              Queue Offline Entry (₹{previewAmount})
-            </button>
+            {configLoading ? (
+              <div className="h-10 rounded-lg bg-slate-100 animate-pulse" />
+            ) : configError || ratePerHour === null ? (
+              <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 space-y-2">
+                <p className="font-semibold">{configError || "Pricing configuration unavailable."}</p>
+                <button
+                  type="button"
+                  onClick={loadPoolRate}
+                  className="px-3 py-1 rounded bg-rose-600 text-white font-bold"
+                >
+                  Retry Loading Rate
+                </button>
+              </div>
+            ) : (
+              <button
+                type="submit"
+                className="w-full admin-btn-primary"
+              >
+                Queue Offline Entry (₹{previewAmount})
+              </button>
+            )}
           </form>
         </div>
 

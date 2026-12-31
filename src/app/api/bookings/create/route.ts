@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { confirmBooking } from "@/lib/booking-engine";
+import { confirmBooking, timeToMinutes } from "@/lib/booking-engine";
+import { prisma } from "@/lib/prisma";
+import { calculateBookingPrice, resolvePricingConfig } from "@/lib/pricing";
 import { getCurrentUser } from "@/lib/session";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { isValidIsoDate, isValidTimeSlot, normalizeIndianPhone10 } from "@/lib/phone";
 import { isValidContactEmail } from "@/lib/settings-validation";
 import { normalizeTransactionRef } from "@/lib/payment-ref";
 import { getPoolDate, getPoolHour } from "@/lib/timezone";
+import { getSafeClientError } from "@/lib/api-error";
 
 export async function POST(req: NextRequest) {
   try {
@@ -27,6 +30,7 @@ export async function POST(req: NextRequest) {
       paymentMethod,
       initialAmount,
       transactionRef,
+      overrideAdvanceReason,
     } = body;
 
     const date = rawDate || rawBookingDate;
@@ -112,6 +116,45 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const settings = await prisma.poolSetting.findUnique({
+      where: { id: "singleton_settings" },
+    });
+    const pricingCfg = resolvePricingConfig(settings);
+    const startMins = timeToMinutes(startTime);
+    const endMins = timeToMinutes(endTime);
+    const durationHours = (endMins - startMins) / 60;
+    if (!Number.isFinite(durationHours) || durationHours <= 0) {
+      return NextResponse.json(
+        { error: "End time must be after start time." },
+        { status: 400 }
+      );
+    }
+
+    const calc = calculateBookingPrice(bookingType, durationHours, parsedGuests, pricingCfg);
+    const cleanOverrideReason = String(overrideAdvanceReason || "").trim();
+    const numericInitial =
+      initialAmount !== undefined && initialAmount !== null ? Number(initialAmount) : 0;
+
+    if (numericInitial < calc.advanceRequired - 0.01) {
+      const canOverride =
+        hasPermission(session.role, session.permissions, PERMISSIONS.BOOKINGS_EDIT) ||
+        hasPermission(session.role, session.permissions, PERMISSIONS.PAYMENTS_CREATE);
+      if (!canOverride) {
+        return NextResponse.json(
+          { error: "Forbidden: Advance override / pay-later requires payment or booking edit permission." },
+          { status: 403 }
+        );
+      }
+      if (cleanOverrideReason.length < 3) {
+        return NextResponse.json(
+          {
+            error: `Minimum ₹${calc.advanceRequired} advance required unless a Pay-later / override reason (min 3 characters) is provided.`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     let initialPayment = undefined;
     if (initialAmount !== undefined && initialAmount !== null && Number(initialAmount) !== 0) {
       const cleanAmt = Number(initialAmount);
@@ -176,7 +219,15 @@ export async function POST(req: NextRequest) {
       customerPhone: normPhone,
       customerEmail: cleanEmail || undefined,
       customerPlace: cleanPlace,
-      notes: notes ? String(notes).trim().slice(0, 300) : undefined,
+      notes:
+        cleanOverrideReason.length >= 3
+          ? [notes ? String(notes).trim() : "", `Advance override: ${cleanOverrideReason}`]
+              .filter(Boolean)
+              .join(" | ")
+              .slice(0, 300)
+          : notes
+          ? String(notes).trim().slice(0, 300)
+          : undefined,
       isStaffCreated: true,
       createdByUserId: session.userId,
       initialPayment,
@@ -190,7 +241,7 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     console.error("Booking creation error:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to confirm booking." },
+      { error: getSafeClientError(err, "Failed to confirm booking.") },
       { status: 400 }
     );
   }

@@ -24,33 +24,40 @@ export async function GET() {
       },
     });
 
+    if (!settings) {
+      return NextResponse.json(
+        { error: "Pool pricing and configuration settings are not initialized." },
+        { status: 503 }
+      );
+    }
+
     const faqs = parseFaqItems(
-      settings?.faqData,
+      settings.faqData,
       buildFaqTemplateParamsFromSettings(settings)
     );
-    const siteMedia = parseSiteMedia(settings?.siteMediaData);
+    const siteMedia = parseSiteMedia(settings.siteMediaData);
 
     return NextResponse.json(
       {
-        maxCapacity: settings?.maxCapacity ?? 25,
-        holdTtlMinutes: settings?.holdTtlMinutes ?? 15,
-        defaultPublicRate: settings?.defaultPublicRate ?? 150,
-        defaultFamilyBaseRate: settings?.defaultFamilyBaseRate ?? 1500,
-        familyBaseGuests: settings?.familyBaseGuests ?? 12,
-        familyExtraRate: settings?.familyExtraRate ?? 100,
-        familyAdvanceAmount: settings?.familyAdvanceAmount ?? 750,
-        openHour: settings?.openHour ?? 9,
-        closeHour: settings?.closeHour ?? 23,
-        publicEndHour: settings?.publicEndHour ?? 16,
-        poolName: settings?.poolName || "M.A.K Indoor Pool",
-        address: settings?.address || "Kalathingalpara, Moonniyur, Malappuram, Kerala",
-        contactPhone: settings?.contactPhone || "+91 9947714716",
-        contactEmail: settings?.contactEmail || "info@makindoorpool.com",
-        maintenanceMode: settings?.maintenanceMode ?? false,
-        maintenanceMessage: settings?.maintenanceMessage || null,
-        cancellationCutoffHours: settings?.cancellationCutoffHours ?? 12,
-        rescheduleCutoffHours: settings?.rescheduleCutoffHours ?? 6,
-        receiptFooter: settings?.receiptFooter || null,
+        maxCapacity: settings.maxCapacity,
+        holdTtlMinutes: settings.holdTtlMinutes,
+        defaultPublicRate: settings.defaultPublicRate,
+        defaultFamilyBaseRate: settings.defaultFamilyBaseRate,
+        familyBaseGuests: settings.familyBaseGuests,
+        familyExtraRate: settings.familyExtraRate,
+        familyAdvanceAmount: settings.familyAdvanceAmount,
+        openHour: settings.openHour,
+        closeHour: settings.closeHour,
+        publicEndHour: settings.publicEndHour,
+        poolName: settings.poolName,
+        address: settings.address,
+        contactPhone: settings.contactPhone,
+        contactEmail: settings.contactEmail,
+        maintenanceMode: settings.maintenanceMode,
+        maintenanceMessage: settings.maintenanceMessage || null,
+        cancellationCutoffHours: settings.cancellationCutoffHours,
+        rescheduleCutoffHours: settings.rescheduleCutoffHours,
+        receiptFooter: settings.receiptFooter || null,
         faqs,
         siteMedia,
       },
@@ -58,28 +65,9 @@ export async function GET() {
     );
   } catch (err: any) {
     console.error("Error fetching pool config:", err);
-    return NextResponse.json({
-      maxCapacity: 25,
-      holdTtlMinutes: 15,
-      defaultPublicRate: 150,
-      defaultFamilyBaseRate: 1500,
-      familyBaseGuests: 12,
-      familyExtraRate: 100,
-      familyAdvanceAmount: 750,
-      openHour: 9,
-      closeHour: 23,
-      publicEndHour: 16,
-      poolName: "M.A.K Indoor Pool",
-      address: "Kalathingalpara, Moonniyur, Malappuram, Kerala",
-      contactPhone: "+91 9947714716",
-      contactEmail: "info@makindoorpool.com",
-      maintenanceMode: false,
-      maintenanceMessage: null,
-      cancellationCutoffHours: 12,
-      rescheduleCutoffHours: 6,
-      receiptFooter: null,
-      faqs: getDefaultFaqs(),
-      siteMedia: DEFAULT_SITE_MEDIA,
-    });
+    return NextResponse.json(
+      { error: "Pool pricing and configuration are temporarily unavailable. Please retry." },
+      { status: 503 }
+    );
   }
 }

@@ -22,7 +22,9 @@ import {
   MessageCircle,
   Send,
 } from "lucide-react";
-import { getPoolDate } from "@/lib/timezone";
+import { getPoolDate, getPoolHour } from "@/lib/timezone";
+import { sanitizeIndianPhoneInput } from "@/lib/phone";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import ThermalReceiptSlipModal, { ThermalSlipData } from "@/components/admin/ThermalReceiptSlip";
 
 interface StaffBookingModalProps {
@@ -72,25 +74,30 @@ export default function StaffBookingModal({
 
   // Payment states
   const [paymentMethod, setPaymentMethod] = useState<"CASH" | "UPI">("CASH");
-  const [advanceAmount, setAdvanceAmount] = useState<number>(750);
+  const [advanceAmount, setAdvanceAmount] = useState<number>(0);
   const [paymentMode, setPaymentMode] = useState<"MIN" | "FULL" | "CUSTOM">("MIN");
+  const [overrideAdvanceReason, setOverrideAdvanceReason] = useState<string>("");
+  const [userRole, setUserRole] = useState<string>("STAFF");
+  const [userPermissionsJson, setUserPermissionsJson] = useState<string | null>(null);
 
   // Slots availability state
   const [daySlots, setDaySlots] = useState<Record<string, SlotInfo>>({});
   const [loadingSlots, setLoadingSlots] = useState(false);
 
-  // Settings
+  // Settings (strictly loaded from live PoolSetting — fail closed if unavailable)
+  const [configLoaded, setConfigLoaded] = useState(false);
+  const [configError, setConfigError] = useState<string | null>(null);
   const [pricingConfig, setPricingConfig] = useState({
-    defaultPublicRate: 150,
-    defaultFamilyBaseRate: 1500,
+    defaultPublicRate: 0,
+    defaultFamilyBaseRate: 0,
     familyBaseGuests: 12,
-    familyExtraRate: 100,
-    familyAdvanceAmount: 750,
+    familyExtraRate: 0,
+    familyAdvanceAmount: 0,
     maxCapacity: 25,
     publicEndHour: 16,
     openHour: 9,
     closeHour: 23,
-    poolName: "M.A.K Indoor Swimming Pool",
+    poolName: "M.A.K Indoor Pool",
     address: "Kalathingalpara, Moonniyur",
     phone: "+91 99477 14716",
   });
@@ -104,13 +111,16 @@ export default function StaffBookingModal({
   const [smsSent, setSmsSent] = useState(false);
   const [thermalSlip, setThermalSlip] = useState<ThermalSlipData | null>(null);
 
-  // Load fresh pool settings and reset transient modal state whenever opened
+  // Load fresh pool settings, user permissions, and default to next future slot
   useEffect(() => {
     if (!isOpen) return;
     setSuccessBooking(null);
     setErrorMsg(null);
+    setConfigError(null);
+    setConfigLoaded(false);
     setSmsSent(false);
     setPaymentMode("MIN");
+    setOverrideAdvanceReason("");
     setDurationHours(1);
     setCustomerName("");
     setCustomerPhone("");
@@ -121,30 +131,50 @@ export default function StaffBookingModal({
     const nextType = defaultBookingType || "FAMILY";
     setBookingType(nextType);
     setGuestCount(nextType === "FAMILY" ? 10 : 2);
-    setSelectedSlot(defaultSlot || (nextType === "FAMILY" ? "16:00" : "10:00"));
 
-    fetch("/api/pool-config")
+    const curIstHr = getPoolHour();
+    const nextFutureHr = Math.min(22, Math.max(9, curIstHr + 1));
+    setSelectedSlot(defaultSlot || `${String(nextFutureHr).padStart(2, "0")}:00`);
+
+    fetch("/api/auth/me")
       .then((res) => (res.ok ? res.json() : null))
-      .then((cfg) => {
-        if (cfg) {
-          setPricingConfig((prev) => ({
-            ...prev,
-            defaultPublicRate: cfg.defaultPublicRate ?? 150,
-            defaultFamilyBaseRate: cfg.defaultFamilyBaseRate ?? 1500,
-            familyBaseGuests: cfg.familyBaseGuests ?? 12,
-            familyExtraRate: cfg.familyExtraRate ?? 100,
-            familyAdvanceAmount: cfg.familyAdvanceAmount ?? 750,
-            maxCapacity: cfg.maxCapacity ?? 25,
-            publicEndHour: cfg.publicEndHour ?? 16,
-            openHour: cfg.openHour ?? 9,
-            closeHour: cfg.closeHour ?? 23,
-            poolName: cfg.poolName || prev.poolName,
-            address: cfg.address || prev.address,
-            phone: cfg.contactPhone || cfg.phone || prev.phone,
-          }));
+      .then((me) => {
+        if (me?.user?.role) setUserRole(me.user.role);
+        if (Array.isArray(me?.user?.permissions)) {
+          setUserPermissionsJson(
+            me.user.permissions.length > 0 ? JSON.stringify(me.user.permissions) : null
+          );
         }
       })
-      .catch((err) => console.error("Error loading pool config", err));
+      .catch(() => {});
+
+    fetch("/api/pool-config")
+      .then(async (res) => {
+        const cfg = await res.json().catch(() => ({}));
+        if (!res.ok || !cfg || cfg.error || typeof cfg.defaultPublicRate !== "number") {
+          throw new Error(cfg?.error || "Live pool pricing settings are unavailable.");
+        }
+        setPricingConfig((prev) => ({
+          ...prev,
+          defaultPublicRate: cfg.defaultPublicRate,
+          defaultFamilyBaseRate: cfg.defaultFamilyBaseRate,
+          familyBaseGuests: cfg.familyBaseGuests,
+          familyExtraRate: cfg.familyExtraRate,
+          familyAdvanceAmount: cfg.familyAdvanceAmount,
+          maxCapacity: cfg.maxCapacity,
+          publicEndHour: cfg.publicEndHour,
+          openHour: cfg.openHour,
+          closeHour: cfg.closeHour,
+          poolName: cfg.poolName || prev.poolName,
+          address: cfg.address || prev.address,
+          phone: cfg.contactPhone || cfg.phone || prev.phone,
+        }));
+        setConfigLoaded(true);
+      })
+      .catch((err: any) => {
+        setConfigError(err?.message || "Could not load live pool pricing config.");
+        setConfigLoaded(false);
+      });
   }, [isOpen, defaultBookingType, defaultSlot, defaultDate, todayStr]);
 
   // Fetch slots availability when date or bookingType changes
@@ -297,22 +327,36 @@ export default function StaffBookingModal({
     return list;
   }, [bookingType, pricingConfig, daySlots]);
 
-  // Auto-select first available slot if currently selected slot is invalid
+  // Auto-select first future available slot if currently selected slot is invalid or past
   useEffect(() => {
     if (slotList.length > 0) {
+      const currentIstHr = getPoolHour();
+      const isFutureSlot = (key: string) =>
+        selectedDate > todayStr || parseInt(key.split(":")[0], 10) > currentIstHr;
+
       const currentSelectedData = daySlots[selectedSlot];
       const isCurrentValid =
         slotList.some((s) => s.key === selectedSlot) &&
-        currentSelectedData?.status === "AVAILABLE";
+        isFutureSlot(selectedSlot) &&
+        (!currentSelectedData || currentSelectedData.status === "AVAILABLE");
 
       if (!isCurrentValid) {
-        const firstAvailable = slotList.find((s) => s.info.status === "AVAILABLE");
+        const firstAvailable = slotList.find(
+          (s) => s.info.status === "AVAILABLE" && isFutureSlot(s.key)
+        );
         if (firstAvailable) {
           setSelectedSlot(firstAvailable.key);
         }
       }
     }
-  }, [slotList, daySlots, selectedSlot]);
+  }, [slotList, daySlots, selectedSlot, selectedDate, todayStr]);
+
+  const canOverrideAdvance =
+    hasPermission(userRole, userPermissionsJson, PERMISSIONS.BOOKINGS_EDIT) ||
+    hasPermission(userRole, userPermissionsJson, PERMISSIONS.PAYMENTS_CREATE);
+  const minimumRequiredAdvance = Math.min(pricing.totalPrice, pricing.suggestedAdvance);
+  const isBelowMinimumAdvance =
+    configLoaded && advanceAmount < Math.max(0, minimumRequiredAdvance - 0.01);
 
   if (!isOpen) return null;
 
@@ -320,6 +364,18 @@ export default function StaffBookingModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+
+    if (!configLoaded || configError) {
+      setErrorMsg(configError || "Pool pricing is still loading. Please wait or retry.");
+      return;
+    }
+
+    const curIstHr = getPoolHour();
+    const selStartHr = parseInt(selectedSlot.split(":")[0], 10);
+    if (selectedDate < todayStr || (selectedDate === todayStr && selStartHr <= curIstHr)) {
+      setErrorMsg("Cannot create a booking for a past date or slot that has already started.");
+      return;
+    }
 
     // Validations
     if (!customerName.trim()) {
@@ -355,6 +411,18 @@ export default function StaffBookingModal({
       setErrorMsg(`Initial payment must be between ₹0 and ₹${pricing.totalPrice}.`);
       return;
     }
+    if (isBelowMinimumAdvance) {
+      if (!canOverrideAdvance) {
+        setErrorMsg(
+          `Minimum advance of ₹${minimumRequiredAdvance} is required. You lack override permission for Pay-later/lower advance.`
+        );
+        return;
+      }
+      if (overrideAdvanceReason.trim().length < 3) {
+        setErrorMsg("Please provide a brief reason (min 3 characters) for Pay-later / reduced advance override.");
+        return;
+      }
+    }
 
     setSubmitting(true);
     try {
@@ -371,6 +439,7 @@ export default function StaffBookingModal({
         isStaffCreated: true,
         paymentMethod,
         initialAmount: Number(advanceAmount),
+        overrideAdvanceReason: isBelowMinimumAdvance ? overrideAdvanceReason.trim() : undefined,
       };
 
       const res = await fetch("/api/bookings/create", {
@@ -647,6 +716,16 @@ export default function StaffBookingModal({
 
             {/* Form */}
             <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4 text-xs max-h-[80vh] overflow-y-auto">
+              {configError && (
+                <div className="p-3.5 bg-rose-50 text-rose-800 text-xs rounded-2xl border border-rose-200 font-semibold">
+                  {configError}
+                </div>
+              )}
+              {!configLoaded && !configError && (
+                <div className="p-4 rounded-2xl bg-slate-100 animate-pulse text-xs text-slate-500 font-medium">
+                  Loading live pool pricing &amp; operating hours...
+                </div>
+              )}
               {errorMsg && (
                 <div className="p-3.5 bg-rose-50 text-rose-700 text-xs rounded-2xl flex items-start gap-2 border border-rose-200">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -752,6 +831,7 @@ export default function StaffBookingModal({
                   <input
                     type="date"
                     required
+                    min={todayStr}
                     value={selectedDate}
                     onChange={(e) => setSelectedDate(e.target.value)}
                     className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200/80 rounded-2xl font-bold text-slate-800 text-xs focus:bg-white focus:ring-2 focus:ring-[#1D68BD]/20 transition"
@@ -994,23 +1074,42 @@ export default function StaffBookingModal({
                       type="button"
                       onClick={() => {
                         setPaymentMode("MIN");
+                        setOverrideAdvanceReason("");
                         setAdvanceAmount(Math.min(pricing.totalPrice, pricing.suggestedAdvance));
                       }}
                       className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
                     >
                       Min Advance (₹{pricing.suggestedAdvance})
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPaymentMode("CUSTOM");
-                        setAdvanceAmount(0);
-                      }}
-                      className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
-                    >
-                      ₹0 (Pay Later)
-                    </button>
+                    {canOverrideAdvance && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPaymentMode("CUSTOM");
+                          setAdvanceAmount(0);
+                        }}
+                        className="px-2 py-0.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-xs font-bold text-amber-800 border border-amber-200"
+                      >
+                        ₹0 (Pay Later)
+                      </button>
+                    )}
                   </div>
+                  {isBelowMinimumAdvance && (
+                    <div className="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 space-y-1">
+                      <label className="block text-[11px] font-bold text-amber-900">
+                        Pay-Later / Advance Override Reason *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        minLength={3}
+                        placeholder="e.g. Regular customer arriving in 30 mins / owner approval"
+                        value={overrideAdvanceReason}
+                        onChange={(e) => setOverrideAdvanceReason(e.target.value)}
+                        className="w-full px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-medium text-slate-900"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -1068,10 +1167,12 @@ export default function StaffBookingModal({
                     <input
                       type="tel"
                       required
+                      inputMode="numeric"
+                      maxLength={12}
                       placeholder="10-digit mobile number *"
                       value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-[#1D68BD]/20 transition"
+                      onChange={(e) => setCustomerPhone(sanitizeIndianPhoneInput(e.target.value))}
+                      className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-[#1D68BD]/20 transition tabular-nums"
                     />
                     <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
                   </div>
@@ -1110,7 +1211,7 @@ export default function StaffBookingModal({
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting || !!slotConflict || maxGuestsForSelection < 1}
+                  disabled={!configLoaded || !!configError || submitting || !!slotConflict || maxGuestsForSelection < 1}
                   className="px-6 py-2.5 rounded-2xl bg-[#1D68BD] hover:bg-[#155299] active:scale-95 text-white font-bold shadow-md shadow-blue-700/20 transition flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submitting ? (

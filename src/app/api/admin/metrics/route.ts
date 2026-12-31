@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { POOL_SETTING_CORE_SELECT, prisma } from "@/lib/prisma";
 import {
   getPoolDate,
@@ -20,6 +21,7 @@ import {
   calculatePrivateOverstay,
   resolvePricingConfig,
 } from "@/lib/pricing";
+import { maybeSweepExpiredConfirmedBookings } from "@/lib/booking-sweep";
 
 export const dynamic = "force-dynamic";
 
@@ -28,8 +30,20 @@ export async function GET() {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const canViewMetrics =
+    hasPermission(user.role, user.permissions, PERMISSIONS.BOOKINGS_VIEW) ||
+    hasPermission(user.role, user.permissions, PERMISSIONS.WALKIN_MANAGE) ||
+    hasPermission(user.role, user.permissions, PERMISSIONS.REPORTS_VIEW) ||
+    hasPermission(user.role, user.permissions, PERMISSIONS.MAINTENANCE_VIEW);
+  if (!canViewMetrics) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  const canViewFinance =
+    hasPermission(user.role, user.permissions, PERMISSIONS.PAYMENTS_VIEW) ||
+    hasPermission(user.role, user.permissions, PERMISSIONS.REPORTS_VIEW);
 
   const now = new Date();
+  await maybeSweepExpiredConfirmedBookings(now);
   const todayStr = getPoolDate(now);
   const currentTimeStr = getPoolTime(now);
   const currentHour = getPoolHour(now);
@@ -105,10 +119,10 @@ export async function GET() {
   const prevMonthStart = new Date(`${prevYear}-${prevMonth}-01T00:00:00+05:30`);
   const prevMonthEnd = new Date(monthStart.getTime() - 1);
 
-  // 4. Today's Active Bookings & Holds (exclude cancelled from live counts & schedule)
+  // 4. Today's Active Bookings & Holds (exclude cancelled and test records)
   const [allTodayBookings, todayActiveHolds] = await Promise.all([
     prisma.booking.findMany({
-      where: { bookingDate: todayStr },
+      where: { bookingDate: todayStr, isTest: false },
       include: {
         addonOrders: true,
         payments: {
@@ -150,7 +164,7 @@ export async function GET() {
   }
 
   const yesterdayBookingsCount = await prisma.booking.count({
-    where: { bookingDate: yesterdayStr, status: { not: "CANCELLED" } },
+    where: { bookingDate: yesterdayStr, status: { not: "CANCELLED" }, isTest: false },
   });
   const bookingsDiff = todayBookings.length - yesterdayBookingsCount;
   const bookingsTrendText =
@@ -200,7 +214,7 @@ export async function GET() {
   );
   const { startOfDay: fourteenDaysStart } = getPoolDayBounds(fourteenDaysAgoStr);
 
-  const [monthlyPayments, trendPayments, prevMonthlyPayments] = await Promise.all([
+  const [rawMonthlyPayments, rawTrendPayments, rawPrevMonthlyPayments] = await Promise.all([
     prisma.payment.findMany({
       where: {
         createdAt: { gte: monthStart },
@@ -213,15 +227,23 @@ export async function GET() {
         createdAt: { gte: fourteenDaysStart, lte: todayEnd },
         status: "SUCCESS",
       },
-      include: { booking: true },
+      include: { booking: true, walkIn: true },
     }),
     prisma.payment.findMany({
       where: {
         createdAt: { gte: prevMonthStart, lte: prevMonthEnd },
         status: "SUCCESS",
       },
+      include: {
+        booking: { select: { isTest: true } },
+        walkIn: { select: { isTest: true } },
+      },
     }),
   ]);
+
+  const monthlyPayments = rawMonthlyPayments.filter((p) => !p.booking?.isTest && !p.walkIn?.isTest);
+  const trendPayments = rawTrendPayments.filter((p) => !p.booking?.isTest && !p.walkIn?.isTest);
+  const prevMonthlyPayments = rawPrevMonthlyPayments.filter((p) => !p.booking?.isTest && !p.walkIn?.isTest);
 
   const monthlyRevenue = monthlyPayments.reduce((s, p) => s + p.amount, 0);
   const prevMonthlyRevenue = prevMonthlyPayments.reduce((s, p) => s + p.amount, 0);
@@ -235,21 +257,40 @@ export async function GET() {
     monthlyTrendText = `↑ +100% vs last month`;
   }
 
-  // 7. Outstanding Balances
-  const activeBookingsWithBalance = await prisma.booking.findMany({
-    where: { status: "CONFIRMED", balanceAmount: { gt: 0 } },
+  // 7. Outstanding Balances — split Upcoming vs Overdue / No-Show
+  const openBalanceBookings = await prisma.booking.findMany({
+    where: {
+      isTest: false,
+      balanceAmount: { gt: 0 },
+      status: { in: ["CONFIRMED", "NO_SHOW"] },
+    },
+    orderBy: [{ bookingDate: "asc" }, { startTime: "asc" }],
   });
-  const totalOutstanding = activeBookingsWithBalance.reduce(
-    (s, b) => s + b.balanceAmount,
-    0
-  );
-  const outstandingBookingsCount = activeBookingsWithBalance.length;
+
+  const isBalanceOverdueOrNoShow = (b: {
+    status: string;
+    bookingDate: string;
+    endTime: string;
+  }) =>
+    b.status === "NO_SHOW" ||
+    b.bookingDate < todayStr ||
+    (b.bookingDate === todayStr && b.endTime <= currentTimeStr);
+
+  const upcomingBalanceBookings = openBalanceBookings.filter((b) => !isBalanceOverdueOrNoShow(b));
+  const overdueBalanceBookings = openBalanceBookings.filter((b) => isBalanceOverdueOrNoShow(b));
+
+  const upcomingOutstanding =
+    Math.round(upcomingBalanceBookings.reduce((s, b) => s + b.balanceAmount, 0) * 100) / 100;
+  const overdueOutstanding =
+    Math.round(overdueBalanceBookings.reduce((s, b) => s + b.balanceAmount, 0) * 100) / 100;
+  const totalOutstanding = Math.round((upcomingOutstanding + overdueOutstanding) * 100) / 100;
+  const outstandingBookingsCount = openBalanceBookings.length;
 
   // 8. Live Pool Occupancy (exclude CHECKED_OUT; preserve today's physical walk-ins & active members)
   await closeStalePreviousDayWalkIns(prisma, now);
   const [activeWalkIns, activeMemberCheckIns] = await Promise.all([
     prisma.walkIn.findMany({
-      where: { status: "ACTIVE" },
+      where: { status: "ACTIVE", isTest: false },
       include: { addonOrders: true },
     }),
     prisma.memberCheckIn.findMany({
@@ -384,6 +425,14 @@ export async function GET() {
     orderBy: { createdAt: "desc" },
   });
   const latestWaterReading = todayWaterReadings[0] || null;
+  const lastRecordedWaterReading =
+    latestWaterReading ||
+    (await prisma.waterReading.findFirst({
+      orderBy: { createdAt: "desc" },
+    }));
+  const lastWaterLoggedLabel = lastRecordedWaterReading
+    ? `${formatPoolDate(lastRecordedWaterReading.date)} ${lastRecordedWaterReading.time}`
+    : null;
 
   const todayChecklists = await prisma.maintenanceChecklist.findMany({
     where: { date: todayStr },
@@ -431,18 +480,22 @@ export async function GET() {
         : "Not logged today",
     },
     chlorine: {
-      value: latestWaterReading ? `${latestWaterReading.chlorinePpm} ppm` : "Pending",
+      value: latestWaterReading ? `${latestWaterReading.chlorinePpm} ppm` : "Overdue",
       text: latestWaterReading
-        ? `${chlorineOk ? "Normal" : "Alert"} (${latestWaterReading.chlorinePpm} ppm)`
-        : "Not tested today",
-      ok: chlorineOk,
+        ? `${chlorineOk ? "Normal" : "Alert"} (${latestWaterReading.chlorinePpm} ppm · ${latestWaterReading.time})`
+        : lastWaterLoggedLabel
+        ? `Overdue — last logged ${lastWaterLoggedLabel}`
+        : "Overdue — never logged",
+      ok: Boolean(latestWaterReading && chlorineOk),
     },
     ph: {
-      value: latestWaterReading ? `${latestWaterReading.phLevel}` : "Pending",
+      value: latestWaterReading ? `${latestWaterReading.phLevel}` : "Overdue",
       text: latestWaterReading
-        ? `${phOk ? "Normal" : "Alert"} (${latestWaterReading.phLevel})`
-        : "Not tested today",
-      ok: phOk,
+        ? `${phOk ? "Normal" : "Alert"} (${latestWaterReading.phLevel} · ${latestWaterReading.time})`
+        : lastWaterLoggedLabel
+        ? `Overdue — last logged ${lastWaterLoggedLabel}`
+        : "Overdue — never logged",
+      ok: Boolean(latestWaterReading && phOk),
     },
     filterPump: {
       status: latestChecklist ? (latestChecklist.filtersChecked ? "OK" : "Attention") : "Pending",
@@ -499,13 +552,14 @@ export async function GET() {
   const familyPercentage = totalBookingsCount > 0 ? 100 - publicPercentage : 0;
 
   // 13. Recent Activity Feed
-  const [recentPayments, recentWalkIns, recentAuditLogs] = await Promise.all([
+  const [rawRecentPayments, recentWalkIns, recentAuditLogs] = await Promise.all([
     prisma.payment.findMany({
-      take: 4,
+      take: 8,
       orderBy: { createdAt: "desc" },
       include: { booking: true, walkIn: true },
     }),
     prisma.walkIn.findMany({
+      where: { isTest: false },
       take: 3,
       orderBy: { createdAt: "desc" },
     }),
@@ -514,6 +568,9 @@ export async function GET() {
       orderBy: { createdAt: "desc" },
     }),
   ]);
+  const recentPayments = rawRecentPayments
+    .filter((p) => !p.booking?.isTest && !p.walkIn?.isTest)
+    .slice(0, 4);
 
   const formattedActivities: any[] = [];
   for (const p of recentPayments) {
@@ -826,20 +883,23 @@ export async function GET() {
     };
   }
 
-  // 17. Pending Balances List (all active confirmed bookings with pending balance)
-  const pendingBalancesList = todayBookings
-    .filter((b) => b.balanceAmount > 0 && b.status === "CONFIRMED")
-    .map((b) => ({
-      id: b.id,
-      customerName: b.customerName,
-      customerPhone: b.customerPhone,
-      guestCount: b.guestCount,
-      slotTime: `${b.startTime} – ${b.endTime}`,
-      totalAmount: b.totalAmount,
-      advancePaid: b.totalPaid,
-      balanceDue: b.balanceAmount,
-      checkInStatus: b.checkInStatus,
-    }));
+  // 17. Pending Balances List (split Upcoming vs Overdue/No-Show across active & past balances)
+  const pendingBalancesList = openBalanceBookings.map((b) => ({
+    id: b.id,
+    customerName: b.customerName,
+    customerPhone: b.customerPhone,
+    guestCount: b.guestCount,
+    bookingDate: b.bookingDate,
+    startTime: b.startTime,
+    endTime: b.endTime,
+    slotTime: `${b.startTime} – ${b.endTime}`,
+    totalAmount: b.totalAmount,
+    advancePaid: b.totalPaid,
+    balanceDue: b.balanceAmount,
+    status: b.status,
+    checkInStatus: b.checkInStatus,
+    bucket: isBalanceOverdueOrNoShow(b) ? "OVERDUE_NO_SHOW" : "UPCOMING",
+  }));
 
   // 18. Hourly Occupancy Timeline Data
   const totalTimelineSlots = Math.max(1, closeHour - openHour);
@@ -884,11 +944,17 @@ export async function GET() {
     metrics: {
       todayBookingsCount: todayBookings.length,
       bookingsTrendText,
-      todayCollections,
-      collectionsTrendText,
-      monthlyRevenue,
-      monthlyTrendText,
-      totalOutstanding,
+      todayCollections: canViewFinance
+        ? todayCollections
+        : { cash: 0, upi: 0, gateway: 0, total: 0, grossCash: 0, grossUpi: 0, cashRefunds: 0, upiRefunds: 0 },
+      collectionsTrendText: canViewFinance ? collectionsTrendText : "Restricted",
+      monthlyRevenue: canViewFinance ? monthlyRevenue : 0,
+      monthlyTrendText: canViewFinance ? monthlyTrendText : "Restricted",
+      totalOutstanding: canViewFinance ? totalOutstanding : 0,
+      upcomingOutstanding: canViewFinance ? upcomingOutstanding : 0,
+      upcomingBalancesCount: upcomingBalanceBookings.length,
+      overdueOutstanding: canViewFinance ? overdueOutstanding : 0,
+      overdueBalancesCount: overdueBalanceBookings.length,
       outstandingBookingsCount,
       liveOccupancy: {
         current: currentTotalSwimmers,
@@ -904,7 +970,7 @@ export async function GET() {
       familySlotStatuses: allSlotStatuses,
       publicSlotStatuses: allSlotStatuses,
       maintenanceStatus,
-      revenueBars,
+      revenueBars: canViewFinance ? revenueBars : [],
       bookingsByType: {
         publicCount: publicBookings.length,
         familyCount: familyBookings.length,
@@ -912,9 +978,12 @@ export async function GET() {
         publicPercentage,
         familyPercentage,
       },
-      recentActivities: formattedActivities.slice(0, 5),
+      recentActivities: (canViewFinance
+        ? formattedActivities
+        : formattedActivities.filter((a) => a.type !== "PAYMENT")
+      ).slice(0, 5),
       pendingCancellationsCount: pendingCancellations.length,
-      pendingRefundsCount: pendingRefunds.length,
+      pendingRefundsCount: canViewFinance ? pendingRefunds.length : 0,
       publicGauge: {
         currentSwimmers: currentPublicSwimmers,
         maxCapacity,
@@ -923,17 +992,19 @@ export async function GET() {
         onlineBookingsCount: ongoingPublicGuests,
         walkInsCount: activeWalkInGuests,
         memberSwimmersCount: activeMemberGuests,
-        todayCash: todayCollections.cash,
-        todayUpi: todayCollections.upi,
-        todayTotal: todayCollections.total,
-        grossCash: todayCollections.grossCash,
-        grossUpi: todayCollections.grossUpi,
-        cashOutflows: todayCollections.cashRefunds,
-        upiOutflows: todayCollections.upiRefunds,
+        todayCash: canViewFinance ? todayCollections.cash : 0,
+        todayUpi: canViewFinance ? todayCollections.upi : 0,
+        todayTotal: canViewFinance ? todayCollections.total : 0,
+        grossCash: canViewFinance ? todayCollections.grossCash : 0,
+        grossUpi: canViewFinance ? todayCollections.grossUpi : 0,
+        cashOutflows: canViewFinance ? todayCollections.cashRefunds : 0,
+        upiOutflows: canViewFinance ? todayCollections.upiRefunds : 0,
       },
       privateModeStatus: privateModeData,
       waterSafety: {
         latestReading: latestWaterReading,
+        lastRecordedReading: lastRecordedWaterReading,
+        lastLoggedLabel: lastWaterLoggedLabel,
         todayReadingsCount: todayWaterReadings.length,
         isLogDue: waterLogDue,
         outOfRangeAlert,

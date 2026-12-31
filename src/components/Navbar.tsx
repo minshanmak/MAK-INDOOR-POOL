@@ -171,7 +171,7 @@ export default function Navbar() {
   return (
     <header className="fixed top-3.5 sm:top-5 inset-x-0 z-50 flex flex-col items-center px-2.5 sm:px-4 pointer-events-none">
       {/* Haven-Style Unified Floating Island Capsule */}
-      <div className="pointer-events-auto flex items-center justify-between gap-2.5 sm:gap-6 lg:gap-8 px-3 sm:px-5 py-1.5 sm:py-2 rounded-full transition-all duration-300 max-w-full sm:max-w-fit w-auto text-slate-900 bg-white/95 backdrop-blur-xl border border-white/90 shadow-[0_6px_28px_rgba(0,0,0,0.08),0_1px_3px_rgba(0,0,0,0.04)]">
+      <div className="pointer-events-auto flex items-center justify-between gap-2.5 sm:gap-6 lg:gap-8 px-3 sm:px-5 py-1.5 sm:py-2 rounded-full transition-all duration-300 max-w-full sm:max-w-fit w-auto text-slate-900 bg-white border border-slate-200/90 shadow-[0_6px_28px_rgba(0,0,0,0.12),0_1px_3px_rgba(0,0,0,0.06)]">
         {/* 1. Brand Logo inside the floating island */}
         <Link
           href="/"
@@ -279,9 +279,9 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* Mobile & Tablet Glass Dropdown (Anchored directly under the floating island) */}
+      {/* Mobile & Tablet Opaque Drawer (Anchored cleanly under the floating island) */}
       {mobileMenuOpen && (
-        <div className="pointer-events-auto mt-2 w-full max-w-xs lg:hidden rounded-3xl bg-white/95 backdrop-blur-3xl border border-white/90 shadow-[0_16px_40px_rgba(0,0,0,0.15)] p-3 space-y-2 transition-all">
+        <div className="pointer-events-auto mt-2 w-full max-w-xs lg:hidden rounded-3xl bg-white border border-slate-200 shadow-[0_20px_50px_rgba(6,20,38,0.28)] p-3.5 space-y-2 transition-all">
           <nav className="flex flex-col space-y-0.5">
             {navItems.map((item) => {
               const isActive = pathname === "/" && activeSection === item.id;

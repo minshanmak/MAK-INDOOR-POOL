@@ -18,6 +18,11 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const search = searchParams.get("search") || "";
+    const rawPage = Number(searchParams.get("page") || "1");
+    const rawLimit = Number(searchParams.get("limit") || "50");
+    const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+    const limit =
+      Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(200, Math.floor(rawLimit)) : 50;
 
     const [dbCustomers, bookings] = await Promise.all([
       prisma.customer.findMany({
@@ -107,7 +112,19 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({ customers });
+    const total = customers.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, totalPages);
+    const start = (safePage - 1) * limit;
+    const pagedCustomers = customers.slice(start, start + limit);
+
+    return NextResponse.json({
+      customers: pagedCustomers,
+      total,
+      page: safePage,
+      limit,
+      totalPages,
+    });
   } catch (err: any) {
     console.error("Customers API error", err);
     return NextResponse.json(
@@ -208,7 +225,7 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     console.error("Create customer error:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to create customer profile." },
+      { error: "Failed to create customer profile." },
       { status: 500 }
     );
   }
@@ -295,7 +312,7 @@ export async function PATCH(req: NextRequest) {
   } catch (err: any) {
     console.error("Update customer error:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to update customer profile." },
+      { error: "Failed to update customer profile." },
       { status: 500 }
     );
   }

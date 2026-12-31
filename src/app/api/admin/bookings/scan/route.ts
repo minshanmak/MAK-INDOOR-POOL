@@ -11,6 +11,7 @@ import {
   computeValidatedAddonLines,
   persistAddonOrdersAndPayments,
 } from "@/lib/counter-addons";
+import { getSafeClientError } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -235,7 +236,7 @@ export async function POST(req: NextRequest) {
       });
     } catch (err: any) {
       return NextResponse.json(
-        { error: err.message || "Failed to admit member pass." },
+        { error: getSafeClientError(err, "Failed to admit member pass.") },
         { status: 400 }
       );
     }
@@ -258,7 +259,7 @@ export async function POST(req: NextRequest) {
     computedAddons = await computeValidatedAddonLines(addons);
   } catch (err: any) {
     return NextResponse.json(
-      { error: err.message || "Invalid counter add-on selection." },
+      { error: getSafeClientError(err, "Invalid counter add-on selection.") },
       { status: 400 }
     );
   }
@@ -507,7 +508,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (err: any) {
     return NextResponse.json(
-      { error: err.message || "Failed to admit booking." },
+      { error: getSafeClientError(err, "Failed to admit booking.") },
       { status: 400 }
     );
   }

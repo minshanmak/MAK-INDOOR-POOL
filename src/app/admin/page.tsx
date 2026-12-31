@@ -182,7 +182,7 @@ export default function AdminOverviewPage() {
           {
             label: "Pending balances",
             value: currency(metrics?.totalOutstanding),
-            detail: `${metrics?.outstandingBookingsCount ?? 0} bookings due`,
+            detail: `${metrics?.upcomingBalancesCount ?? 0} upcoming (₹${(metrics?.upcomingOutstanding ?? 0).toLocaleString("en-IN")}) · ${metrics?.overdueBalancesCount ?? 0} overdue/no-show (₹${(metrics?.overdueOutstanding ?? 0).toLocaleString("en-IN")})`,
             href: "/admin/operations",
             icon: Wallet,
             color: "apricot",

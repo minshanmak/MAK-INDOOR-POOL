@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import { X, Clock, Calendar, Users, AlertCircle, CheckCircle2, Trash2, RefreshCw } from "lucide-react";
-import { formatSlotTime, getPoolDate } from "@/lib/timezone";
+import { formatPoolTime, formatSlotTime, getPoolDate, getPoolHour, getPoolTime } from "@/lib/timezone";
 
 interface SlotHoldModalProps {
   isOpen: boolean;
@@ -23,8 +23,14 @@ export default function SlotHoldModal({
 }: SlotHoldModalProps) {
   const [bookingType, setBookingType] = useState<"PUBLIC" | "FAMILY">("FAMILY");
   const [date, setDate] = useState<string>(getPoolDate());
-  const [startTime, setStartTime] = useState<string>("16:00");
-  const [endTime, setEndTime] = useState<string>("17:00");
+  const [startTime, setStartTime] = useState<string>(() => {
+    const nextH = Math.min(22, Math.max(9, getPoolHour() + 1));
+    return `${String(nextH).padStart(2, "0")}:00`;
+  });
+  const [endTime, setEndTime] = useState<string>(() => {
+    const nextH = Math.min(22, Math.max(9, getPoolHour() + 1));
+    return `${String(Math.min(23, nextH + 1)).padStart(2, "0")}:00`;
+  });
   const [guestCount, setGuestCount] = useState<number>(Math.min(8, maxCapacity));
   const [callerName, setCallerName] = useState<string>("");
   const [loading, setLoading] = useState(false);
@@ -51,14 +57,16 @@ export default function SlotHoldModal({
 
   useEffect(() => {
     if (isOpen) {
+      const todayIst = getPoolDate();
+      const nextH = Math.min(22, Math.max(9, getPoolHour() + 1));
       setHoldSuccess(null);
       setErrorMsg(null);
       setBookingType("FAMILY");
-      setStartTime("16:00");
-      setEndTime("17:00");
+      setStartTime(`${String(nextH).padStart(2, "0")}:00`);
+      setEndTime(`${String(Math.min(23, nextH + 1)).padStart(2, "0")}:00`);
       setGuestCount(Math.min(8, maxCapacity));
       setCallerName("");
-      setDate(getPoolDate());
+      setDate(todayIst);
       fetchActiveHolds();
     }
   }, [isOpen, maxCapacity, fetchActiveHolds]);
@@ -69,6 +77,14 @@ export default function SlotHoldModal({
     e.preventDefault();
     setLoading(true);
     setErrorMsg(null);
+
+    const todayIst = getPoolDate();
+    const nowTimeIst = getPoolTime();
+    if (date < todayIst || (date === todayIst && startTime <= nowTimeIst)) {
+      setLoading(false);
+      setErrorMsg("Cannot reserve a slot that has already started or passed (IST). Choose a future slot.");
+      return;
+    }
 
     try {
       const res = await fetch("/api/bookings/hold", {
@@ -156,7 +172,7 @@ export default function SlotHoldModal({
               </h4>
               <p className="text-xs text-slate-500 mt-1">
                 The slot has been blocked across the system until{" "}
-                <strong>{new Date(holdSuccess.expiresAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</strong>.
+                <strong>{formatPoolTime(holdSuccess.expiresAt, true)}</strong>.
               </p>
               {holdSuccess.holdToken && (
                 <div className="mt-3 p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
@@ -326,7 +342,7 @@ export default function SlotHoldModal({
                     </div>
                     <div className="text-xs text-slate-500">
                       {hold.date} &bull; {formatSlotTime(hold.startTime)} – {formatSlotTime(hold.endTime)} &bull; Expires{" "}
-                      {new Date(hold.expiresAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
+                      {formatPoolTime(hold.expiresAt, true)}
                     </div>
                   </div>
                   <button

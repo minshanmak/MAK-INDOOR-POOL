@@ -8,9 +8,8 @@ import {
   MapPin,
   MessageCircle,
   Mail,
+  Clock,
   Instagram,
-  Youtube,
-  Facebook,
 } from "lucide-react";
 import MakLogo from "@/components/MakLogo";
 import {
@@ -22,12 +21,13 @@ import {
 export default function Footer() {
   const pathname = usePathname();
   const [branding, setBranding] = useState(DEFAULT_FACILITY_BRANDING);
+  const [hours, setHours] = useState<{ openHour: number; publicEndHour: number; closeHour: number } | null>(null);
   const isHiddenRoute = pathname.startsWith("/admin") || pathname === "/book";
 
   useEffect(() => {
     if (isHiddenRoute) return;
     fetch("/api/pool-config")
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then((cfg) => {
         if (cfg && !cfg.error) {
           setBranding({
@@ -36,10 +36,24 @@ export default function Footer() {
             contactPhone: cfg.contactPhone || DEFAULT_FACILITY_BRANDING.contactPhone,
             contactEmail: cfg.contactEmail || DEFAULT_FACILITY_BRANDING.contactEmail,
           });
+          if (typeof cfg.openHour === "number" && typeof cfg.publicEndHour === "number" && typeof cfg.closeHour === "number") {
+            setHours({
+              openHour: cfg.openHour,
+              publicEndHour: cfg.publicEndHour,
+              closeHour: cfg.closeHour,
+            });
+          }
         }
       })
       .catch(() => {});
   }, [isHiddenRoute]);
+
+  const fmtHr = (h: number) => {
+    const norm = ((h % 24) + 24) % 24;
+    const p = norm >= 12 ? "PM" : "AM";
+    const h12 = norm % 12 === 0 ? 12 : norm % 12;
+    return `${h12}:00 ${p}`;
+  };
 
   // Do not render public footer on admin management pages or booking page
   if (isHiddenRoute) {
@@ -137,6 +151,16 @@ export default function Footer() {
                   Contact
                 </a>
               </li>
+              <li>
+                <Link href="/terms" className="hover:text-white transition-colors">
+                  Terms &amp; Conditions
+                </Link>
+              </li>
+              <li>
+                <Link href="/privacy" className="hover:text-white transition-colors">
+                  Privacy Policy
+                </Link>
+              </li>
             </ul>
           </div>
 
@@ -154,6 +178,16 @@ export default function Footer() {
                 <MapPin className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
                 <span>{branding.address}</span>
               </li>
+              {hours && (
+                <li className="flex items-start gap-2">
+                  <Clock className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
+                  <span>
+                    Public: {fmtHr(hours.openHour)} – {fmtHr(hours.publicEndHour)}
+                    <br />
+                    Family: {fmtHr(hours.openHour)} – {fmtHr(hours.closeHour)}
+                  </span>
+                </li>
+              )}
               {branding.contactEmail && (
                 <li className="flex items-center gap-2">
                   <Mail className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
@@ -179,48 +213,32 @@ export default function Footer() {
           {/* Column 5: Follow Us */}
           <div className="col-span-2 sm:col-span-1 space-y-3">
             <h4 className="text-white font-bold text-sm tracking-tight">Follow Us</h4>
-            <div className="flex items-center gap-3 pt-1">
+            <div className="pt-1">
               <a
-                href="https://instagram.com"
+                href="https://instagram.com/makpool.moonniyur"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition active:scale-95"
-                aria-label="Instagram"
+                className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition active:scale-95"
+                aria-label="Instagram @makpool.moonniyur"
               >
-                <Instagram className="w-4 h-4" />
-              </a>
-              <a
-                href="https://youtube.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition active:scale-95"
-                aria-label="YouTube"
-              >
-                <Youtube className="w-4 h-4" />
-              </a>
-              <a
-                href="https://facebook.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition active:scale-95"
-                aria-label="Facebook"
-              >
-                <Facebook className="w-4 h-4" />
+                <Instagram className="w-4 h-4 shrink-0" />
+                <span className="text-xs font-semibold">@makpool.moonniyur</span>
               </a>
             </div>
           </div>
         </div>
 
-        {/* Bottom Bar: Copyright & MishGa Attribution */}
+        {/* Bottom Bar: Copyright & Legal */}
         <div className="mt-10 sm:mt-12 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-400 text-center sm:text-left">
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
             <p>© {new Date().getFullYear()} {branding.poolName}. All rights reserved.</p>
             <span>•</span>
-            <Link
-              href="/admin/login"
-              className="text-slate-400 hover:text-white transition-colors"
-            >
-              Staff Portal
+            <Link href="/terms" className="text-slate-400 hover:text-white transition-colors">
+              Terms
+            </Link>
+            <span>•</span>
+            <Link href="/privacy" className="text-slate-400 hover:text-white transition-colors">
+              Privacy
             </Link>
           </div>
           <p>

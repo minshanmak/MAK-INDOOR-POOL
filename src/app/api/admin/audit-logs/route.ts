@@ -130,7 +130,7 @@ export async function GET(req: NextRequest) {
   } catch (err: any) {
     console.error("Error loading audit logs:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to load audit logs" },
+      { error: "Failed to load audit logs." },
       { status: 500 }
     );
   }

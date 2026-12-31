@@ -11,6 +11,7 @@ const BookingPassCard = dynamic(() => import("@/components/BookingPassCard"), {
   ),
 });
 import Link from "next/link";
+import { sanitizeIndianPhoneInput } from "@/lib/phone";
 import PhoneEmailButton, {
   PHONE_EMAIL_CLIENT_ID,
   openPhoneEmailPopup,
@@ -75,7 +76,7 @@ function BookingContent() {
 
   const [bookingType, setBookingType] = useState<"PUBLIC" | "FAMILY">(initialType);
   const [date, setDate] = useState<string>("");
-  const [startTime, setStartTime] = useState<string>("16:00");
+  const [startTime, setStartTime] = useState<string>(initialType === "FAMILY" ? "16:00" : "10:00");
   const [durationHours, setDurationHours] = useState<number>(
     Number.isInteger(paramHours) && paramHours >= 1 && paramHours <= 4 ? paramHours : 1
   );
@@ -354,15 +355,17 @@ function BookingContent() {
   const [holdExpiresAt, setHoldExpiresAt] = useState<Date | null>(null);
   const [holdTtlMinutes, setHoldTtlMinutes] = useState<number>(15);
   const [maxCapacity, setMaxCapacity] = useState<number>(25);
+  const [configLoaded, setConfigLoaded] = useState(false);
+  const [configError, setConfigError] = useState<string | null>(null);
   const [poolConfig, setPoolConfig] = useState({
     openHour: 9,
     closeHour: 23,
     publicEndHour: 16,
-    defaultPublicRate: 150,
-    defaultFamilyBaseRate: 1500,
+    defaultPublicRate: 0,
+    defaultFamilyBaseRate: 0,
     familyBaseGuests: 12,
-    familyExtraRate: 100,
-    familyAdvanceAmount: 750,
+    familyExtraRate: 0,
+    familyAdvanceAmount: 0,
     maintenanceMode: false,
     maintenanceMessage: null as string | null,
     cancellationCutoffHours: 12,
@@ -375,24 +378,35 @@ function BookingContent() {
   const [secondsRemaining, setSecondsRemaining] = useState<number | null>(null);
   const [confirmedBooking, setConfirmedBooking] = useState<any>(null);
 
-  useEffect(() => {
+  const loadPoolConfig = () => {
+    setConfigError(null);
     fetch("/api/pool-config")
-      .then((res) => res.json())
-      .then((cfg) => {
-        if (cfg && !cfg.error) {
-          setPoolConfig((prev) => ({ ...prev, ...cfg }));
-          const resolvedMax = cfg.maxCapacity || 25;
-          if (cfg.maxCapacity) setMaxCapacity(cfg.maxCapacity);
-          if (cfg.holdTtlMinutes) setHoldTtlMinutes(cfg.holdTtlMinutes);
-          setGuestCount((prev) => {
-            if (!hasExplicitGuestsParam && initialType === "FAMILY" && prev === 12 && cfg.familyBaseGuests) {
-              return Math.min(resolvedMax, cfg.familyBaseGuests);
-            }
-            return Math.min(resolvedMax, Math.max(1, prev));
-          });
+      .then(async (res) => {
+        const cfg = await res.json().catch(() => ({}));
+        if (!res.ok || cfg?.error || typeof cfg?.defaultPublicRate !== "number") {
+          throw new Error(cfg?.error || "Unable to load live pool pricing and schedule.");
         }
+        setPoolConfig((prev) => ({ ...prev, ...cfg }));
+        const resolvedMax = cfg.maxCapacity || 25;
+        if (cfg.maxCapacity) setMaxCapacity(cfg.maxCapacity);
+        if (cfg.holdTtlMinutes) setHoldTtlMinutes(cfg.holdTtlMinutes);
+        setGuestCount((prev) => {
+          if (!hasExplicitGuestsParam && initialType === "FAMILY" && prev === 12 && cfg.familyBaseGuests) {
+            return Math.min(resolvedMax, cfg.familyBaseGuests);
+          }
+          return Math.min(resolvedMax, Math.max(1, prev));
+        });
+        setConfigLoaded(true);
       })
-      .catch(() => { });
+      .catch((err: any) => {
+        setConfigLoaded(false);
+        setConfigError(err?.message || "Unable to load pool pricing and schedule. Please retry.");
+      });
+  };
+
+  useEffect(() => {
+    loadPoolConfig();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasExplicitGuestsParam, initialType]);
 
   // Pool Timezone helper values (Asia/Kolkata)
@@ -407,12 +421,15 @@ function BookingContent() {
   }, []);
   const currentISTHour = useMemo(() => getPoolHour(), []);
 
-  // Format date & hour helpers synced from poolConfig
+  // Format date & hour helpers synced strictly in Asia/Kolkata
   const formatDateLabel = (dateStr: string) => {
     if (!dateStr) return "";
-    const [y, m, d] = dateStr.split("-").map(Number);
-    const dt = new Date(y, m - 1, d);
-    return dt.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+    return new Date(`${dateStr}T12:00:00+05:30`).toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    });
   };
   const fmtCfgHour12 = (h: number) => {
     const norm = ((h % 24) + 24) % 24;
@@ -717,7 +734,7 @@ function BookingContent() {
 
   // Require scrolling to the bottom of Step 1 so guests review date, slot, duration & guest count
   useEffect(() => {
-    if (wizardStep !== 1 || confirmedBooking) return;
+    if (wizardStep !== 1 || confirmedBooking || !configLoaded) return;
     setHasScrolledStep1(false);
 
     const checkStep1BottomReached = () => {
@@ -757,7 +774,7 @@ function BookingContent() {
       window.removeEventListener("resize", checkStep1BottomReached);
       observer?.disconnect();
     };
-  }, [wizardStep, confirmedBooking]);
+  }, [wizardStep, confirmedBooking, configLoaded]);
 
   // Step navigation
   const goToStep = (stepNumber: 1 | 2 | 3) => {
@@ -1064,6 +1081,7 @@ function BookingContent() {
           paymentOption: isFamily ? paymentOption : "FULL",
           customerName: customerName.trim(),
           customerPhone: customerPhone.trim(),
+          customerEmail: customerEmail.trim() || undefined,
           otpProofToken,
         }),
       });
@@ -1139,6 +1157,52 @@ function BookingContent() {
           setLoading(false);
         });
         rzp.open();
+        return;
+      }
+
+      if (order.provider === "CASHFREE") {
+        if (!order.paymentSessionId) {
+          throw new Error("Missing Cashfree payment session.");
+        }
+        await new Promise<void>((resolve, reject) => {
+          if ((window as any).Cashfree) {
+            resolve();
+            return;
+          }
+          const script = document.createElement("script");
+          script.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
+          script.onload = () => resolve();
+          script.onerror = () => reject(new Error("Failed to load Cashfree payment SDK."));
+          document.body.appendChild(script);
+        });
+
+        const cashfreeCtor = (window as any).Cashfree;
+        const cashfree = cashfreeCtor({
+          mode: order.cashfreeMode === "production" ? "production" : "sandbox",
+        });
+
+        const result = await cashfree.checkout({
+          paymentSessionId: order.paymentSessionId,
+          redirectTarget: "_modal",
+        });
+
+        if (result?.error) {
+          setError(result.error.message || "Payment was cancelled or failed. Please try again.");
+          setLoading(false);
+          return;
+        }
+
+        if (result?.paymentDetails || result?.order) {
+          await verifyPaymentAndConfirm({
+            orderId: order.orderId,
+            paymentId: result?.paymentDetails?.cf_payment_id
+              ? String(result.paymentDetails.cf_payment_id)
+              : `cf_chk_${order.orderId}`,
+          });
+          return;
+        }
+
+        setLoading(false);
         return;
       }
 
@@ -1265,10 +1329,34 @@ function BookingContent() {
           </div>
         )}
 
+        {configError && (
+          <div className="bg-white rounded-2xl p-6 border border-rose-200 shadow-sm text-center space-y-3">
+            <p className="text-sm font-bold text-rose-900">Unable to load live rates &amp; availability</p>
+            <p className="text-xs text-rose-700">{configError}</p>
+            <button
+              type="button"
+              onClick={loadPoolConfig}
+              className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
         {/* =========================================================================
             STEP 1: SELECT SESSION & SLOTS (Type, Date, Slot, Duration, Guests)
            ========================================================================= */}
-        {!poolConfig.maintenanceMode && wizardStep === 1 && !confirmedBooking && (
+        {!configError && !configLoaded && !confirmedBooking && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="h-44 rounded-2xl bg-white border border-slate-200 animate-pulse" />
+              <div className="h-44 rounded-2xl bg-white border border-slate-200 animate-pulse" />
+            </div>
+            <div className="h-32 rounded-2xl bg-white border border-slate-200 animate-pulse" />
+          </div>
+        )}
+
+        {!configError && configLoaded && !poolConfig.maintenanceMode && wizardStep === 1 && !confirmedBooking && (
           <div className="space-y-4 animate-in fade-in duration-150">
             {/* Clean Header */}
             <div className="text-center space-y-1 pt-1">
@@ -1429,10 +1517,10 @@ function BookingContent() {
                   { label: "Day After", dateVal: dayAfterIST },
                 ].map(({ label, dateVal }) => {
                   const isSelected = date === dateVal;
-                  const [y, m, d] = dateVal.split("-").map(Number);
-                  const dt = new Date(y, m - 1, d);
-                  const dayName = dt.toLocaleDateString("en-IN", { weekday: "short" });
-                  const monthName = dt.toLocaleDateString("en-IN", { month: "short" });
+                  const dt = new Date(`${dateVal}T12:00:00+05:30`);
+                  const d = parseInt(dateVal.split("-")[2], 10);
+                  const dayName = dt.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short" });
+                  const monthName = dt.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", month: "short" });
 
                   return (
                     <button
@@ -1795,7 +1883,7 @@ function BookingContent() {
                         </span>
                       ) : (
                         <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-sky-50 border border-sky-100 text-[11px] font-semibold text-[#1D68BD] tabular-nums">
-                          @ ₹{poolConfig.defaultPublicRate}/hr
+                          Full amount online &bull; ₹{poolConfig.defaultPublicRate}/hr
                         </span>
                       )}
                     </div>
@@ -1881,18 +1969,34 @@ function BookingContent() {
 
                 <div className="flex justify-between items-center bg-slate-50 p-2.5 rounded-xl border border-slate-200">
                   <span className="font-medium text-slate-800">
-                    {isFamily ? "Advance Required Online:" : "Total Payable Now:"}
+                    {isFamily ? "Advance Required Online:" : "Full Amount Payable Online:"}
                   </span>
                   <span className="font-bold text-base text-[#1D68BD] tabular-nums">
                     ₹{requiredPaymentAmount}
                   </span>
                 </div>
 
-                {isFamily && remainingArrivalBalance > 0 && (
+                {isFamily && remainingArrivalBalance > 0 ? (
                   <p className="text-[11px] text-slate-500 font-normal">
                     * Remaining balance of <strong>₹{remainingArrivalBalance}</strong> is payable at the counter upon arrival (Cash or UPI).
                   </p>
+                ) : (
+                  <p className="text-[11px] text-slate-500 font-normal">
+                    * Public swimming sessions require full payment online to lock your spots.
+                  </p>
                 )}
+
+                <div className="rounded-xl bg-sky-50/70 border border-sky-200/80 p-3 text-[11px] text-slate-700 space-y-1">
+                  <p className="font-semibold text-slate-900">
+                    Before proceeding to checkout:
+                  </p>
+                  <p>
+                    &bull; <strong>Mobile OTP check:</strong> We verify your mobile via a quick WhatsApp / SMS OTP before holding your slot.
+                  </p>
+                  <p>
+                    &bull; <strong>Accepted Online Payment Methods:</strong> UPI / QR (GPay, PhonePe, Paytm), Debit &amp; Credit Cards, NetBanking, and Wallets via Cashfree.
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -1968,12 +2072,13 @@ function BookingContent() {
                       <input
                         type="tel"
                         required
-                        inputMode="tel"
+                        inputMode="numeric"
+                        maxLength={12}
                         autoComplete="tel"
                         placeholder="Enter 10-digit mobile number"
                         value={customerPhone}
                         onChange={(e) => {
-                          const val = e.target.value;
+                          const val = sanitizeIndianPhoneInput(e.target.value);
                           setCustomerPhone(val);
                           if (val !== verifiedPhone) {
                             setIsPhoneVerified(false);

@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { notificationService } from "@/lib/notifications";
+import { getSafeClientError } from "@/lib/api-error";
 
 // GET: List pending cancellation requests & refunds
 export async function GET() {
@@ -222,7 +223,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, booking: updated });
     } catch (err: any) {
       return NextResponse.json(
-        { error: err.message || "Failed to cancel booking." },
+        { error: getSafeClientError(err, "Failed to cancel booking.") },
         { status: 400 }
       );
     }
@@ -303,7 +304,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, booking: updated });
     } catch (err: any) {
       return NextResponse.json(
-        { error: err.message || "Failed to submit request." },
+        { error: getSafeClientError(err, "Failed to submit request.") },
         { status: 400 }
       );
     }
@@ -367,7 +368,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, booking: updated });
     } catch (err: any) {
       return NextResponse.json(
-        { error: err.message || "Failed to dismiss request." },
+        { error: getSafeClientError(err, "Failed to dismiss request.") },
         { status: 400 }
       );
     }
@@ -498,7 +499,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, refund: updatedRefund });
     } catch (err: any) {
       return NextResponse.json(
-        { error: err.message || "Failed to update refund." },
+        { error: getSafeClientError(err, "Failed to update refund.") },
         { status: 400 }
       );
     }

@@ -20,6 +20,7 @@ model User {
   permissions         String               @default("[]") // JSON string of granted permission codes
   failedLoginAttempts Int                  @default(0)
   lockoutUntil        DateTime?
+  tokenVersion        Int                  @default(1)
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
 
@@ -99,8 +100,13 @@ model Booking {
   totalAmount       Float
   advanceRequired   Float        @default(0.0)
   totalPaid         Float        @default(0.0)
-  balanceAmount     Float        @default(0.0)
-  paymentStatus     String       @default("UNPAID") // UNPAID, PARTIAL, PAID, REFUNDED
+  balanceAmount         Float      @default(0.0)
+  paymentStatus         String     @default("UNPAID") // UNPAID, PARTIAL, PAID, REFUNDED
+  balanceWaivedAmount   Float      @default(0.0)
+  balanceWaivedReason   String?
+  balanceWaivedAt       DateTime?
+  balanceWaivedByUserId String?
+  isTest                Boolean    @default(false)
 
   customerId        String?
   customer          Customer?    @relation(fields: [customerId], references: [id])
@@ -176,6 +182,7 @@ model WalkIn {
   collectedAmount       Float
   paymentMethod         String    // CASH, UPI
   status                String    @default("ACTIVE") // ACTIVE, CHECKED_OUT
+  isTest                Boolean   @default(false)
   customerName          String?
   customerPhone         String?
   staffUserId           String?

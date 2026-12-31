@@ -71,9 +71,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (String(password).trim().length < 6) {
+    if (String(password).trim().length < 10) {
       return NextResponse.json(
-        { error: "Initial password must be at least 6 non-whitespace characters." },
+        { error: "Initial password must be at least 10 non-whitespace characters." },
         { status: 400 }
       );
     }
@@ -88,6 +88,12 @@ export async function POST(req: NextRequest) {
 
     const cleanEmail =
       typeof email === "string" && email.trim() ? email.trim().toLowerCase() : null;
+    if (cleanEmail && !isValidContactEmail(cleanEmail)) {
+      return NextResponse.json(
+        { error: "Please enter a valid email address (or leave blank)." },
+        { status: 400 }
+      );
+    }
     const targetRole =
       role === "POOL_OWNER" || role === "SUPER_ADMIN" || role === "STAFF"
         ? role
@@ -119,9 +125,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const cleanPermissions = Array.isArray(permissions)
+    const rawPerms = Array.isArray(permissions)
       ? permissions.filter((p): p is string => typeof p === "string")
       : [];
+    const cleanPermissions =
+      targetRole === "STAFF" && rawPerms.length === 0 ? ["NONE"] : rawPerms;
 
     const passwordHash = await hashPassword(String(password));
     const newUser = await prisma.user.create({
@@ -187,7 +195,10 @@ export async function POST(req: NextRequest) {
 
     const updated = await prisma.user.update({
       where: { id: userId },
-      data: { status },
+      data: {
+        status,
+        ...(status !== "ACTIVE" ? { tokenVersion: { increment: 1 } } : {}),
+      },
       select: SAFE_USER_SELECT,
     });
 
@@ -279,9 +290,9 @@ export async function POST(req: NextRequest) {
   }
 
   if (action === "RESET_PASSWORD") {
-    if (!userId || !password || String(password).trim().length < 6) {
+    if (!userId || !password || String(password).trim().length < 10) {
       return NextResponse.json(
-        { error: "userId and new password (min 6 non-whitespace characters) are required." },
+        { error: "userId and new password (min 10 non-whitespace characters) are required." },
         { status: 400 }
       );
     }
@@ -304,6 +315,7 @@ export async function POST(req: NextRequest) {
         passwordHash,
         failedLoginAttempts: 0,
         lockoutUntil: null,
+        tokenVersion: { increment: 1 },
       },
       select: SAFE_USER_SELECT,
     });

@@ -86,9 +86,9 @@ export async function GET(req: NextRequest) {
   const [
     settings,
     allBookings,
-    allPayments,
+    rawAllPayments,
     allWalkIns,
-    allRefunds,
+    rawAllRefunds,
     expenses,
     memberCheckIns,
     memberPasses,
@@ -96,7 +96,10 @@ export async function GET(req: NextRequest) {
   ] = await Promise.all([
     prisma.poolSetting.findUnique({ where: { id: "singleton_settings" } }),
     prisma.booking.findMany({
-      where: Object.keys(whereDate).length > 0 ? { bookingDate: whereDate } : undefined,
+      where: {
+        ...(Object.keys(whereDate).length > 0 ? { bookingDate: whereDate } : {}),
+        isTest: false,
+      },
       orderBy: { bookingDate: "desc" },
     }),
     prisma.payment.findMany({
@@ -106,13 +109,19 @@ export async function GET(req: NextRequest) {
           ? { createdAt: paymentDateFilter }
           : {}),
       },
+      include: {
+        booking: { select: { isTest: true } },
+        walkIn: { select: { isTest: true } },
+      },
       orderBy: { createdAt: "desc" },
     }),
     prisma.walkIn.findMany({
-      where:
-        Object.keys(paymentDateFilter).length > 0
+      where: {
+        ...(Object.keys(paymentDateFilter).length > 0
           ? { createdAt: paymentDateFilter }
-          : undefined,
+          : {}),
+        isTest: false,
+      },
       orderBy: { createdAt: "desc" },
     }),
     prisma.refund.findMany({
@@ -120,6 +129,9 @@ export async function GET(req: NextRequest) {
         Object.keys(paymentDateFilter).length > 0
           ? { createdAt: paymentDateFilter }
           : undefined,
+      include: {
+        booking: { select: { isTest: true } },
+      },
       orderBy: { createdAt: "desc" },
     }),
     prisma.expense.findMany({
@@ -149,6 +161,9 @@ export async function GET(req: NextRequest) {
       orderBy: { createdAt: "desc" },
     }),
   ]);
+
+  const allPayments = rawAllPayments.filter((p) => !p.booking?.isTest && !p.walkIn?.isTest);
+  const allRefunds = rawAllRefunds.filter((r) => !r.booking?.isTest);
 
   // Keep full-facility place list available for the Town dropdown even when drilling down
   const unfilteredAnalytics = buildReportsAnalytics({

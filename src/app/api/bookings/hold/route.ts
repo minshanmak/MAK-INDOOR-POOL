@@ -5,6 +5,7 @@ import { getPoolDate, getPoolHour } from "@/lib/timezone";
 import { getCurrentUser } from "@/lib/session";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
+import { getSafeClientError } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -202,7 +203,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (err: any) {
     return NextResponse.json(
-      { error: err.message || "Could not reserve temporary slot hold." },
+      { error: getSafeClientError(err, "Could not reserve temporary slot hold.") },
       { status: 400 }
     );
   }

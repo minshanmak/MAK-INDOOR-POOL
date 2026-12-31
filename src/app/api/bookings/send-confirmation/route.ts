@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     console.error("Error sending confirmation:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to dispatch confirmation." },
+      { error: "Failed to dispatch confirmation." },
       { status: 500 }
     );
   }

@@ -21,6 +21,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { formatSlotTime, getPoolDate } from "@/lib/timezone";
+import { sanitizeIndianPhoneInput } from "@/lib/phone";
 
 function parseMinutes(time24: string): number {
   const [h, m] = String(time24 || "00:00").split(":").map(Number);
@@ -76,12 +77,14 @@ export default function EditBookingModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
 
-  // Pricing config
+  // Pricing config (loaded strictly from PoolSetting)
+  const [configLoaded, setConfigLoaded] = useState(false);
+  const [configError, setConfigError] = useState<string | null>(null);
   const [pricingConfig, setPricingConfig] = useState({
-    defaultPublicRate: 150,
-    defaultFamilyBaseRate: 1500,
+    defaultPublicRate: 0,
+    defaultFamilyBaseRate: 0,
     familyBaseGuests: 12,
-    familyExtraRate: 100,
+    familyExtraRate: 0,
     maxCapacity: 25,
     publicEndHour: 16,
     openHour: 9,
@@ -107,23 +110,26 @@ export default function EditBookingModal({
   // Fetch pool settings on mount
   useEffect(() => {
     fetch("/api/pool-config")
-      .then((res) => res.json())
-      .then((cfg) => {
-        if (cfg) {
-          setPricingConfig((prev) => ({
-            ...prev,
-            defaultPublicRate: cfg.defaultPublicRate ?? 150,
-            defaultFamilyBaseRate: cfg.defaultFamilyBaseRate ?? 1500,
-            familyBaseGuests: cfg.familyBaseGuests ?? 12,
-            familyExtraRate: cfg.familyExtraRate ?? 100,
-            maxCapacity: cfg.maxCapacity ?? 25,
-            publicEndHour: cfg.publicEndHour ?? 16,
-            openHour: cfg.openHour ?? 9,
-            closeHour: cfg.closeHour ?? 23,
-          }));
+      .then(async (res) => {
+        const cfg = await res.json().catch(() => ({}));
+        if (!res.ok || !cfg || cfg.error || typeof cfg.defaultPublicRate !== "number") {
+          throw new Error(cfg?.error || "Live pricing settings unavailable.");
         }
+        setPricingConfig({
+          defaultPublicRate: cfg.defaultPublicRate,
+          defaultFamilyBaseRate: cfg.defaultFamilyBaseRate,
+          familyBaseGuests: cfg.familyBaseGuests,
+          familyExtraRate: cfg.familyExtraRate,
+          maxCapacity: cfg.maxCapacity,
+          publicEndHour: cfg.publicEndHour,
+          openHour: cfg.openHour,
+          closeHour: cfg.closeHour,
+        });
+        setConfigLoaded(true);
       })
-      .catch(() => {});
+      .catch((err: any) => {
+        setConfigError(err?.message || "Failed to load live pricing configuration.");
+      });
   }, []);
 
   // Sync state whenever booking changes
@@ -292,20 +298,20 @@ export default function EditBookingModal({
 
   // Live price calculation estimate
   const pricePreview = useMemo(() => {
-    if (!booking) return { newTotal: 0, newBalance: 0 };
+    if (!booking || !configLoaded) return { newTotal: booking?.totalAmount || 0, newBalance: booking?.balanceAmount || 0, alreadyPaid: booking?.totalPaid || 0 };
     let newTotal = 0;
     if (isFamily) {
-      const base = (pricingConfig.defaultFamilyBaseRate || 1500) * durationHours;
-      const baseGuests = pricingConfig.familyBaseGuests || 12;
+      const base = pricingConfig.defaultFamilyBaseRate * durationHours;
+      const baseGuests = pricingConfig.familyBaseGuests;
       const extraGuests = Math.max(0, guestCount - baseGuests);
-      newTotal = base + extraGuests * (pricingConfig.familyExtraRate || 100) * durationHours;
+      newTotal = base + extraGuests * pricingConfig.familyExtraRate * durationHours;
     } else {
-      newTotal = guestCount * durationHours * (pricingConfig.defaultPublicRate || 150);
+      newTotal = guestCount * durationHours * pricingConfig.defaultPublicRate;
     }
     const alreadyPaid = booking.totalPaid || 0;
     const newBalance = Math.round((newTotal - alreadyPaid) * 100) / 100;
     return { newTotal, newBalance, alreadyPaid };
-  }, [booking, durationHours, guestCount, isFamily, pricingConfig]);
+  }, [booking, configLoaded, durationHours, guestCount, isFamily, pricingConfig]);
 
   if (!isOpen || !booking) return null;
 
@@ -675,9 +681,13 @@ export default function EditBookingModal({
               </label>
 
               <span className="text-xs font-medium text-slate-500">
-                {isFamily
-                  ? `Base ₹${(pricingConfig.defaultFamilyBaseRate || 1500).toLocaleString("en-IN")}/hr (${pricingConfig.familyBaseGuests || 12} guests) + ₹${pricingConfig.familyExtraRate || 100}/extra guest`
-                  : `₹${pricingConfig.defaultPublicRate || 150} per swimmer per hour`}
+                {configLoaded
+                  ? isFamily
+                    ? `Base ₹${pricingConfig.defaultFamilyBaseRate.toLocaleString("en-IN")}/hr (${pricingConfig.familyBaseGuests} guests) + ₹${pricingConfig.familyExtraRate}/extra guest`
+                    : `₹${pricingConfig.defaultPublicRate} per swimmer per hour`
+                  : configError
+                  ? "Pricing unavailable"
+                  : "Loading live rate..."}
               </span>
             </div>
 
@@ -817,9 +827,11 @@ export default function EditBookingModal({
                   <input
                     type="tel"
                     required
+                    inputMode="numeric"
+                    maxLength={12}
                     placeholder="10-digit mobile number"
                     value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    onChange={(e) => setCustomerPhone(sanitizeIndianPhoneInput(e.target.value))}
                     className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200/90 rounded-2xl font-bold text-slate-800 text-xs focus:bg-white focus:ring-2 focus:ring-[#1D68BD]/20 transition tabular-nums"
                   />
                   <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
@@ -914,6 +926,8 @@ export default function EditBookingModal({
               <button
                 type="submit"
                 disabled={
+                  !configLoaded ||
+                  !!configError ||
                   submitting ||
                   !!slotConflict ||
                   pricePreview.newBalance < -0.01 ||

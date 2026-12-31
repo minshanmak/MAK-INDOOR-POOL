@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { notificationService } from "@/lib/notifications";
+import { sweepExpiredConfirmedBookings } from "@/lib/booking-sweep";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +49,7 @@ export async function GET(req: NextRequest) {
     }
 
     const now = new Date();
+    const sweepResult = await sweepExpiredConfirmedBookings(now);
 
     const dueReminders = await prisma.scheduledReminder.findMany({
       where: {
@@ -115,8 +117,13 @@ export async function GET(req: NextRequest) {
       success: true,
       processed: dueReminders.length,
       sentCount,
+      sweepResult,
     });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    console.error("Reminders cron error:", err);
+    return NextResponse.json(
+      { error: "Failed to process scheduled reminders." },
+      { status: 500 }
+    );
   }
 }

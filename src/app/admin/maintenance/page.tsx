@@ -13,7 +13,7 @@ import {
   X,
   FileCheck,
 } from "lucide-react";
-import { formatPoolTime, formatPoolDate } from "@/lib/timezone";
+import { formatPoolTime, formatPoolDate, getPoolDate } from "@/lib/timezone";
 
 export default function AdminMaintenancePage() {
   const [data, setData] = useState<any>(null);
@@ -186,12 +186,19 @@ export default function AdminMaintenancePage() {
   }
 
   const { readings = [], checklists = [], issues = [] } = data || {};
+  const todayStr = getPoolDate();
   const latestReading = readings[0] || null;
+  const hasTodayReading = Boolean(latestReading && latestReading.date === todayStr);
+  const lastLoggedText = latestReading
+    ? `${formatPoolDate(latestReading.date)} ${latestReading.time}`
+    : null;
   const latestChecklist = checklists[0] || null;
-  const chlorineOk =
-    latestReading ? latestReading.chlorinePpm >= 1.5 && latestReading.chlorinePpm <= 3.0 : false;
-  const phOk =
-    latestReading ? latestReading.phLevel >= 7.2 && latestReading.phLevel <= 7.6 : false;
+  const chlorineOk = hasTodayReading
+    ? latestReading.chlorinePpm >= 1.5 && latestReading.chlorinePpm <= 3.0
+    : false;
+  const phOk = hasTodayReading
+    ? latestReading.phLevel >= 7.2 && latestReading.phLevel <= 7.6
+    : false;
 
   return (
     <div className="admin-page space-y-5">
@@ -295,7 +302,7 @@ export default function AdminMaintenancePage() {
               <div className="flex items-center gap-3">
                 <div
                   className={`w-6 h-6 rounded-full flex items-center justify-center text-white ${
-                    !latestReading ? "bg-amber-500" : chlorineOk ? "bg-emerald-500" : "bg-rose-500"
+                    !hasTodayReading ? "bg-amber-500" : chlorineOk ? "bg-emerald-500" : "bg-rose-500"
                   }`}
                 >
                   <Check className="w-3.5 h-3.5 stroke-[3]" />
@@ -303,7 +310,11 @@ export default function AdminMaintenancePage() {
                 <span className="text-xs font-bold text-slate-800">Chlorine Level</span>
               </div>
               <span className="text-xs text-slate-500 font-medium">
-                {latestReading ? `${latestReading.chlorinePpm} ppm` : "No reading logged"}
+                {hasTodayReading
+                  ? `${latestReading.chlorinePpm} ppm (${latestReading.time})`
+                  : lastLoggedText
+                  ? `Overdue — last logged ${lastLoggedText}`
+                  : "Overdue — never logged"}
               </span>
             </div>
 
@@ -312,7 +323,7 @@ export default function AdminMaintenancePage() {
               <div className="flex items-center gap-3">
                 <div
                   className={`w-6 h-6 rounded-full flex items-center justify-center text-white ${
-                    !latestReading ? "bg-amber-500" : phOk ? "bg-emerald-500" : "bg-rose-500"
+                    !hasTodayReading ? "bg-amber-500" : phOk ? "bg-emerald-500" : "bg-rose-500"
                   }`}
                 >
                   <Check className="w-3.5 h-3.5 stroke-[3]" />
@@ -320,7 +331,11 @@ export default function AdminMaintenancePage() {
                 <span className="text-xs font-bold text-slate-800">pH Level</span>
               </div>
               <span className="text-xs text-slate-500 font-medium">
-                {latestReading ? `${latestReading.phLevel}` : "No reading logged"}
+                {hasTodayReading
+                  ? `${latestReading.phLevel} (${latestReading.time})`
+                  : lastLoggedText
+                  ? `Overdue — last logged ${lastLoggedText}`
+                  : "Overdue — never logged"}
               </span>
             </div>
 
@@ -382,10 +397,19 @@ export default function AdminMaintenancePage() {
         <div className="bg-white rounded-xl p-6 border border-slate-200 shadow-sm space-y-5 flex flex-col justify-between">
           <div className="space-y-4">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-              <h2 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                <Droplets className="w-4 h-4 text-[#245bcb]" />
-                Water Readings
-              </h2>
+              <div>
+                <h2 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                  <Droplets className="w-4 h-4 text-[#245bcb]" />
+                  Water Readings
+                </h2>
+                <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                  {hasTodayReading
+                    ? `Logged today at ${latestReading.time}`
+                    : lastLoggedText
+                    ? `Overdue — last logged ${lastLoggedText}`
+                    : "Overdue — no water log recorded"}
+                </p>
+              </div>
               <span className="text-xs tabular-nums text-slate-400">
                 Ideal: Cl 1.5–3.0 | pH 7.2–7.6
               </span>
@@ -401,14 +425,20 @@ export default function AdminMaintenancePage() {
               </div>
               <span
                 className={`px-3 py-1 rounded-full text-xs font-bold border ${
-                  !latestReading
-                    ? "bg-amber-50 text-amber-700 border-amber-200/80"
+                  !hasTodayReading
+                    ? "bg-amber-50 text-amber-800 border-amber-200/80"
                     : chlorineOk
                     ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
                     : "bg-rose-50 text-rose-700 border-rose-200/80"
                 }`}
               >
-                {!latestReading ? "Pending" : chlorineOk ? "Normal" : "Alert"}
+                {!hasTodayReading
+                  ? lastLoggedText
+                    ? `Overdue (${latestReading.date})`
+                    : "Overdue"
+                  : chlorineOk
+                  ? "Normal"
+                  : "Alert"}
               </span>
             </div>
 
@@ -422,14 +452,20 @@ export default function AdminMaintenancePage() {
               </div>
               <span
                 className={`px-3 py-1 rounded-full text-xs font-bold border ${
-                  !latestReading
-                    ? "bg-amber-50 text-amber-700 border-amber-200/80"
+                  !hasTodayReading
+                    ? "bg-amber-50 text-amber-800 border-amber-200/80"
                     : phOk
                     ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
                     : "bg-rose-50 text-rose-700 border-rose-200/80"
                 }`}
               >
-                {!latestReading ? "Pending" : phOk ? "Normal" : "Alert"}
+                {!hasTodayReading
+                  ? lastLoggedText
+                    ? `Overdue (${latestReading.date})`
+                    : "Overdue"
+                  : phOk
+                  ? "Normal"
+                  : "Alert"}
               </span>
             </div>
 
@@ -443,14 +479,14 @@ export default function AdminMaintenancePage() {
               </div>
               <span
                 className={`px-3 py-1 rounded-full text-xs font-bold border ${
-                  !latestReading
-                    ? "bg-amber-50 text-amber-700 border-amber-200/80"
+                  !hasTodayReading
+                    ? "bg-amber-50 text-amber-800 border-amber-200/80"
                     : latestReading.waterClarity === "CLEAR"
                     ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
                     : "bg-amber-50 text-amber-700 border-amber-200/80"
                 }`}
               >
-                {!latestReading ? "Pending" : latestReading.waterClarity === "CLEAR" ? "Normal" : "Check"}
+                {!hasTodayReading ? "Overdue" : latestReading.waterClarity === "CLEAR" ? "Normal" : "Check"}
               </span>
             </div>
           </div>

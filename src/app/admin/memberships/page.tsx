@@ -20,7 +20,7 @@ import {
 import MemberPassCardModal from "@/components/admin/MemberPassCardModal";
 import ThermalReceiptSlipModal, { ThermalSlipData } from "@/components/admin/ThermalReceiptSlip";
 import { formatPoolTime, getPoolDate } from "@/lib/timezone";
-import { normalizeIndianPhone10 } from "@/lib/phone";
+import { normalizeIndianPhone10, sanitizeIndianPhoneInput } from "@/lib/phone";
 import {
   MEMBERSHIP_PLAN_PRESETS,
   MembershipPlanFormInput,
@@ -38,6 +38,7 @@ export default function AdminMembershipsPage() {
   const [tab, setTab] = useState<"ALL" | "ACTIVE" | "EXPIRING" | "IN_POOL" | "PLANS">("ALL");
   const [search, setSearch] = useState("");
   const [userRole, setUserRole] = useState("STAFF");
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: "success" | "error"; msg: string } | null>(null);
 
   // Modals
@@ -93,6 +94,7 @@ export default function AdminMembershipsPage() {
 
   const fetchData = useCallback(async () => {
     setLoading(true);
+    setFetchError(null);
     try {
       const [res, meRes] = await Promise.all([
         fetch("/api/admin/memberships?allPlans=true"),
@@ -102,19 +104,21 @@ export default function AdminMembershipsPage() {
         const me = await meRes.json();
         if (me?.user?.role) setUserRole(me.user.role);
       }
-      if (res.ok) {
-        const json = await res.json();
-        setPlans(json.plans || []);
-        setPasses(json.passes || []);
-        setActiveCheckIns(json.activeCheckIns || []);
-        if (json.stats) setStats(json.stats);
-        if (!issueForm.planId && json.plans?.length > 0) {
-          const firstActive = json.plans.find((p: any) => p.isActive);
-          if (firstActive) setIssueForm((f) => ({ ...f, planId: firstActive.id }));
-        }
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.error || "Failed to load memberships & passes.");
       }
-    } catch (err) {
+      setPlans(json.plans || []);
+      setPasses(json.passes || []);
+      setActiveCheckIns(json.activeCheckIns || []);
+      if (json.stats) setStats(json.stats);
+      if (!issueForm.planId && json.plans?.length > 0) {
+        const firstActive = json.plans.find((p: any) => p.isActive);
+        if (firstActive) setIssueForm((f) => ({ ...f, planId: firstActive.id }));
+      }
+    } catch (err: any) {
       console.error("Failed loading memberships", err);
+      setFetchError(err?.message || "Failed to load memberships & passes.");
     } finally {
       setLoading(false);
     }
@@ -400,6 +404,19 @@ export default function AdminMembershipsPage() {
           </button>
         </div>
       </header>
+
+      {fetchError && (
+        <div className="p-3.5 rounded-2xl border border-rose-200 bg-rose-50 text-rose-800 text-xs font-semibold flex items-center justify-between gap-2">
+          <span>{fetchError}</span>
+          <button
+            type="button"
+            onClick={fetchData}
+            className="px-3 py-1 rounded-lg bg-rose-600 text-white text-xs font-bold shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {toast && (
         <div
@@ -707,128 +724,259 @@ export default function AdminMembershipsPage() {
         </div>
       ) : (
         <div className="admin-card overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-700">
-              <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] text-xs font-semibold text-[#55657a]">
-                <tr>
-                  <th className="px-5 py-3.5">Pass ID</th>
-                  <th className="px-5 py-3.5">Member</th>
-                  <th className="px-5 py-3.5">Plan</th>
-                  <th className="px-5 py-3.5">Validity</th>
-                  <th className="px-5 py-3.5">Sessions Left</th>
-                  <th className="px-5 py-3.5">Status</th>
-                  <th className="px-5 py-3.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredPasses.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="p-8 text-center text-slate-400">
-                      No membership passes found.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredPasses.map((p) => {
-                    const isInPool = activeCheckIns.some((ci) => ci.memberPassId === p.id);
-                    return (
-                      <tr key={p.id} className="hover:bg-slate-50/70">
-                        <td className="px-5 py-3.5 tabular-nums font-bold text-[#245bcb]">{p.id}</td>
-                        <td className="px-5 py-3.5">
-                          <div className="font-bold text-slate-900">{p.customerName}</div>
-                          <div className="text-xs text-slate-500 tabular-nums">{p.customerPhone}</div>
-                        </td>
-                        <td className="px-5 py-3.5 font-semibold">{p.plan?.name}</td>
-                        <td className="px-5 py-3.5 tabular-nums text-xs text-slate-600">
-                          {p.startDate} to {p.expiryDate}
-                        </td>
-                        <td className="px-5 py-3.5 tabular-nums font-bold">
+          {filteredPasses.length === 0 ? (
+            <div className="p-10 text-center space-y-3">
+              <p className="text-xs font-semibold text-slate-500">
+                {passes.length === 0
+                  ? "No membership passes issued yet."
+                  : "No membership passes match the active filter or search."}
+              </p>
+              <div className="flex items-center justify-center gap-2">
+                {search || tab !== "ALL" ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch("");
+                      setTab("ALL");
+                    }}
+                    className="px-4 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold"
+                  >
+                    Show All Passes
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setShowIssueModal(true)}
+                  className="px-4 py-2 rounded-xl bg-[#245bcb] hover:bg-[#184ba9] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Issue New Pass</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Mobile Card View */}
+              <div className="md:hidden divide-y divide-slate-100">
+                {filteredPasses.map((p) => {
+                  const isInPool = activeCheckIns.some((ci) => ci.memberPassId === p.id);
+                  const cleanPhone = String(p.customerPhone || "").replace(/\D/g, "").slice(-10);
+                  const reminderMsg = `Hello ${p.customerName}, your M.A.K Indoor Pool membership pass (${p.id}) expires on ${p.expiryDate}${
+                    p.remainingSessions !== null && p.remainingSessions !== undefined
+                      ? ` (${p.remainingSessions} sessions left)`
+                      : ""
+                  }. Visit the front desk to renew!`;
+                  return (
+                    <div key={`mob-${p.id}`} className="p-4 space-y-2.5 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-slate-900 text-sm">{p.customerName}</div>
+                          <div className="text-slate-500 tabular-nums">{p.id} · {p.customerPhone}</div>
+                        </div>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-xs font-bold shrink-0 ${
+                            isInPool
+                              ? "bg-sky-100 text-sky-800"
+                              : p.status === "ACTIVE"
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              : p.status === "SUSPENDED"
+                              ? "bg-rose-50 text-rose-700 border border-rose-200"
+                              : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          {isInPool ? "IN POOL" : p.status}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600 tabular-nums">
+                        <span className="font-semibold text-slate-800">{p.plan?.name}</span>
+                        <span>Valid: {p.startDate} to {p.expiryDate}</span>
+                        <span>
                           {p.totalSessions !== null && p.totalSessions !== undefined
-                            ? `${p.remainingSessions} / ${p.totalSessions}`
+                            ? `${p.remainingSessions}/${p.totalSessions} left`
                             : "Unlimited"}
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                              isInPool
-                                ? "bg-sky-100 text-sky-800"
-                                : p.status === "ACTIVE"
-                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                : p.status === "SUSPENDED"
-                                ? "bg-rose-50 text-rose-700 border border-rose-200"
-                                : "bg-slate-100 text-slate-600"
-                            }`}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        {p.status === "ACTIVE" && !isInPool && (
+                          <button
+                            type="button"
+                            onClick={() => handleCheckInMember(p.id)}
+                            className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg font-bold text-xs"
                           >
-                            {isInPool ? "IN POOL" : p.status}
-                          </span>
-                        </td>
-                        <td className="px-5 py-3.5 text-right">
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => setCardTarget(p)}
-                              title="Show QR Pass"
-                              className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
+                            Admit
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={p.status === "SUSPENDED"}
+                          onClick={() => {
+                            const firstActive = plans.find((pl) => pl.isActive);
+                            const origIsActive = plans.some((pl) => pl.id === p.planId && pl.isActive);
+                            setRenewTarget(p);
+                            setRenewPlanId(origIsActive ? p.planId : firstActive?.id || "");
+                            setRenewMethod("CASH");
+                          }}
+                          className="px-3 py-1.5 bg-[#245bcb] text-white rounded-lg font-bold text-xs disabled:opacity-40"
+                        >
+                          Renew
+                        </button>
+                        {cleanPhone.length === 10 && p.status === "ACTIVE" && (
+                          <a
+                            href={`https://wa.me/91${cleanPhone}?text=${encodeURIComponent(reminderMsg)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-3 py-1.5 bg-amber-50 text-amber-800 border border-amber-200 rounded-lg font-bold text-xs"
+                          >
+                            Remind
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setCardTarget(p)}
+                          className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg font-bold text-xs"
+                        >
+                          QR Card
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left text-xs text-slate-700">
+                  <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] text-xs font-semibold text-[#55657a]">
+                    <tr>
+                      <th className="px-5 py-3.5">Pass ID</th>
+                      <th className="px-5 py-3.5">Member</th>
+                      <th className="px-5 py-3.5">Plan</th>
+                      <th className="px-5 py-3.5">Validity</th>
+                      <th className="px-5 py-3.5">Sessions Left</th>
+                      <th className="px-5 py-3.5">Status</th>
+                      <th className="px-5 py-3.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredPasses.map((p) => {
+                      const isInPool = activeCheckIns.some((ci) => ci.memberPassId === p.id);
+                      const cleanPhone = String(p.customerPhone || "").replace(/\D/g, "").slice(-10);
+                      const reminderMsg = `Hello ${p.customerName}, your M.A.K Indoor Pool membership pass (${p.id}) expires on ${p.expiryDate}${
+                        p.remainingSessions !== null && p.remainingSessions !== undefined
+                          ? ` (${p.remainingSessions} sessions left)`
+                          : ""
+                      }. Visit the front desk to renew!`;
+                      return (
+                        <tr key={p.id} className="hover:bg-slate-50/70">
+                          <td className="px-5 py-3.5 tabular-nums font-bold text-[#245bcb]">{p.id}</td>
+                          <td className="px-5 py-3.5">
+                            <div className="font-bold text-slate-900">{p.customerName}</div>
+                            <div className="text-xs text-slate-500 tabular-nums">{p.customerPhone}</div>
+                          </td>
+                          <td className="px-5 py-3.5 font-semibold">{p.plan?.name}</td>
+                          <td className="px-5 py-3.5 tabular-nums text-xs text-slate-600">
+                            {p.startDate} to {p.expiryDate}
+                          </td>
+                          <td className="px-5 py-3.5 tabular-nums font-bold">
+                            {p.totalSessions !== null && p.totalSessions !== undefined
+                              ? `${p.remainingSessions} / ${p.totalSessions}`
+                              : "Unlimited"}
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                                isInPool
+                                  ? "bg-sky-100 text-sky-800"
+                                  : p.status === "ACTIVE"
+                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                  : p.status === "SUSPENDED"
+                                  ? "bg-rose-50 text-rose-700 border border-rose-200"
+                                  : "bg-slate-100 text-slate-600"
+                              }`}
                             >
-                              <QrCode className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openPassThermalSlip(p)}
-                              title="Print 80mm Slip"
-                              className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                            </button>
-                            {p.status === "ACTIVE" && !isInPool && (
+                              {isInPool ? "IN POOL" : p.status}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3.5 text-right">
+                            <div className="inline-flex items-center gap-1">
+                              {cleanPhone.length === 10 && p.status === "ACTIVE" && (
+                                <a
+                                  href={`https://wa.me/91${cleanPhone}?text=${encodeURIComponent(reminderMsg)}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title="Send Expiry Reminder on WhatsApp"
+                                  className="px-2 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs"
+                                >
+                                  Remind
+                                </a>
+                              )}
                               <button
                                 type="button"
-                                onClick={() => handleCheckInMember(p.id)}
-                                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs flex items-center gap-1"
+                                onClick={() => setCardTarget(p)}
+                                title="Show QR Pass"
+                                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
                               >
-                                <LogIn className="w-3 h-3" />
-                                <span>Admit</span>
+                                <QrCode className="w-3.5 h-3.5" />
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              disabled={p.status === "SUSPENDED"}
-                              onClick={() => {
-                                const firstActive = plans.find((pl) => pl.isActive);
-                                const origIsActive = plans.some(
-                                  (pl) => pl.id === p.planId && pl.isActive
-                                );
-                                setRenewTarget(p);
-                                setRenewPlanId(origIsActive ? p.planId : firstActive?.id || "");
-                                setRenewMethod("CASH");
-                              }}
-                              title={
-                                p.status === "SUSPENDED"
-                                  ? "Reactivate suspended pass before renewing"
-                                  : "Renew pass"
-                              }
-                              className="px-2.5 py-1 bg-[#245bcb] hover:bg-[#184ba9] disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg font-bold text-xs"
-                            >
-                              Renew
-                            </button>
-                            {isOwner && (p.status === "ACTIVE" || p.status === "SUSPENDED") && (
                               <button
                                 type="button"
-                                onClick={() => handleToggleSuspend(p.id)}
-                                title={p.status === "SUSPENDED" ? "Reactivate" : "Suspend Pass"}
-                                className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"
+                                onClick={() => openPassThermalSlip(p)}
+                                title="Print 80mm Slip"
+                                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
                               >
-                                <Ban className="w-3.5 h-3.5" />
+                                <Printer className="w-3.5 h-3.5" />
                               </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+                              {p.status === "ACTIVE" && !isInPool && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleCheckInMember(p.id)}
+                                  className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs flex items-center gap-1"
+                                >
+                                  <LogIn className="w-3 h-3" />
+                                  <span>Admit</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={p.status === "SUSPENDED"}
+                                onClick={() => {
+                                  const firstActive = plans.find((pl) => pl.isActive);
+                                  const origIsActive = plans.some(
+                                    (pl) => pl.id === p.planId && pl.isActive
+                                  );
+                                  setRenewTarget(p);
+                                  setRenewPlanId(origIsActive ? p.planId : firstActive?.id || "");
+                                  setRenewMethod("CASH");
+                                }}
+                                title={
+                                  p.status === "SUSPENDED"
+                                    ? "Reactivate suspended pass before renewing"
+                                    : "Renew pass"
+                                }
+                                className="px-2.5 py-1 bg-[#245bcb] hover:bg-[#184ba9] disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg font-bold text-xs"
+                              >
+                                Renew
+                              </button>
+                              {isOwner && (p.status === "ACTIVE" || p.status === "SUSPENDED") && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleSuspend(p.id)}
+                                  title={p.status === "SUSPENDED" ? "Reactivate" : "Suspend Pass"}
+                                  className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"
+                                >
+                                  <Ban className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -907,9 +1055,11 @@ export default function AdminMembershipsPage() {
                   <input
                     type="tel"
                     required
+                    inputMode="numeric"
+                    maxLength={12}
                     placeholder="Enter 10-digit mobile number"
                     value={issueForm.customerPhone}
-                    onChange={(e) => setIssueForm({ ...issueForm, customerPhone: e.target.value })}
+                    onChange={(e) => setIssueForm({ ...issueForm, customerPhone: sanitizeIndianPhoneInput(e.target.value) })}
                     className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl tabular-nums font-bold"
                   />
                 </div>

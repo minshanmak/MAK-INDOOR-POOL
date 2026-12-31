@@ -19,7 +19,7 @@ import { offlineStore } from "@/lib/offline-store";
 import ThermalReceiptSlipModal, { ThermalSlipData } from "@/components/admin/ThermalReceiptSlip";
 import AddonPickerGrid from "@/components/admin/AddonPickerGrid";
 import { formatSlotTime, getPoolDate, getPoolTime } from "@/lib/timezone";
-import { normalizeIndianPhone10 } from "@/lib/phone";
+import { normalizeIndianPhone10, sanitizeIndianPhoneInput } from "@/lib/phone";
 
 interface WalkInSheetModalProps {
   isOpen: boolean;
@@ -42,7 +42,7 @@ export default function WalkInSheetModal({
   onClose,
   currentOccupancy,
   maxCapacity = 25,
-  ratePerHour = 150,
+  ratePerHour,
   openHour = 9,
   publicEndHour = 16,
   isPrivateSessionActive,
@@ -57,6 +57,13 @@ export default function WalkInSheetModal({
 
   const [guestCount, setGuestCount] = useState<number>(2);
   const [durationHours, setDurationHours] = useState<number>(1);
+  const [liveRate, setLiveRate] = useState<number | null>(
+    typeof ratePerHour === "number" && ratePerHour > 0 ? ratePerHour : null
+  );
+  const [configError, setConfigError] = useState<string | null>(null);
+  const [userRole, setUserRole] = useState<string>("STAFF");
+  const [discountPercent, setDiscountPercent] = useState<number>(0);
+  const [discountReason, setDiscountReason] = useState<string>("");
   const [customerName, setCustomerName] = useState<string>("");
   const [customerPhone, setCustomerPhone] = useState<string>("");
   const [paymentMethod, setPaymentMethod] = useState<"CASH" | "UPI">("CASH");
@@ -85,16 +92,41 @@ export default function WalkInSheetModal({
       setCustomerName("");
       setCustomerPhone("");
       setDurationHours(defaultDur);
+      setDiscountPercent(0);
+      setDiscountReason("");
+      setConfigError(null);
       setSelectedAddons({});
       setLockerNumber("");
       setCreatedWalkIn(null);
+      if (typeof ratePerHour === "number" && ratePerHour > 0) {
+        setLiveRate(ratePerHour);
+      } else {
+        fetch("/api/pool-config")
+          .then(async (r) => {
+            const cfg = await r.json().catch(() => ({}));
+            if (!r.ok || typeof cfg?.defaultPublicRate !== "number") {
+              throw new Error(cfg?.error || "Live walk-in rate unavailable.");
+            }
+            setLiveRate(cfg.defaultPublicRate);
+          })
+          .catch((err: any) => {
+            setLiveRate(null);
+            setConfigError(err?.message || "Live walk-in rate unavailable.");
+          });
+      }
+      fetch("/api/auth/me")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((me) => {
+          if (me?.user?.role) setUserRole(me.user.role);
+        })
+        .catch(() => {});
       fetch("/api/admin/addons")
         .then((r) => (r.ok ? r.json() : { items: [] }))
         .then((d) => setCatalog(d.items || []))
         .catch(() => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
+  }, [isOpen, ratePerHour]);
 
   useEffect(() => {
     if (isOpen && step === 1) {
@@ -107,9 +139,16 @@ export default function WalkInSheetModal({
 
   if (!isOpen) return null;
 
+  const isOwnerRole = userRole === "POOL_OWNER" || userRole === "SUPER_ADMIN";
+  const maxDiscountAllowed = isOwnerRole ? 100 : 20;
   const remainingCapacity = Math.max(0, maxCapacity - currentOccupancy);
-  const pricePerHour = ratePerHour || 150;
-  const swimPrice = guestCount * pricePerHour * durationHours;
+  const pricePerHour = liveRate ?? 0;
+  const baseSwimPrice = Math.round(guestCount * pricePerHour * durationHours * 100) / 100;
+  const safeDiscountPct = Math.min(maxDiscountAllowed, Math.max(0, discountPercent));
+  const swimPrice = Math.max(
+    0,
+    Math.round(baseSwimPrice * (1 - safeDiscountPct / 100) * 100) / 100
+  );
   const addonFeeTotal = catalog.reduce(
     (s, item) => s + (selectedAddons[item.id] || 0) * (item.unitPrice || 0),
     0
@@ -118,7 +157,7 @@ export default function WalkInSheetModal({
     (s, item) => s + (selectedAddons[item.id] || 0) * (item.depositAmount || 0),
     0
   );
-  const totalPrice = swimPrice + addonFeeTotal + addonDepositTotal;
+  const totalPrice = Math.round((swimPrice + addonFeeTotal + addonDepositTotal) * 100) / 100;
 
   const capacityCheck = checkPublicCapacity(currentOccupancy, guestCount, maxCapacity);
 
@@ -144,6 +183,18 @@ export default function WalkInSheetModal({
   };
 
   const handleSubmit = async () => {
+    if (liveRate === null || liveRate <= 0 || configError) {
+      setErrorMsg(configError || "Live walk-in rate unavailable. Cannot proceed without Settings rate.");
+      return;
+    }
+    if (safeDiscountPct > 0 && discountReason.trim().length < 3) {
+      setErrorMsg("Please enter a brief discount / waiver reason (min 3 characters).");
+      return;
+    }
+    if ((safeDiscountPct > 20 || swimPrice <= 0.01) && !isOwnerRole && baseSwimPrice > 0) {
+      setErrorMsg("Only Pool Owners can approve discounts above 20% or ₹0 free entries.");
+      return;
+    }
     if (guestCount <= 0 || !capacityCheck.allowed) {
       setErrorMsg(`Cannot exceed capacity limit of ${maxCapacity} swimmers.`);
       return;
@@ -182,6 +233,8 @@ export default function WalkInSheetModal({
       durationHours,
       ratePerHour: pricePerHour,
       collectedAmount: swimPrice,
+      overrideCharge: safeDiscountPct > 0 ? swimPrice : undefined,
+      overrideReason: safeDiscountPct > 0 ? discountReason.trim() : undefined,
       paymentMethod,
       customerName: customerName.trim() || `Walk-in (${guestCount} Guests)`,
       customerPhone: cleanPhone,
@@ -423,15 +476,19 @@ export default function WalkInSheetModal({
                   <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between">
                     <div>
                       <span className="text-xs text-slate-500 font-medium block">
-                        Calculated Charge ({guestCount} × ₹{pricePerHour} × {durationHours}h)
+                        {liveRate !== null
+                          ? `Calculated Charge (${guestCount} × ₹${pricePerHour} × ${durationHours}h)`
+                          : configError || "Loading live pool rate..."}
                       </span>
                       <span className="text-2xl tabular-nums font-bold text-slate-900">
-                        ₹{totalPrice}
+                        {liveRate !== null ? `₹${totalPrice}` : "—"}
                       </span>
                     </div>
                     <button
                       type="button"
                       disabled={
+                        liveRate === null ||
+                        !!configError ||
                         !capacityCheck.allowed ||
                         nowMinutes + Math.round(durationHours * 60) > cutoffMinutes
                       }
@@ -457,6 +514,50 @@ export default function WalkInSheetModal({
                       <span className="font-bold text-slate-900 block">{guestCount} Swimmers</span>
                       <span className="text-slate-500">{durationHours} Hour session</span>
                     </div>
+                  </div>
+
+                  {/* Walk-in Discount Guard (Staff <= 20%, >20% or ₹0 Owner-only) */}
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-800">
+                        Counter Discount ({isOwnerRole ? "Owner — up to 100%" : "Staff limit: max 20%"})
+                      </span>
+                      {safeDiscountPct > 0 && (
+                        <span className="text-xs font-bold text-amber-700 tabular-nums">
+                          -{safeDiscountPct}% (Base ₹{baseSwimPrice})
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[0, 10, 20, ...(isOwnerRole ? [50, 100] : [])].map((pct) => (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() => {
+                            setDiscountPercent(pct);
+                            if (pct === 0) setDiscountReason("");
+                          }}
+                          className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition ${
+                            safeDiscountPct === pct
+                              ? "bg-slate-900 text-white border-slate-900"
+                              : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
+                          }`}
+                        >
+                          {pct === 0 ? "No Discount" : pct === 100 ? "₹0 Free Entry" : `${pct}% Off`}
+                        </button>
+                      ))}
+                    </div>
+                    {safeDiscountPct > 0 && (
+                      <input
+                        type="text"
+                        required
+                        minLength={3}
+                        placeholder="Mandatory discount / free-entry reason *"
+                        value={discountReason}
+                        onChange={(e) => setDiscountReason(e.target.value)}
+                        className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl text-xs font-medium text-slate-900"
+                      />
+                    )}
                   </div>
 
                   {/* Payment Method Selector */}
@@ -527,9 +628,11 @@ export default function WalkInSheetModal({
                         </label>
                         <input
                           type="tel"
+                          inputMode="numeric"
+                          maxLength={12}
                           placeholder="10-digit mobile"
                           value={customerPhone}
-                          onChange={(e) => setCustomerPhone(e.target.value)}
+                          onChange={(e) => setCustomerPhone(sanitizeIndianPhoneInput(e.target.value))}
                           className="w-full min-h-[40px] px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs tabular-nums font-semibold text-slate-800"
                         />
                       </div>

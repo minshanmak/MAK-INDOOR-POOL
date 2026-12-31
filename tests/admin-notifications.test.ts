@@ -19,10 +19,11 @@ describe("Admin Notifications — Counter Add-on Stock Alerts", () => {
     vi.clearAllMocks();
     await cleanupTestAddons();
     mockGetCurrentUser.mockResolvedValue({
-      id: "admin-test",
+      userId: "admin-test",
       name: "Test Admin",
       email: "admin@makindoorpool.com",
-      role: "ADMIN",
+      role: "POOL_OWNER",
+      permissions: null,
     });
   });
 

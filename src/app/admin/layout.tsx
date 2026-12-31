@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import MakLogo from "@/components/MakLogo";
@@ -139,6 +139,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [idleWarningOpen, setIdleWarningOpen] = useState(false);
+  const [idleSecondsLeft, setIdleSecondsLeft] = useState(300);
+  const lastActivityRef = useRef<number>(Date.now());
+  const idleLoggingOutRef = useRef<boolean>(false);
 
   useEffect(() => {
     setSidebarOpen(false);
@@ -247,15 +251,57 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     checkAuth();
   }, [pathname, router, user]);
 
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async (reason?: "idle") => {
     try {
       await fetch("/api/auth/logout", { method: "POST" });
-      router.push("/admin/login");
+      setUser(null);
+      setIdleWarningOpen(false);
+      router.push(reason === "idle" ? "/admin/login?reason=idle" : "/admin/login");
       router.refresh();
     } catch (err) {
       console.error("Logout error", err);
     }
-  };
+  }, [router]);
+
+  useEffect(() => {
+    if (pathname === "/admin/login" || !user) return;
+
+    const WARN_AFTER_MS = 25 * 60 * 1000;
+    const LOGOUT_AFTER_MS = 30 * 60 * 1000;
+
+    lastActivityRef.current = Date.now();
+    idleLoggingOutRef.current = false;
+
+    const recordActivity = () => {
+      if (idleWarningOpen) return;
+      lastActivityRef.current = Date.now();
+    };
+
+    const events: Array<keyof WindowEventMap> = ["mousedown", "keydown", "touchstart", "scroll"];
+    for (const evt of events) {
+      window.addEventListener(evt, recordActivity, { passive: true });
+    }
+
+    const ticker = setInterval(() => {
+      const elapsed = Date.now() - lastActivityRef.current;
+      if (elapsed >= LOGOUT_AFTER_MS && !idleLoggingOutRef.current) {
+        idleLoggingOutRef.current = true;
+        handleLogout("idle");
+        return;
+      }
+      if (elapsed >= WARN_AFTER_MS) {
+        setIdleWarningOpen(true);
+        setIdleSecondsLeft(Math.max(0, Math.ceil((LOGOUT_AFTER_MS - elapsed) / 1000)));
+      }
+    }, 1000);
+
+    return () => {
+      clearInterval(ticker);
+      for (const evt of events) {
+        window.removeEventListener(evt, recordActivity);
+      }
+    };
+  }, [pathname, user, idleWarningOpen, handleLogout]);
 
   const isOwnerOrAdmin = user?.role === "POOL_OWNER" || user?.role === "SUPER_ADMIN";
 
@@ -838,7 +884,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     <div className="pt-2 border-t border-slate-100">
                       <button
                         type="button"
-                        onClick={handleLogout}
+                        onClick={() => handleLogout()}
                         className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 transition text-left"
                       >
                         <LogOut className="w-4 h-4" />
@@ -857,6 +903,56 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           {children}
         </main>
       </div>
+
+      {/* Idle Session Timeout Warning Modal */}
+      {idleWarningOpen && pathname !== "/admin/login" && (
+        <div
+          className="fixed inset-0 z-[100] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="idle-timeout-title"
+        >
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                <Clock className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 id="idle-timeout-title" className="text-sm font-bold text-slate-900">
+                  Session timing out soon
+                </h2>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  For facility security, inactive staff sessions sign out automatically. You will be signed out in{" "}
+                  <span className="font-bold text-slate-900 tabular-nums">
+                    {Math.floor(idleSecondsLeft / 60)}:{String(idleSecondsLeft % 60).padStart(2, "0")}
+                  </span>
+                  .
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => handleLogout()}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold transition"
+              >
+                Sign out now
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  lastActivityRef.current = Date.now();
+                  idleLoggingOutRef.current = false;
+                  setIdleWarningOpen(false);
+                }}
+                className="px-4 py-2 rounded-xl bg-[#245bcb] hover:bg-[#184ba9] text-white text-xs font-bold transition shadow-sm"
+              >
+                Stay signed in
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

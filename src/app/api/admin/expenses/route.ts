@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { getPoolDate } from "@/lib/timezone";
 import { isValidIsoDate } from "@/lib/phone";
+import { getSafeClientError } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
@@ -187,7 +188,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, expense: created });
   } catch (err: any) {
     return NextResponse.json(
-      { error: err.message || "Failed to record expense." },
+      { error: getSafeClientError(err, "Failed to record expense.") },
       { status: 400 }
     );
   }

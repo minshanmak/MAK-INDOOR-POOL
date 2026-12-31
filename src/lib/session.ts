@@ -4,7 +4,7 @@ import { prisma } from "./prisma";
 
 /**
  * Returns the authenticated staff/admin user after validating both the signed
- * session cookie AND the user's current database status/role/permissions.
+ * session cookie AND the user's current database status/role/permissions/tokenVersion.
  */
 export async function getCurrentUser(): Promise<SessionPayload | null> {
   const cookieStore = cookies();
@@ -25,10 +25,16 @@ export async function getCurrentUser(): Promise<SessionPayload | null> {
         role: true,
         permissions: true,
         status: true,
+        tokenVersion: true,
       },
     });
 
     if (!dbUser || dbUser.status !== "ACTIVE") {
+      return null;
+    }
+
+    const tokenVer = typeof payload.tokenVersion === "number" ? payload.tokenVersion : 1;
+    if (tokenVer !== dbUser.tokenVersion) {
       return null;
     }
 
@@ -39,6 +45,7 @@ export async function getCurrentUser(): Promise<SessionPayload | null> {
       email: dbUser.email,
       role: dbUser.role as SessionPayload["role"],
       permissions: dbUser.permissions,
+      tokenVersion: dbUser.tokenVersion,
     };
   } catch {
     return null;

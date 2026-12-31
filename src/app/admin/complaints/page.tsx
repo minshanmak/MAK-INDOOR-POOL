@@ -9,6 +9,8 @@ import {
   ShieldCheck,
   AlertCircle,
 } from "lucide-react";
+import { sanitizeIndianPhoneInput } from "@/lib/phone";
+import { formatPoolDate, getPoolDate } from "@/lib/timezone";
 
 export default function AdminComplaintsPage() {
   const [complaints, setComplaints] = useState<any[]>([]);
@@ -26,7 +28,21 @@ export default function AdminComplaintsPage() {
   // Resolve Modal State
   const [resolvingComplaint, setResolvingComplaint] = useState<any | null>(null);
   const [resolutionText, setResolutionText] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "OPEN" | "RESOLVED">("ALL");
+  const [dateFilter, setDateFilter] = useState("");
   const [feedbackBanner, setFeedbackBanner] = useState<{ type: "error" | "success"; msg: string } | null>(null);
+
+  const formatAgeing = (dt?: string | Date | null) => {
+    if (!dt) return "—";
+    const days = Math.max(0, Math.floor((Date.now() - new Date(dt).getTime()) / 86400000));
+    return days === 0 ? "Today" : `${days}d old`;
+  };
+
+  const filteredComplaints = complaints.filter((c) => {
+    if (statusFilter !== "ALL" && c.status !== statusFilter) return false;
+    if (dateFilter && c.createdAt && getPoolDate(new Date(c.createdAt)) !== dateFilter) return false;
+    return true;
+  });
 
   const fetchData = async () => {
     setLoading(true);
@@ -199,9 +215,12 @@ export default function AdminComplaintsPage() {
               <input
                 type="tel"
                 required
+                inputMode="numeric"
+                maxLength={12}
                 value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
+                onChange={(e) => setCustomerPhone(sanitizeIndianPhoneInput(e.target.value))}
+                placeholder="10-digit mobile number"
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg tabular-nums"
               />
             </div>
           </div>
@@ -237,64 +256,140 @@ export default function AdminComplaintsPage() {
 
       {/* Complaints List */}
       <div className="admin-card overflow-hidden">
-        <div className="p-4 border-b border-slate-100">
-          <h2 className="font-bold text-[#182638] text-base">Complaint tickets ({complaints.length})</h2>
+        <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-bold text-[#182638] text-base">
+            Complaint tickets ({filteredComplaints.length})
+          </h2>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <input
+              type="date"
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value)}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 font-semibold tabular-nums"
+            />
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as any)}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 font-semibold"
+            >
+              <option value="ALL">All tickets</option>
+              <option value="OPEN">Open only</option>
+              <option value="RESOLVED">Resolved</option>
+            </select>
+            {(statusFilter !== "ALL" || dateFilter) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter("ALL");
+                  setDateFilter("");
+                }}
+                className="text-rose-600 font-semibold hover:underline"
+              >
+                Clear
+              </button>
+            )}
+          </div>
         </div>
 
-        {complaints.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-[#182638]">
-              <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
-                <tr>
-                  <th className="px-4 py-3">Ticket ID</th>
-                  <th className="px-4 py-3">Category</th>
-                  <th className="px-4 py-3">Customer</th>
-                  <th className="px-4 py-3">Description</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {complaints.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50/80">
-                    <td className="px-4 py-3 tabular-nums font-bold text-ocean-700">{c.ticketNumber}</td>
-                    <td className="px-4 py-3 font-semibold">{c.category}</td>
-                    <td className="px-4 py-3">
-                      <div>{c.customerName}</div>
-                      <div className="text-xs text-slate-400">{c.customerPhone}</div>
-                    </td>
-                    <td className="px-4 py-3 max-w-xs truncate text-slate-600">
-                      {c.description}
-                      {c.resolution && (
-                        <div className="text-emerald-700 font-semibold text-xs mt-0.5">
-                          Resolution: {c.resolution}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`px-2 py-0.5 rounded text-xs font-bold uppercase ${
-                        c.status === "RESOLVED" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
-                      }`}>
-                        {c.status}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      {c.status !== "RESOLVED" && (
-                        <button
-                          onClick={() => setResolvingComplaint(c)}
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2.5 py-1 rounded text-xs"
-                        >
-                          Resolve Ticket
-                        </button>
-                      )}
-                    </td>
+        {filteredComplaints.length > 0 ? (
+          <>
+            <div className="md:hidden divide-y divide-slate-100 text-xs">
+              {filteredComplaints.map((c) => (
+                <div key={`mob-cmp-${c.id}`} className="p-4 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-[#245bcb] tabular-nums">{c.ticketNumber}</span>
+                      <span className="text-slate-400 mx-1.5">&bull;</span>
+                      <span className="font-semibold text-slate-800">{c.category}</span>
+                      <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                        {c.createdAt ? formatPoolDate(c.createdAt) : "—"} · {formatAgeing(c.createdAt)}
+                      </div>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded text-xs font-bold uppercase ${
+                      c.status === "RESOLVED" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
+                    }`}>
+                      {c.status}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="font-semibold text-slate-900">{c.customerName}</span>
+                    <span className="text-slate-500 ml-1.5 tabular-nums">{c.customerPhone}</span>
+                  </div>
+                  <p className="text-slate-600">{c.description}</p>
+                  {c.resolution && (
+                    <p className="text-emerald-700 font-semibold">Resolution: {c.resolution}</p>
+                  )}
+                  {c.status !== "RESOLVED" && (
+                    <button
+                      onClick={() => setResolvingComplaint(c)}
+                      className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs"
+                    >
+                      Resolve Ticket
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs text-[#182638]">
+                <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
+                  <tr>
+                    <th className="px-4 py-3">Ticket ID</th>
+                    <th className="px-4 py-3">Date &amp; Ageing</th>
+                    <th className="px-4 py-3">Category</th>
+                    <th className="px-4 py-3">Customer</th>
+                    <th className="px-4 py-3">Description</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredComplaints.map((c) => (
+                    <tr key={c.id} className="hover:bg-slate-50/80">
+                      <td className="px-4 py-3 tabular-nums font-bold text-ocean-700">{c.ticketNumber}</td>
+                      <td className="px-4 py-3 tabular-nums text-slate-600">
+                        <div>{c.createdAt ? formatPoolDate(c.createdAt) : "—"}</div>
+                        <div className="text-[11px] font-semibold text-amber-700">{formatAgeing(c.createdAt)}</div>
+                      </td>
+                      <td className="px-4 py-3 font-semibold">{c.category}</td>
+                      <td className="px-4 py-3">
+                        <div>{c.customerName}</div>
+                        <div className="text-xs text-slate-400">{c.customerPhone}</div>
+                      </td>
+                      <td className="px-4 py-3 max-w-xs truncate text-slate-600">
+                        {c.description}
+                        {c.resolution && (
+                          <div className="text-emerald-700 font-semibold text-xs mt-0.5">
+                            Resolution: {c.resolution}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`px-2 py-0.5 rounded text-xs font-bold uppercase ${
+                          c.status === "RESOLVED" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
+                        }`}>
+                          {c.status}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {c.status !== "RESOLVED" && (
+                          <button
+                            onClick={() => setResolvingComplaint(c)}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2.5 py-1 rounded text-xs"
+                          >
+                            Resolve Ticket
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         ) : (
-          <div className="p-8 text-center text-slate-400 text-xs">No active complaints logged.</div>
+          <div className="p-8 text-center text-slate-400 text-xs">No complaint tickets match current filters.</div>
         )}
       </div>
 

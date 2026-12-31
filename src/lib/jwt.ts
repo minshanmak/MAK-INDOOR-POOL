@@ -17,6 +17,7 @@ export interface SessionPayload {
   email?: string | null;
   role: "SUPER_ADMIN" | "POOL_OWNER" | "STAFF";
   permissions: string; // JSON string
+  tokenVersion?: number;
 }
 
 export async function createSessionToken(payload: SessionPayload): Promise<string> {
