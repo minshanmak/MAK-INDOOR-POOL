@@ -176,4 +176,113 @@ describe("Reports Analytics Engine", () => {
     expect(chelari?.cancellationCount).toBe(1);
     expect(chelari?.cancellationRate).toBe(100);
   });
+
+  it("summarizes POS products/rentals, excludes NO_SHOW from swimmers, and deducts returned deposits", () => {
+    const result = buildReportsAnalytics({
+      settings: defaultSettings,
+      startDate: "2026-12-31",
+      endDate: "2026-12-31",
+      bookings: [
+        {
+          id: "NS-1",
+          bookingDate: "2026-12-31",
+          startTime: "16:00",
+          endTime: "17:00",
+          durationHours: 1,
+          type: "FAMILY",
+          status: "NO_SHOW",
+          guestCount: 10,
+          totalAmount: 1500,
+          totalPaid: 750,
+          balanceAmount: 750,
+          customerPhone: "9800044444",
+          customerPlace: "Moonniyur",
+        },
+      ],
+      walkIns: [],
+      memberCheckIns: [],
+      memberPasses: [],
+      payments: [
+        { amount: 750, method: "GATEWAY", category: "SWIM", createdAt: new Date("2026-12-31T10:00:00+05:30") },
+        { amount: 250, method: "CASH", category: "ADDON", createdAt: new Date("2026-12-31T11:00:00+05:30") },
+        { amount: 100, method: "CASH", category: "DEPOSIT", createdAt: new Date("2026-12-31T11:00:00+05:30") },
+        { amount: 150, method: "UPI", category: "OVERSTAY", createdAt: new Date("2026-12-31T12:00:00+05:30") },
+      ],
+      refunds: [],
+      expenses: [],
+      addonOrders: [
+        {
+          id: "AO-1",
+          itemName: "Swim Cap",
+          category: "SALE",
+          quantity: 2,
+          unitPrice: 50,
+          feeTotal: 100,
+          depositTotal: 0,
+          depositStatus: "NONE",
+          createdAt: new Date("2026-12-31T11:00:00+05:30"),
+        },
+        {
+          id: "AO-2",
+          itemName: "Swim Cap",
+          category: "SALE",
+          quantity: 1,
+          unitPrice: 50,
+          feeTotal: 50,
+          depositTotal: 0,
+          depositStatus: "NONE",
+          createdAt: new Date("2026-12-31T11:30:00+05:30"),
+        },
+        {
+          id: "AO-3",
+          itemName: "Swimwear Rental",
+          category: "RENTAL",
+          quantity: 1,
+          unitPrice: 100,
+          feeTotal: 100,
+          depositTotal: 0,
+          depositStatus: "NONE",
+          createdAt: new Date("2026-12-31T12:00:00+05:30"),
+        },
+        {
+          id: "AO-4",
+          itemName: "Locker Key Deposit",
+          category: "DEPOSIT",
+          quantity: 1,
+          unitPrice: 0,
+          feeTotal: 0,
+          depositTotal: 100,
+          depositStatus: "REFUNDED",
+          returnedAt: new Date("2026-12-31T13:00:00+05:30"),
+          createdAt: new Date("2026-12-31T11:00:00+05:30"),
+        },
+      ],
+    });
+
+    // NO_SHOW excluded from swimmers & active booked sessions, counted in statusBreakdown & pending balance
+    expect(result.summary.totalSwimmers).toBe(0);
+    expect(result.summary.familyBookingsCount).toBe(0);
+    expect(result.statusBreakdown.noShow).toBe(1);
+    expect(result.summary.outstandingBalanceTotal).toBe(750);
+
+    // POS breakdown aggregates Swim Cap x3 = ₹150 and keeps Overstay separate
+    expect(result.posSummary.totalUnitsSold).toBe(5);
+    expect(result.posSummary.saleRevenue).toBe(150);
+    expect(result.posSummary.rentalRevenue).toBe(100);
+    expect(result.posSummary.feeRevenue).toBe(250);
+    expect(result.posSummary.depositsCollected).toBe(100);
+    expect(result.posSummary.depositsRefunded).toBe(100);
+    expect(result.sessionMix.addons.addonFeeRevenue).toBe(250);
+    expect(result.sessionMix.addons.overstayRevenue).toBe(150);
+
+    const swimCap = result.posProductBreakdown.find((p) => p.itemName === "Swim Cap");
+    expect(swimCap?.quantitySold).toBe(3);
+    expect(swimCap?.feeRevenue).toBe(150);
+
+    // Gross 1250 - 100 returned deposit = Net 1150
+    expect(result.summary.totalRevenue).toBe(1250);
+    expect(result.summary.depositsRefundedTotal).toBe(100);
+    expect(result.summary.netRevenue).toBe(1150);
+    expect(result.summary.netProfit).toBe(1150);
+  });
 });

@@ -60,7 +60,9 @@ export async function GET(req: NextRequest) {
   const exportFormat = searchParams.get("format");
 
   if (
-    (exportFormat === "csv" || exportFormat === "payments-csv") &&
+    (exportFormat === "csv" ||
+      exportFormat === "payments-csv" ||
+      exportFormat === "addons-csv") &&
     !hasPermission(user.role, user.permissions, PERMISSIONS.REPORTS_EXPORT)
   ) {
     return NextResponse.json(
@@ -92,7 +94,8 @@ export async function GET(req: NextRequest) {
     expenses,
     memberCheckIns,
     memberPasses,
-    addonOrders,
+    rawAddonOrders,
+    rawReturnedDeposits,
   ] = await Promise.all([
     prisma.poolSetting.findUnique({ where: { id: "singleton_settings" } }),
     prisma.booking.findMany({
@@ -127,7 +130,13 @@ export async function GET(req: NextRequest) {
     prisma.refund.findMany({
       where:
         Object.keys(paymentDateFilter).length > 0
-          ? { createdAt: paymentDateFilter }
+          ? {
+              OR: [
+                { processedAt: paymentDateFilter },
+                { processedAt: null, updatedAt: paymentDateFilter },
+                { createdAt: paymentDateFilter },
+              ],
+            }
           : undefined,
       include: {
         booking: { select: { isTest: true } },
@@ -158,12 +167,33 @@ export async function GET(req: NextRequest) {
         Object.keys(paymentDateFilter).length > 0
           ? { createdAt: paymentDateFilter }
           : undefined,
+      include: {
+        booking: { select: { isTest: true, customerName: true } },
+        walkIn: { select: { isTest: true, customerName: true } },
+        memberCheckIn: { select: { memberPassId: true } },
+      },
       orderBy: { createdAt: "desc" },
+    }),
+    prisma.addonOrder.findMany({
+      where: {
+        depositStatus: "REFUNDED",
+        ...(Object.keys(paymentDateFilter).length > 0
+          ? { returnedAt: paymentDateFilter }
+          : {}),
+      },
+      include: {
+        booking: { select: { isTest: true } },
+        walkIn: { select: { isTest: true } },
+      },
     }),
   ]);
 
   const allPayments = rawAllPayments.filter((p) => !p.booking?.isTest && !p.walkIn?.isTest);
   const allRefunds = rawAllRefunds.filter((r) => !r.booking?.isTest);
+  const allAddonOrders = rawAddonOrders.filter((a) => !a.booking?.isTest && !a.walkIn?.isTest);
+  const allReturnedDeposits = rawReturnedDeposits.filter(
+    (d) => !d.booking?.isTest && !d.walkIn?.isTest
+  );
 
   // Keep full-facility place list available for the Town dropdown even when drilling down
   const unfilteredAnalytics = buildReportsAnalytics({
@@ -174,7 +204,8 @@ export async function GET(req: NextRequest) {
     expenses,
     memberCheckIns,
     memberPasses,
-    addonOrders,
+    addonOrders: allAddonOrders,
+    returnedDeposits: allReturnedDeposits,
     settings: {
       openHour: settings?.openHour ?? 9,
       publicEndHour: settings?.publicEndHour ?? 16,
@@ -200,6 +231,12 @@ export async function GET(req: NextRequest) {
     ? allRefunds.filter((r) => filteredBookingIds.has(r.bookingId))
     : allRefunds;
   const walkIns = normalizedPlaceFilter ? [] : allWalkIns;
+  const addonOrders = normalizedPlaceFilter
+    ? allAddonOrders.filter((a) => a.bookingId && filteredBookingIds.has(a.bookingId))
+    : allAddonOrders;
+  const returnedDeposits = normalizedPlaceFilter
+    ? allReturnedDeposits.filter((d) => d.bookingId && filteredBookingIds.has(d.bookingId))
+    : allReturnedDeposits;
 
   if (exportFormat === "csv") {
     const headers =
@@ -264,6 +301,41 @@ export async function GET(req: NextRequest) {
     });
   }
 
+  if (exportFormat === "addons-csv") {
+    const headers =
+      "Order ID,Timestamp (IST),Item Name,Category,Qty,Unit Price (INR),Fee Total (INR),Deposit Total (INR),Deposit Status,Refund Method,Payment Method,Locker,Session\n";
+    const rows = addonOrders
+      .map((a) =>
+        [
+          a.id,
+          formatPoolDateTime(a.createdAt),
+          a.itemName,
+          a.category,
+          a.quantity,
+          a.unitPrice,
+          a.feeTotal,
+          a.depositTotal,
+          a.depositStatus,
+          a.refundMethod || "",
+          a.paymentMethod,
+          a.lockerNumber || "",
+          a.bookingId ||
+            (a.walkInId ? `Walk-in ${a.walkIn?.customerName || a.walkInId.slice(0, 8)}` : "") ||
+            (a.memberCheckIn?.memberPassId ? `Member ${a.memberCheckIn.memberPassId}` : "Counter POS"),
+        ]
+          .map(escapeCsvCell)
+          .join(",")
+      )
+      .join("\n");
+
+    return new NextResponse(headers + rows, {
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="mak-pos-sales-report-${Date.now()}.csv"`,
+      },
+    });
+  }
+
   const analytics = normalizedPlaceFilter
     ? buildReportsAnalytics({
         bookings,
@@ -275,9 +347,8 @@ export async function GET(req: NextRequest) {
         memberPasses: memberPasses.filter(
           (m) => normalizePlaceName(m.customerPlace) === normalizedPlaceFilter
         ),
-        addonOrders: addonOrders.filter(
-          (a) => a.bookingId && filteredBookingIds.has(a.bookingId)
-        ),
+        addonOrders,
+        returnedDeposits,
         settings: {
           openHour: settings?.openHour ?? 9,
           publicEndHour: settings?.publicEndHour ?? 16,
@@ -294,9 +365,10 @@ export async function GET(req: NextRequest) {
     availablePlaces: unfilteredAnalytics.placeDistribution.map((p) => p.place),
     activePlaceFilter: normalizedPlaceFilter,
     bookings,
-    payments: payments.slice(0, 80),
-    walkIns: walkIns.slice(0, 80),
+    payments: payments.slice(0, 150),
+    walkIns: walkIns.slice(0, 150),
     refunds,
-    expenses: expenses.slice(0, 80),
+    expenses: expenses.slice(0, 150),
+    addonOrders: addonOrders.slice(0, 150),
   });
 }

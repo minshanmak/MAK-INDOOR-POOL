@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   X,
   Calendar,
@@ -23,8 +23,12 @@ import {
   Send,
 } from "lucide-react";
 import { getPoolDate, getPoolHour } from "@/lib/timezone";
-import { sanitizeIndianPhoneInput } from "@/lib/phone";
+import { normalizeIndianPhone10, sanitizeIndianPhoneInput } from "@/lib/phone";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import {
+  DEFAULT_STAFF_QUICK_PLACES,
+  getLocalPlaceDirectory,
+} from "@/lib/reverse-geocode";
 import ThermalReceiptSlipModal, { ThermalSlipData } from "@/components/admin/ThermalReceiptSlip";
 
 interface StaffBookingModalProps {
@@ -71,6 +75,16 @@ export default function StaffBookingModal({
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerPlace, setCustomerPlace] = useState("");
   const [staffNotes, setStaffNotes] = useState("");
+  const [showPlaceDropdown, setShowPlaceDropdown] = useState(false);
+  const [highlightedPlaceIdx, setHighlightedPlaceIdx] = useState(0);
+  const [recentPlaces, setRecentPlaces] = useState<string[]>([]);
+  const [matchedCustomer, setMatchedCustomer] = useState<{
+    name: string;
+    place: string | null;
+  } | null>(null);
+  const placeDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  const localPlaceDirectory = useMemo(() => getLocalPlaceDirectory(), []);
 
   // Payment states
   const [paymentMethod, setPaymentMethod] = useState<"CASH" | "UPI">("CASH");
@@ -126,7 +140,18 @@ export default function StaffBookingModal({
     setCustomerPhone("");
     setCustomerPlace("");
     setStaffNotes("");
+    setShowPlaceDropdown(false);
+    setHighlightedPlaceIdx(0);
+    setMatchedCustomer(null);
     setPaymentMethod("CASH");
+    try {
+      const saved = JSON.parse(localStorage.getItem("mak_staff_recent_places") || "[]");
+      if (Array.isArray(saved)) {
+        setRecentPlaces(saved.filter((p): p is string => typeof p === "string" && p.trim().length > 1));
+      }
+    } catch {
+      // Ignore storage failures
+    }
     setSelectedDate(defaultDate || todayStr);
     const nextType = defaultBookingType || "FAMILY";
     setBookingType(nextType);
@@ -358,6 +383,95 @@ export default function StaffBookingModal({
   const isBelowMinimumAdvance =
     configLoaded && advanceAmount < Math.max(0, minimumRequiredAdvance - 0.01);
 
+  // Close place dropdown on outside click
+  useEffect(() => {
+    if (!showPlaceDropdown) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (placeDropdownRef.current && !placeDropdownRef.current.contains(e.target as Node)) {
+        setShowPlaceDropdown(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [showPlaceDropdown]);
+
+  // Returning customer auto-fill when staff enters a complete 10-digit mobile
+  useEffect(() => {
+    if (!isOpen) return;
+    const norm = normalizeIndianPhone10(customerPhone);
+    if (!norm) {
+      setMatchedCustomer(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/admin/customers?search=${encodeURIComponent(norm)}&limit=5`
+        );
+        if (!res.ok || cancelled) return;
+        const json = await res.json();
+        const list = Array.isArray(json?.customers) ? json.customers : [];
+        const exact = list.find((c: any) => c.phone === norm) || (list.length === 1 ? list[0] : null);
+        if (!exact || cancelled) {
+          setMatchedCustomer(null);
+          return;
+        }
+        setMatchedCustomer({ name: exact.name, place: exact.place || null });
+        if (exact.name) {
+          setCustomerName((prev) => (prev.trim() ? prev : exact.name));
+        }
+        if (exact.place) {
+          setCustomerPlace((prev) => (prev.trim() ? prev : exact.place));
+        }
+      } catch {
+        // Ignore lookup error cleanly
+      }
+    }, 200);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [customerPhone, isOpen]);
+
+  const quickPlaceChips = useMemo(() => {
+    const merged: string[] = [];
+    const seen = new Set<string>();
+    for (const p of [...recentPlaces, ...DEFAULT_STAFF_QUICK_PLACES]) {
+      const clean = p.trim();
+      const key = clean.toLowerCase();
+      if (!clean || seen.has(key)) continue;
+      seen.add(key);
+      merged.push(clean);
+      if (merged.length >= 8) break;
+    }
+    return merged;
+  }, [recentPlaces]);
+
+  const filteredPlaceSuggestions = useMemo(() => {
+    const q = customerPlace.trim().toLowerCase();
+    const recentItems = recentPlaces.map((name) => ({ name, label: "Recent" }));
+    const seen = new Set<string>();
+    const combined = [...recentItems, ...localPlaceDirectory].filter((item) => {
+      const key = item.name.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    if (!q) return combined.slice(0, 10);
+    const startsWith = combined.filter((item) => item.name.toLowerCase().startsWith(q));
+    const contains = combined.filter(
+      (item) => !item.name.toLowerCase().startsWith(q) && item.name.toLowerCase().includes(q)
+    );
+    return [...startsWith, ...contains].slice(0, 10);
+  }, [customerPlace, recentPlaces, localPlaceDirectory]);
+
+  const selectQuickPlace = (placeName: string) => {
+    setCustomerPlace(placeName);
+    setShowPlaceDropdown(false);
+    setHighlightedPlaceIdx(0);
+  };
+
   if (!isOpen) return null;
 
   // Handle Form Submission
@@ -451,6 +565,17 @@ export default function StaffBookingModal({
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "Failed to confirm staff booking.");
+      }
+
+      try {
+        const nextRecent = [
+          cleanPlace,
+          ...recentPlaces.filter((p) => p.toLowerCase() !== cleanPlace.toLowerCase()),
+        ].slice(0, 5);
+        setRecentPlaces(nextRecent);
+        localStorage.setItem("mak_staff_recent_places", JSON.stringify(nextRecent));
+      } catch {
+        // Ignore storage failures
       }
 
       setSuccessBooking(data.booking || { id: data.bookingId, ...payload });
@@ -1177,18 +1302,107 @@ export default function StaffBookingModal({
                     <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
                   </div>
 
-                  <div className="relative">
+                  <div ref={placeDropdownRef} className="relative">
                     <input
                       type="text"
                       required
                       minLength={2}
                       placeholder="Place or town *"
                       value={customerPlace}
-                      onChange={(e) => setCustomerPlace(e.target.value)}
+                      onFocus={() => {
+                        setShowPlaceDropdown(true);
+                        setHighlightedPlaceIdx(0);
+                      }}
+                      onChange={(e) => {
+                        setCustomerPlace(e.target.value);
+                        setShowPlaceDropdown(true);
+                        setHighlightedPlaceIdx(0);
+                      }}
+                      onKeyDown={(e) => {
+                        if (!showPlaceDropdown || filteredPlaceSuggestions.length === 0) return;
+                        if (e.key === "ArrowDown") {
+                          e.preventDefault();
+                          setHighlightedPlaceIdx((i) =>
+                            Math.min(filteredPlaceSuggestions.length - 1, i + 1)
+                          );
+                        } else if (e.key === "ArrowUp") {
+                          e.preventDefault();
+                          setHighlightedPlaceIdx((i) => Math.max(0, i - 1));
+                        } else if (e.key === "Enter") {
+                          const picked = filteredPlaceSuggestions[highlightedPlaceIdx];
+                          if (picked) {
+                            e.preventDefault();
+                            selectQuickPlace(picked.name);
+                          }
+                        } else if (e.key === "Escape") {
+                          setShowPlaceDropdown(false);
+                        }
+                      }}
                       className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-[#1D68BD]/20 transition"
                     />
                     <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+
+                    {showPlaceDropdown && filteredPlaceSuggestions.length > 0 && (
+                      <div className="absolute left-0 right-0 bottom-full mb-1 z-30 max-h-48 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg divide-y divide-slate-100">
+                        {filteredPlaceSuggestions.map((opt, idx) => (
+                          <button
+                            key={opt.name}
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              selectQuickPlace(opt.name);
+                            }}
+                            className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition ${
+                              idx === highlightedPlaceIdx
+                                ? "bg-sky-50 text-[#1D68BD]"
+                                : "hover:bg-slate-50 text-slate-800"
+                            }`}
+                          >
+                            <span className="font-bold truncate">{opt.name}</span>
+                            <span className="text-[10px] font-semibold text-slate-400 shrink-0">
+                              {opt.label}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
+                </div>
+
+                {/* Returning customer pill + 1-tap quick place chips */}
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  {matchedCustomer && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (matchedCustomer.name) setCustomerName(matchedCustomer.name);
+                        if (matchedCustomer.place) setCustomerPlace(matchedCustomer.place);
+                      }}
+                      className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold hover:bg-emerald-100 transition"
+                    >
+                      Returning: {matchedCustomer.name}
+                      {matchedCustomer.place ? ` · ${matchedCustomer.place}` : ""}
+                    </button>
+                  )}
+                  <span className="text-[11px] font-semibold text-slate-400">Quick place:</span>
+                  {quickPlaceChips.map((placeChip) => {
+                    const active =
+                      customerPlace.trim().toLowerCase() === placeChip.toLowerCase();
+                    return (
+                      <button
+                        key={placeChip}
+                        type="button"
+                        onClick={() => selectQuickPlace(placeChip)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition ${
+                          active
+                            ? "bg-[#1D68BD] text-white"
+                            : "bg-slate-100 hover:bg-sky-50 hover:text-[#1D68BD] text-slate-700"
+                        }`}
+                      >
+                        {placeChip}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <input

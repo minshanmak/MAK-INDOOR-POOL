@@ -63,6 +63,7 @@ export function buildReportsAnalytics(params: {
   memberCheckIns: any[];
   memberPasses: any[];
   addonOrders: any[];
+  returnedDeposits?: any[];
   settings: ReportSettingsInput;
   startDate?: string | null;
   endDate?: string | null;
@@ -75,7 +76,8 @@ export function buildReportsAnalytics(params: {
     expenses,
     memberCheckIns,
     memberPasses,
-    addonOrders,
+    addonOrders: rawAddonOrders,
+    returnedDeposits: rawReturnedDeposits,
     settings,
     startDate,
     endDate,
@@ -83,13 +85,22 @@ export function buildReportsAnalytics(params: {
 
   const bookings = rawBookings.filter((b) => !b.isTest);
   const walkIns = rawWalkIns.filter((w) => !w.isTest);
+  const addonOrders = (rawAddonOrders || []).filter(
+    (a) => !a.booking?.isTest && !a.walkIn?.isTest
+  );
+  const returnedDeposits = (
+    rawReturnedDeposits ??
+    addonOrders.filter((a) => a.depositStatus === "REFUNDED")
+  ).filter((d) => !d.booking?.isTest && !d.walkIn?.isTest);
 
   const openHour = settings.openHour ?? 9;
   const publicEndHour = settings.publicEndHour ?? 16;
   const closeHour = settings.closeHour ?? 23;
   const maxCapacity = settings.maxCapacity ?? 25;
 
-  const activeBookings = bookings.filter((b) => b.status !== "CANCELLED");
+  const activeBookings = bookings.filter(
+    (b) => b.status !== "CANCELLED" && b.status !== "NO_SHOW"
+  );
 
   // Revenue by method
   const totalRevenue = Math.round(payments.reduce((s, p) => s + p.amount, 0) * 100) / 100;
@@ -122,15 +133,40 @@ export function buildReportsAnalytics(params: {
     .filter((p) => p.category === "OVERSTAY")
     .reduce((s, p) => s + p.amount, 0);
 
-  const outstandingBalanceTotal = activeBookings
-    .filter((b) => b.status === "CONFIRMED")
-    .reduce((s, b) => s + b.balanceAmount, 0);
+  const outstandingBalanceTotal = bookings
+    .filter((b) => b.status !== "CANCELLED")
+    .reduce((s, b) => s + (b.balanceAmount || 0), 0);
 
-  const refundsApprovedTotal = refunds
-    .filter((r) => r.status === "APPROVED" || r.status === "PROCESSED")
-    .reduce((s, r) => s + r.approvedAmount, 0);
+  const isDateInReportRange = (dtVal?: string | Date | null) => {
+    if (!startDate && !endDate) return true;
+    if (!dtVal) return false;
+    const dt = dtVal instanceof Date ? dtVal : new Date(dtVal);
+    if (Number.isNaN(dt.getTime())) return false;
+    const dStr = getPoolDate(dt);
+    if (startDate && dStr < startDate) return false;
+    if (endDate && dStr > endDate) return false;
+    return true;
+  };
 
-  const netRevenue = Math.max(0, Math.round((totalRevenue - refundsApprovedTotal) * 100) / 100);
+  const processedRefundsInRange = refunds.filter((r) => {
+    if (r.status !== "PROCESSED") return false;
+    return isDateInReportRange(r.processedAt || r.updatedAt || r.createdAt);
+  });
+
+  const refundsApprovedTotal =
+    Math.round(
+      processedRefundsInRange.reduce((s, r) => s + (r.approvedAmount || 0), 0) * 100
+    ) / 100;
+
+  const depositsRefundedTotal =
+    Math.round(
+      returnedDeposits.reduce((s, d) => s + (d.depositTotal || 0), 0) * 100
+    ) / 100;
+
+  const netRevenue = Math.max(
+    0,
+    Math.round((totalRevenue - refundsApprovedTotal - depositsRefundedTotal) * 100) / 100
+  );
   const totalExpenses = Math.round(expenses.reduce((s, e) => s + e.amount, 0) * 100) / 100;
   const netProfit = Math.round((netRevenue - totalExpenses) * 100) / 100;
   const profitMarginPct =
@@ -218,12 +254,16 @@ export function buildReportsAnalytics(params: {
     if (p.method === "UPI") row.upiRevenue += p.amount;
   }
 
-  for (const r of refunds) {
-    if (r.status === "APPROVED" || r.status === "PROCESSED") {
-      const refDt = r.processedAt || r.updatedAt || r.createdAt;
-      const row = ensureDateRow(getPoolDate(refDt), refDt);
-      row.refunds += r.approvedAmount;
-    }
+  for (const r of processedRefundsInRange) {
+    const refDt = r.processedAt || r.updatedAt || r.createdAt;
+    const row = ensureDateRow(getPoolDate(refDt), refDt);
+    row.refunds += r.approvedAmount || 0;
+  }
+
+  for (const dep of returnedDeposits) {
+    const retDt = dep.returnedAt || dep.updatedAt || dep.createdAt;
+    const row = ensureDateRow(getPoolDate(retDt), retDt);
+    row.refunds += dep.depositTotal || 0;
   }
 
   for (const exp of expenses) {
@@ -422,6 +462,92 @@ export function buildReportsAnalytics(params: {
   });
   const maxDayOfWeekRevenue = Math.max(1, ...dayOfWeekTrends.map((d) => d.revenue));
 
+  // POS Product & Rental Breakdown (AddonOrders)
+  const posGroupMap: Record<
+    string,
+    {
+      itemName: string;
+      category: string;
+      ordersCount: number;
+      quantitySold: number;
+      unitPrice: number;
+      feeRevenue: number;
+      depositCollected: number;
+      depositHeld: number;
+      depositRefunded: number;
+      depositForfeited: number;
+    }
+  > = {};
+
+  let posSaleRevenue = 0;
+  let posRentalRevenue = 0;
+  let posTotalUnitsSold = 0;
+  let posDepositsCollected = 0;
+  let posDepositsHeld = 0;
+  let posDepositsRefundedOrder = 0;
+  let posDepositsForfeited = 0;
+
+  for (const a of addonOrders) {
+    const itemName = String(a.itemName || "Unnamed Item").trim();
+    const category = String(a.category || "RENTAL").toUpperCase();
+    const qty = Number(a.quantity || 1);
+    const fee = Number(a.feeTotal || 0);
+    const dep = Number(a.depositTotal || 0);
+    const depStatus = String(a.depositStatus || "NONE").toUpperCase();
+
+    posTotalUnitsSold += qty;
+    if (category === "SALE") posSaleRevenue += fee;
+    else if (category === "RENTAL") posRentalRevenue += fee;
+
+    posDepositsCollected += dep;
+    if (depStatus === "HELD") posDepositsHeld += dep;
+    else if (depStatus === "REFUNDED") posDepositsRefundedOrder += dep;
+    else if (depStatus === "FORFEITED") posDepositsForfeited += dep;
+
+    const key = `${itemName}__${category}`;
+    if (!posGroupMap[key]) {
+      posGroupMap[key] = {
+        itemName,
+        category,
+        ordersCount: 0,
+        quantitySold: 0,
+        unitPrice: Number(a.unitPrice || 0),
+        feeRevenue: 0,
+        depositCollected: 0,
+        depositHeld: 0,
+        depositRefunded: 0,
+        depositForfeited: 0,
+      };
+    }
+    const g = posGroupMap[key];
+    g.ordersCount += 1;
+    g.quantitySold += qty;
+    g.feeRevenue = Math.round((g.feeRevenue + fee) * 100) / 100;
+    g.depositCollected = Math.round((g.depositCollected + dep) * 100) / 100;
+    if (depStatus === "HELD") g.depositHeld = Math.round((g.depositHeld + dep) * 100) / 100;
+    if (depStatus === "REFUNDED") g.depositRefunded = Math.round((g.depositRefunded + dep) * 100) / 100;
+    if (depStatus === "FORFEITED") g.depositForfeited = Math.round((g.depositForfeited + dep) * 100) / 100;
+  }
+
+  const posProductBreakdown = Object.values(posGroupMap).sort(
+    (a, b) =>
+      b.feeRevenue - a.feeRevenue ||
+      b.quantitySold - a.quantitySold ||
+      a.itemName.localeCompare(b.itemName)
+  );
+
+  const posSummary = {
+    ordersCount: addonOrders.length,
+    totalUnitsSold: posTotalUnitsSold,
+    saleRevenue: Math.round(posSaleRevenue * 100) / 100,
+    rentalRevenue: Math.round(posRentalRevenue * 100) / 100,
+    feeRevenue: Math.round(addonRevenue * 100) / 100,
+    depositsCollected: Math.round(posDepositsCollected * 100) / 100,
+    depositsHeld: Math.round(posDepositsHeld * 100) / 100,
+    depositsRefunded: Math.round(posDepositsRefundedOrder * 100) / 100,
+    depositsForfeited: Math.round(posDepositsForfeited * 100) / 100,
+  };
+
   // Complete Session Mix & Channels
   const sessionMix = {
     family: {
@@ -452,6 +578,9 @@ export function buildReportsAnalytics(params: {
       ordersCount: addonOrders.length,
       revenue: Math.round(addonRevenue + overstayRevenue),
       addonFeeRevenue: Math.round(addonRevenue),
+      saleRevenue: Math.round(posSaleRevenue),
+      rentalRevenue: Math.round(posRentalRevenue),
+      depositsCollected: Math.round(posDepositsCollected),
       overstayRevenue: Math.round(overstayRevenue),
     },
   };
@@ -658,8 +787,10 @@ export function buildReportsAnalytics(params: {
       outstandingBalanceTotal,
       refundsCount: refunds.length,
       refundsApprovedTotal,
+      depositsRefundedTotal,
       netRevenue,
       totalExpenses,
+      expensesCount: expenses.length,
       netProfit,
       profitMarginPct,
       expensesByCategory,
@@ -669,6 +800,10 @@ export function buildReportsAnalytics(params: {
       walkInsCount: walkIns.length,
       memberPassesCount: memberPasses.length,
       addonOrdersCount: addonOrders.length,
+      posFeeRevenue: posSummary.feeRevenue,
+      posSaleRevenue: posSummary.saleRevenue,
+      posRentalRevenue: posSummary.rentalRevenue,
+      posUnitsSold: posSummary.totalUnitsSold,
       topPlace,
       uniquePlacesCount,
       unspecifiedBookingsCount: unspecifiedPlaceRow?.bookingsCount || 0,
@@ -687,6 +822,8 @@ export function buildReportsAnalytics(params: {
     dayOfWeekTrends,
     maxDayOfWeekRevenue,
     sessionMix,
+    posSummary,
+    posProductBreakdown,
     paymentMethods,
     statusBreakdown,
     placeDistribution,

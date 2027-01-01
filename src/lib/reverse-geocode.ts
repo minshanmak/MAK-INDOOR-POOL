@@ -114,6 +114,47 @@ const MOONNIYUR_WARD_LOCALITIES: PlaceSuggestion[] = [
   { name: "Koottumuchi", label: "Nearby Locality" },
 ];
 
+const REGIONAL_HUB_LOCALITIES: PlaceSuggestion[] = [
+  { name: "Calicut", label: "City" },
+  { name: "Kondotty", label: "Town" },
+  { name: "Kottakkal", label: "Town" },
+  { name: "Tanur", label: "Town" },
+  { name: "Feroke", label: "Town" },
+  { name: "Ramanattukara", label: "Town" },
+  { name: "Malappuram", label: "Town" },
+];
+
+export const DEFAULT_STAFF_QUICK_PLACES = [
+  "Moonniyur",
+  "Kalathingalpara",
+  "Chelari",
+  "Chemmad",
+  "Tirurangadi",
+  "Parappanangadi",
+  "Ottapeedika",
+  "Salamath Nagar",
+];
+
+/**
+ * Returns the deduplicated directory of Moonniyur wards, nearby localities, and regional towns
+ * for fast front-desk autocomplete and quick selection.
+ */
+export function getLocalPlaceDirectory(): PlaceSuggestion[] {
+  const seen = new Set<string>();
+  const combined: PlaceSuggestion[] = [];
+  for (const item of [
+    ...PINNED_POOL_LOCALITIES,
+    ...MOONNIYUR_WARD_LOCALITIES,
+    ...REGIONAL_HUB_LOCALITIES,
+  ]) {
+    const key = item.name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    combined.push({ name: item.name, label: item.label });
+  }
+  return combined;
+}
+
 export function haversineDistanceKm(
   lat1: number,
   lon1: number,

@@ -19,15 +19,23 @@ import {
   Users,
   Coins,
   Wallet,
+  ShoppingBag,
 } from "lucide-react";
-import { formatSlotTime, getPoolDate } from "@/lib/timezone";
+import { formatPoolDateTime, formatSlotTime, getPoolDate } from "@/lib/timezone";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import MaskedPhone from "@/components/admin/MaskedPhone";
 
 type ActiveTab = "timeline" | "peak-hours" | "places" | "day-of-week" | "mix";
-type ReportSection = "Overview" | "Bookings" | "Walk-ins" | "Expenses" | "Refunds";
-type TableFilter = "ALL" | "FAMILY" | "PUBLIC" | "PENDING_BALANCE" | "CANCELLED";
+type ReportSection = "Overview" | "Bookings" | "Walk-ins" | "POS Sales" | "Expenses" | "Refunds";
+type TableFilter = "ALL" | "FAMILY" | "PUBLIC" | "PENDING_BALANCE" | "NO_SHOW" | "CANCELLED";
 type PlaceSortKey = "revenue" | "bookingsCount" | "swimmersCount";
+type PosCategoryFilter = "ALL" | "SALE" | "RENTAL" | "DEPOSIT";
+
+const ADDON_CATEGORY_LABELS: Record<string, string> = {
+  SALE: "Sale",
+  RENTAL: "Rental",
+  DEPOSIT: "Deposit",
+};
 
 const EXPENSE_CATEGORY_LABELS: Record<string, string> = {
   ELECTRICITY: "Electricity",
@@ -42,6 +50,7 @@ const EXPENSE_CATEGORY_LABELS: Record<string, string> = {
 const STATUS_LABELS: Record<string, string> = {
   CONFIRMED: "Confirmed",
   COMPLETED: "Completed",
+  NO_SHOW: "No-Show",
   CANCELLED: "Cancelled",
   ACTIVE: "In Pool",
   CHECKED_OUT: "Checked Out",
@@ -49,6 +58,10 @@ const STATUS_LABELS: Record<string, string> = {
   APPROVED: "Approved",
   PROCESSED: "Processed",
   REJECTED: "Rejected",
+  HELD: "Held",
+  REFUNDED: "Refunded",
+  FORFEITED: "Forfeited",
+  NONE: "No Deposit",
 };
 
 const PAYMENT_METHOD_LABELS: Record<string, string> = {
@@ -109,13 +122,16 @@ function statusPillClasses(status: string) {
   if (status === "CONFIRMED" || status === "ACTIVE" || status === "APPROVED") {
     return "bg-emerald-50 text-emerald-700";
   }
-  if (status === "COMPLETED" || status === "CHECKED_OUT" || status === "PROCESSED") {
+  if (status === "COMPLETED" || status === "CHECKED_OUT" || status === "PROCESSED" || status === "REFUNDED") {
     return "bg-sky-50 text-[#245bcb]";
   }
-  if (status === "CANCELLED" || status === "REJECTED") {
+  if (status === "NO_SHOW") {
+    return "bg-orange-50 text-orange-700";
+  }
+  if (status === "CANCELLED" || status === "REJECTED" || status === "FORFEITED") {
     return "bg-rose-50 text-rose-700";
   }
-  if (status === "PENDING") {
+  if (status === "PENDING" || status === "HELD") {
     return "bg-amber-50 text-amber-800";
   }
   return "bg-slate-100 text-slate-700";
@@ -135,6 +151,9 @@ export default function AdminReportsPage() {
   const [reportSection, setReportSection] = useState<ReportSection>("Overview");
   const [tableFilter, setTableFilter] = useState<TableFilter>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [bookingsPage, setBookingsPage] = useState(1);
+  const [posCategoryFilter, setPosCategoryFilter] = useState<PosCategoryFilter>("ALL");
+  const [posSearchQuery, setPosSearchQuery] = useState("");
   const [selectedDay, setSelectedDay] = useState<any | null>(null);
 
   useEffect(() => {
@@ -220,7 +239,7 @@ export default function AdminReportsPage() {
     fetchReport();
   }, [startDate, endDate, selectedPlace, activeDatePreset, fetchReport]);
 
-  const handleDownloadCsv = (format: "csv" | "payments-csv") => {
+  const handleDownloadCsv = (format: "csv" | "payments-csv" | "addons-csv") => {
     const params = new URLSearchParams({ format });
     if (startDate) params.set("startDate", startDate);
     if (endDate) params.set("endDate", endDate);
@@ -251,6 +270,8 @@ export default function AdminReportsPage() {
     dayOfWeekTrends = [],
     maxDayOfWeekRevenue = 1,
     sessionMix = {},
+    posSummary = {},
+    posProductBreakdown = [],
     paymentMethods = {},
     statusBreakdown = {},
     placeDistribution = [],
@@ -261,6 +282,7 @@ export default function AdminReportsPage() {
     walkIns = [],
     expenses = [],
     refunds = [],
+    addonOrders = [],
   } = data || {};
 
   const sortedPlaces = useMemo(() => {
@@ -271,24 +293,31 @@ export default function AdminReportsPage() {
 
   const pendingBalanceBookingsCount = useMemo(() => {
     return bookings.filter(
-      (b: any) => b.balanceAmount > 0 && b.status === "CONFIRMED"
+      (b: any) => b.balanceAmount > 0 && b.status !== "CANCELLED"
     ).length;
   }, [bookings]);
 
   const filteredBookings = useMemo(() => {
     return bookings.filter((b: any) => {
-      if (tableFilter === "FAMILY" && (b.type !== "FAMILY" || b.status === "CANCELLED")) {
+      if (
+        tableFilter === "FAMILY" &&
+        (b.type !== "FAMILY" || b.status === "CANCELLED" || b.status === "NO_SHOW")
+      ) {
         return false;
       }
-      if (tableFilter === "PUBLIC" && (b.type !== "PUBLIC" || b.status === "CANCELLED")) {
+      if (
+        tableFilter === "PUBLIC" &&
+        (b.type !== "PUBLIC" || b.status === "CANCELLED" || b.status === "NO_SHOW")
+      ) {
         return false;
       }
       if (
         tableFilter === "PENDING_BALANCE" &&
-        (b.balanceAmount <= 0 || b.status !== "CONFIRMED")
+        (b.balanceAmount <= 0 || b.status === "CANCELLED")
       ) {
         return false;
       }
+      if (tableFilter === "NO_SHOW" && b.status !== "NO_SHOW") return false;
       if (tableFilter === "CANCELLED" && b.status !== "CANCELLED") return false;
 
       if (searchQuery.trim()) {
@@ -302,6 +331,37 @@ export default function AdminReportsPage() {
       return true;
     });
   }, [bookings, tableFilter, searchQuery]);
+
+  const BOOKINGS_PAGE_SIZE = 25;
+  const totalBookingsPages = Math.max(1, Math.ceil(filteredBookings.length / BOOKINGS_PAGE_SIZE));
+  const paginatedBookings = useMemo(() => {
+    const startIdx = (bookingsPage - 1) * BOOKINGS_PAGE_SIZE;
+    return filteredBookings.slice(startIdx, startIdx + BOOKINGS_PAGE_SIZE);
+  }, [filteredBookings, bookingsPage]);
+
+  useEffect(() => {
+    setBookingsPage(1);
+  }, [tableFilter, searchQuery, startDate, endDate, selectedPlace]);
+
+  const filteredAddonOrders = useMemo(() => {
+    return addonOrders.filter((a: any) => {
+      if (posCategoryFilter !== "ALL" && String(a.category || "").toUpperCase() !== posCategoryFilter) {
+        return false;
+      }
+      if (posSearchQuery.trim()) {
+        const q = posSearchQuery.toLowerCase();
+        const matchName = a.itemName?.toLowerCase().includes(q);
+        const matchLocker = a.lockerNumber?.toLowerCase().includes(q);
+        const matchRef =
+          a.bookingId?.toLowerCase().includes(q) ||
+          a.walkIn?.customerName?.toLowerCase().includes(q) ||
+          a.booking?.customerName?.toLowerCase().includes(q) ||
+          a.memberCheckIn?.memberPassId?.toLowerCase().includes(q);
+        if (!matchName && !matchLocker && !matchRef) return false;
+      }
+      return true;
+    });
+  }, [addonOrders, posCategoryFilter, posSearchQuery]);
 
   const tableTotals = useMemo(() => {
     return filteredBookings.reduce(
@@ -514,6 +574,14 @@ export default function AdminReportsPage() {
                 <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
                 <span>Payments CSV</span>
               </button>
+              <button
+                type="button"
+                onClick={() => handleDownloadCsv("addons-csv")}
+                className="admin-btn-secondary"
+              >
+                <ShoppingBag className="w-4 h-4 text-[#245bcb]" />
+                <span>POS Sales CSV</span>
+              </button>
             </>
           )}
           <button
@@ -626,8 +694,9 @@ export default function AdminReportsPage() {
             [
               { id: "Overview", label: "Overview" },
               { id: "Bookings", label: `Bookings (${bookings.length})` },
-              { id: "Walk-ins", label: `Walk-ins (${walkIns.length})` },
-              { id: "Expenses", label: `Expenses (${expenses.length})` },
+              { id: "Walk-ins", label: `Walk-ins (${summary.walkInsCount ?? walkIns.length})` },
+              { id: "POS Sales", label: `POS Sales (${summary.addonOrdersCount ?? addonOrders.length})` },
+              { id: "Expenses", label: `Expenses (${summary.expensesCount ?? expenses.length})` },
               { id: "Refunds", label: `Refunds (${refunds.length})` },
             ] as { id: ReportSection; label: string }[]
           ).map((sec) => (
@@ -683,8 +752,8 @@ export default function AdminReportsPage() {
               </strong>
               <small className="mt-auto pt-3 text-xs text-[#55657a] tabular-nums">
                 {!activePlaceFilter
-                  ? `Gross ${rupees(summary.totalRevenue)} − Refunds ${rupees(summary.refundsApprovedTotal)} − Expenses ${rupees(summary.totalExpenses)}`
-                  : `Gross ${rupees(summary.totalRevenue)} − Refunds ${rupees(summary.refundsApprovedTotal)}`}
+                  ? `Gross ${rupees(summary.totalRevenue)} − Refunds ${rupees(summary.refundsApprovedTotal)}${(summary.depositsRefundedTotal || 0) > 0 ? ` − Deposits ${rupees(summary.depositsRefundedTotal)}` : ""} − Expenses ${rupees(summary.totalExpenses)}`
+                  : `Gross ${rupees(summary.totalRevenue)} − Refunds ${rupees(summary.refundsApprovedTotal)}${(summary.depositsRefundedTotal || 0) > 0 ? ` − Deposits ${rupees(summary.depositsRefundedTotal)}` : ""}`}
               </small>
             </div>
 
@@ -1452,12 +1521,28 @@ export default function AdminReportsPage() {
                         {rupees(sessionMix.membership?.revenue)}
                       </strong>
                     </div>
-                    <div className="flex justify-between py-1.5">
-                      <span className="text-[#55657a]">Counter POS add-ons &amp; overstay</span>
+                    <div className="flex justify-between py-1.5 border-b border-slate-200/70">
+                      <span className="text-[#55657a]">
+                        POS products &amp; rentals ({sessionMix.addons?.ordersCount || 0})
+                      </span>
                       <strong className="tabular-nums text-[#182638]">
-                        {rupees(sessionMix.addons?.revenue)}
+                        {rupees(sessionMix.addons?.addonFeeRevenue)}
                       </strong>
                     </div>
+                    <div className="flex justify-between py-1.5 border-b border-slate-200/70 last:border-b-0">
+                      <span className="text-[#55657a]">Overstay charges</span>
+                      <strong className="tabular-nums text-[#182638]">
+                        {rupees(sessionMix.addons?.overstayRevenue)}
+                      </strong>
+                    </div>
+                    {(summary.depositsRefundedTotal || 0) > 0 && (
+                      <div className="flex justify-between py-1.5 text-amber-700">
+                        <span>Returned locker deposits</span>
+                        <strong className="tabular-nums">
+                          {rupees(-(summary.depositsRefundedTotal || 0))}
+                        </strong>
+                      </div>
+                    )}
                   </div>
 
                   <div className="p-4 rounded-xl border border-[#dfe6ed] bg-[#f7f9fc] space-y-2.5 text-xs">
@@ -1501,24 +1586,348 @@ export default function AdminReportsPage() {
             </div>
           )}
 
+          {/* POS SALES & COUNTER ADD-ONS SECTION */}
+          {reportSection === "POS Sales" && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="admin-card p-4">
+                  <span className="text-[#55657a] font-semibold block">POS fee revenue</span>
+                  <strong className="text-xl font-bold text-[#182638] block mt-1 tabular-nums">
+                    {rupees(posSummary.feeRevenue)}
+                  </strong>
+                  <span className="text-[#55657a] block mt-1 tabular-nums">
+                    Sales {rupees(posSummary.saleRevenue)} · Rentals {rupees(posSummary.rentalRevenue)}
+                  </span>
+                </div>
+                <div className="admin-card p-4">
+                  <span className="text-[#55657a] font-semibold block">Units sold / rented</span>
+                  <strong className="text-xl font-bold text-[#182638] block mt-1 tabular-nums">
+                    {(posSummary.totalUnitsSold || 0).toLocaleString("en-IN")}
+                  </strong>
+                  <span className="text-[#55657a] block mt-1 tabular-nums">
+                    Across {posSummary.ordersCount || 0} order line(s)
+                  </span>
+                </div>
+                <div className="admin-card p-4">
+                  <span className="text-[#55657a] font-semibold block">Deposits collected</span>
+                  <strong className="text-xl font-bold text-[#245bcb] block mt-1 tabular-nums">
+                    {rupees(posSummary.depositsCollected)}
+                  </strong>
+                  <span className="text-[#55657a] block mt-1 tabular-nums">
+                    Currently held: {rupees(posSummary.depositsHeld)}
+                  </span>
+                </div>
+                <div className="admin-card p-4">
+                  <span className="text-[#55657a] font-semibold block">Deposits returned</span>
+                  <strong className="text-xl font-bold text-amber-700 block mt-1 tabular-nums">
+                    {rupees(posSummary.depositsRefunded)}
+                  </strong>
+                  <span className="text-[#55657a] block mt-1 tabular-nums">
+                    Forfeited: {rupees(posSummary.depositsForfeited)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Item-wise Breakdown */}
+              <div className="admin-card overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#182638]">
+                      Product &amp; rental breakdown ({posProductBreakdown.length})
+                    </h3>
+                    <p className="text-xs text-[#55657a]">
+                      Total units sold, fees collected, and deposit settlement per item.
+                    </p>
+                  </div>
+                </div>
+
+                {posProductBreakdown.length === 0 ? (
+                  <div className="py-10 text-center text-xs text-[#55657a]">
+                    No POS product or rental sales recorded in selected range.
+                  </div>
+                ) : (
+                  <>
+                    <div className="md:hidden divide-y divide-slate-100">
+                      {posProductBreakdown.map((item: any) => (
+                        <div key={`${item.itemName}-${item.category}`} className="p-4 space-y-2 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <div className="font-bold text-[#182638] text-sm">{item.itemName}</div>
+                              <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-slate-100 text-[#55657a] font-semibold">
+                                {ADDON_CATEGORY_LABELS[item.category] || item.category}
+                              </span>
+                            </div>
+                            <div className="text-right tabular-nums">
+                              <div className="font-bold text-emerald-700 text-sm">
+                                {rupees(item.feeRevenue)}
+                              </div>
+                              <div className="text-[#55657a]">{item.quantitySold} units</div>
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap justify-between gap-2 text-[#55657a] tabular-nums">
+                            <span>Orders: {item.ordersCount}</span>
+                            <span>
+                              Deposits: {rupees(item.depositCollected)} (Held {rupees(item.depositHeld)} · Ret {rupees(item.depositRefunded)})
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left text-xs text-[#182638]">
+                        <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
+                          <tr>
+                            <th className="px-4 py-2.5">Item name</th>
+                            <th className="px-4 py-2.5">Category</th>
+                            <th className="px-4 py-2.5">Orders</th>
+                            <th className="px-4 py-2.5">Units sold</th>
+                            <th className="px-4 py-2.5">Unit fee</th>
+                            <th className="px-4 py-2.5">Fee revenue</th>
+                            <th className="px-4 py-2.5">Deposits (Held / Returned)</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {posProductBreakdown.map((item: any) => (
+                            <tr key={`${item.itemName}-${item.category}`} className="hover:bg-slate-50/70">
+                              <td className="px-4 py-2.5 font-semibold text-[#182638]">
+                                {item.itemName}
+                              </td>
+                              <td className="px-4 py-2.5">
+                                <span
+                                  className={`px-2 py-0.5 rounded-md font-semibold ${
+                                    item.category === "SALE"
+                                      ? "bg-emerald-50 text-emerald-700"
+                                      : item.category === "DEPOSIT"
+                                        ? "bg-amber-50 text-amber-800"
+                                        : "bg-sky-50 text-[#245bcb]"
+                                  }`}
+                                >
+                                  {ADDON_CATEGORY_LABELS[item.category] || item.category}
+                                </span>
+                              </td>
+                              <td className="px-4 py-2.5 tabular-nums">{item.ordersCount}</td>
+                              <td className="px-4 py-2.5 font-bold tabular-nums">{item.quantitySold}</td>
+                              <td className="px-4 py-2.5 tabular-nums text-[#55657a]">
+                                {rupees(item.unitPrice)}
+                              </td>
+                              <td className="px-4 py-2.5 font-bold text-emerald-700 tabular-nums">
+                                {rupees(item.feeRevenue)}
+                              </td>
+                              <td className="px-4 py-2.5 tabular-nums text-[#55657a]">
+                                {item.depositCollected > 0
+                                  ? `${rupees(item.depositCollected)} (${rupees(item.depositHeld)} held / ${rupees(item.depositRefunded)} ret)`
+                                  : "—"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* POS Order History */}
+              <div className="admin-card overflow-hidden">
+                <div className="px-4 sm:px-5 py-3 border-b border-white/70 flex flex-col md:flex-row justify-between items-start md:items-center gap-3 bg-white/45">
+                  <div className="admin-tabs">
+                    {(
+                      [
+                        { id: "ALL", label: `All (${addonOrders.length})` },
+                        { id: "SALE", label: "Sales" },
+                        { id: "RENTAL", label: "Rentals" },
+                        { id: "DEPOSIT", label: "Deposits" },
+                      ] as { id: PosCategoryFilter; label: string }[]
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setPosCategoryFilter(tab.id)}
+                        data-active={posCategoryFilter === tab.id ? "true" : "false"}
+                        className="admin-tab"
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="relative w-full md:w-64">
+                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="Search item, locker, or customer..."
+                      value={posSearchQuery}
+                      onChange={(e) => setPosSearchQuery(e.target.value)}
+                      className="w-full h-9 pl-9 pr-3 bg-white border border-[#dfe6ed] rounded-[10px] text-xs"
+                    />
+                  </div>
+                </div>
+
+                {filteredAddonOrders.length === 0 ? (
+                  <div className="py-10 text-center text-xs text-[#55657a]">
+                    No POS orders match the current filter.
+                  </div>
+                ) : (
+                  <>
+                    <div className="md:hidden divide-y divide-slate-100">
+                      {filteredAddonOrders.map((a: any) => (
+                        <div key={a.id} className="p-4 space-y-2 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <div className="font-bold text-[#182638]">
+                                {a.itemName} × {a.quantity}
+                              </div>
+                              <div className="text-[#55657a] tabular-nums">
+                                {formatPoolDateTime(a.createdAt)}
+                              </div>
+                            </div>
+                            <div className="text-right tabular-nums">
+                              <div className="font-bold text-emerald-700">{rupees(a.feeTotal)}</div>
+                              {a.depositTotal > 0 && (
+                                <div className="text-[#55657a]">Dep {rupees(a.depositTotal)}</div>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[#55657a]">
+                            <span>
+                              {formatMethodLabel(a.paymentMethod)}
+                              {a.lockerNumber ? ` · Locker ${a.lockerNumber}` : ""}
+                            </span>
+                            <span className={`px-2 py-0.5 rounded-md font-semibold ${statusPillClasses(a.depositStatus)}`}>
+                              {formatStatusLabel(a.depositStatus)}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left text-xs text-[#182638]">
+                        <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
+                          <tr>
+                            <th className="px-4 py-2.5">Date &amp; time</th>
+                            <th className="px-4 py-2.5">Item</th>
+                            <th className="px-4 py-2.5">Category</th>
+                            <th className="px-4 py-2.5">Session / Customer</th>
+                            <th className="px-4 py-2.5">Qty</th>
+                            <th className="px-4 py-2.5">Fee</th>
+                            <th className="px-4 py-2.5">Deposit</th>
+                            <th className="px-4 py-2.5">Channel</th>
+                            <th className="px-4 py-2.5">Deposit status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {filteredAddonOrders.map((a: any) => (
+                            <tr key={a.id} className="hover:bg-slate-50/70">
+                              <td className="px-4 py-2.5 whitespace-nowrap text-[#55657a] tabular-nums">
+                                {formatPoolDateTime(a.createdAt)}
+                              </td>
+                              <td className="px-4 py-2.5 font-semibold text-[#182638]">
+                                {a.itemName}
+                                {a.lockerNumber && (
+                                  <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-[#55657a] font-medium">
+                                    Locker {a.lockerNumber}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-4 py-2.5">
+                                {ADDON_CATEGORY_LABELS[a.category] || a.category}
+                              </td>
+                              <td className="px-4 py-2.5 text-[#55657a]">
+                                {a.bookingId ? (
+                                  <Link
+                                    href={`/admin/bookings?focus=${encodeURIComponent(a.bookingId)}`}
+                                    className="text-[#245bcb] font-semibold hover:underline"
+                                  >
+                                    {a.bookingId}
+                                  </Link>
+                                ) : a.walkIn ? (
+                                  <span>{a.walkIn.customerName || "Walk-in"}</span>
+                                ) : a.memberCheckIn?.memberPassId ? (
+                                  <span>Pass {a.memberCheckIn.memberPassId}</span>
+                                ) : (
+                                  <span>Counter POS</span>
+                                )}
+                              </td>
+                              <td className="px-4 py-2.5 tabular-nums font-semibold">{a.quantity}</td>
+                              <td className="px-4 py-2.5 font-bold text-emerald-700 tabular-nums">
+                                {rupees(a.feeTotal)}
+                              </td>
+                              <td className="px-4 py-2.5 tabular-nums">
+                                {a.depositTotal > 0 ? rupees(a.depositTotal) : "—"}
+                              </td>
+                              <td className="px-4 py-2.5">{formatMethodLabel(a.paymentMethod)}</td>
+                              <td className="px-4 py-2.5">
+                                <span
+                                  className={`px-2 py-0.5 rounded-md text-xs font-semibold ${statusPillClasses(a.depositStatus)}`}
+                                >
+                                  {formatStatusLabel(a.depositStatus)}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* WALK-INS LEDGER SECTION */}
           {reportSection === "Walk-ins" && (
             <div className="admin-card overflow-hidden">
               <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
                 <h3 className="text-sm font-bold text-[#182638]">
-                  Counter walk-ins ({walkIns.length})
+                  Counter walk-ins ({summary.walkInsCount ?? walkIns.length})
+                  {(summary.walkInsCount ?? 0) > walkIns.length && (
+                    <span className="ml-2 text-xs font-normal text-[#55657a]">
+                      Showing latest {walkIns.length}
+                    </span>
+                  )}
                 </h3>
                 <span className="font-bold text-xs text-emerald-700 tabular-nums">
                   Collected:{" "}
                   {rupees(
-                    walkIns.reduce(
-                      (s: number, w: any) => s + Number(w.collectedAmount || 0),
-                      0
-                    )
+                    sessionMix.walkIn?.revenue ??
+                      walkIns.reduce(
+                        (s: number, w: any) => s + Number(w.collectedAmount || 0),
+                        0
+                      )
                   )}
                 </span>
               </div>
-              <div className="overflow-x-auto">
+              <div className="md:hidden divide-y divide-slate-100">
+                {walkIns.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-[#55657a]">
+                    No walk-ins in selected range.
+                  </div>
+                ) : (
+                  walkIns.map((w: any) => (
+                    <div key={w.id} className="p-4 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-[#182638]">
+                            {w.customerName ? titleCase(w.customerName) : `Walk-in (${w.visitorCount} guests)`}
+                          </div>
+                          <div className="text-[#55657a] tabular-nums mt-0.5">
+                            {w.visitorCount} guests · {w.durationHours} {w.durationHours === 1 ? "hr" : "hrs"} · {formatMethodLabel(w.paymentMethod)}
+                          </div>
+                        </div>
+                        <div className="text-right tabular-nums">
+                          <div className="font-bold text-emerald-700">{rupees(w.collectedAmount)}</div>
+                          <span className={`inline-block mt-1 px-2 py-0.5 rounded-md font-semibold ${statusPillClasses(w.status)}`}>
+                            {formatStatusLabel(w.status)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left text-xs text-[#182638]">
                   <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
                     <tr>
@@ -1574,13 +1983,43 @@ export default function AdminReportsPage() {
             <div className="admin-card overflow-hidden">
               <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
                 <h3 className="text-sm font-bold text-[#182638]">
-                  Operating expenses ({expenses.length})
+                  Operating expenses ({summary.expensesCount ?? expenses.length})
+                  {(summary.expensesCount ?? 0) > expenses.length && (
+                    <span className="ml-2 text-xs font-normal text-[#55657a]">
+                      Showing latest {expenses.length}
+                    </span>
+                  )}
                 </h3>
                 <span className="font-bold text-xs text-rose-700 tabular-nums">
                   Total: {rupees(summary.totalExpenses)}
                 </span>
               </div>
-              <div className="overflow-x-auto">
+              <div className="md:hidden divide-y divide-slate-100">
+                {expenses.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-[#55657a]">
+                    No expenses logged in selected range.
+                  </div>
+                ) : (
+                  expenses.map((e: any) => (
+                    <div key={e.id} className="p-4 space-y-1.5 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-[#182638]">{e.title}</div>
+                          <div className="text-[#55657a]">
+                            {formatDisplayDate(e.expenseDate)} · {EXPENSE_CATEGORY_LABELS[e.category] || e.category}
+                          </div>
+                        </div>
+                        <div className="font-bold text-rose-700 tabular-nums">{rupees(e.amount)}</div>
+                      </div>
+                      <div className="flex items-center justify-between text-[#55657a]">
+                        <span>{formatMethodLabel(e.paymentMethod)}{e.paidFromDrawer ? " · Drawer" : ""}</span>
+                        {e.vendor && <span>{e.vendor}</span>}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left text-xs text-[#182638]">
                   <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
                     <tr>
@@ -1643,10 +2082,38 @@ export default function AdminReportsPage() {
                   Refunds ledger ({refunds.length})
                 </h3>
                 <span className="font-bold text-xs text-[#182638] tabular-nums">
-                  Approved: {rupees(summary.refundsApprovedTotal)}
+                  Processed: {rupees(summary.refundsApprovedTotal)}
                 </span>
               </div>
-              <div className="overflow-x-auto">
+              <div className="md:hidden divide-y divide-slate-100">
+                {refunds.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-[#55657a]">
+                    No refunds in selected date range.
+                  </div>
+                ) : (
+                  refunds.map((r: any) => (
+                    <div key={r.id} className="p-4 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <Link
+                          href={`/admin/bookings?focus=${encodeURIComponent(r.bookingId)}`}
+                          className="font-bold text-[#245bcb] hover:underline tabular-nums"
+                        >
+                          {r.bookingId}
+                        </Link>
+                        <span className={`px-2 py-0.5 rounded-md font-semibold ${statusPillClasses(r.status)}`}>
+                          {formatStatusLabel(r.status)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between tabular-nums">
+                        <span className="text-[#55657a]">Req {rupees(r.requestedAmount)}</span>
+                        <span className="font-bold text-emerald-700">Appr {rupees(r.approvedAmount)}</span>
+                      </div>
+                      <div className="text-[#55657a]">{r.reason}</div>
+                    </div>
+                  ))
+                )}
+              </div>
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left text-xs text-[#182638]">
                   <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
                     <tr>
@@ -1708,6 +2175,7 @@ export default function AdminReportsPage() {
                     { id: "FAMILY", label: `Family (${summary.familyBookingsCount || 0})` },
                     { id: "PUBLIC", label: `Public (${summary.publicBookingsCount || 0})` },
                     { id: "PENDING_BALANCE", label: `Pending balances (${pendingBalanceBookingsCount})` },
+                    { id: "NO_SHOW", label: `No-Show (${statusBreakdown.noShow || 0})` },
                     { id: "CANCELLED", label: `Cancelled (${statusBreakdown.cancelled || 0})` },
                   ].map((tab) => (
                     <button
@@ -1734,7 +2202,61 @@ export default function AdminReportsPage() {
                 </div>
               </div>
 
-              <div className="overflow-x-auto">
+              <div className="md:hidden divide-y divide-slate-100">
+                {paginatedBookings.length === 0 ? (
+                  <div className="py-10 text-center text-xs text-[#55657a]">
+                    No bookings match the current filter.
+                  </div>
+                ) : (
+                  paginatedBookings.map((b: any) => (
+                    <div key={b.id} className="p-4 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <Link
+                            href={`/admin/bookings?focus=${encodeURIComponent(b.id)}`}
+                            className="font-bold text-[#245bcb] hover:underline tabular-nums"
+                          >
+                            {b.id}
+                          </Link>
+                          <div className="font-semibold text-[#182638] mt-0.5">
+                            {titleCase(b.customerName)} · {b.guestCount} guests
+                          </div>
+                          <div className="text-[#55657a] tabular-nums flex items-center gap-1.5 flex-wrap mt-0.5">
+                            <MaskedPhone
+                              phone={b.customerPhone}
+                              entityType="BOOKING"
+                              entityId={b.id}
+                            />
+                            {b.customerPlace && (
+                              <span className="px-1.5 py-0.5 rounded bg-sky-50 text-[#245bcb] font-medium">
+                                {titleCase(b.customerPlace)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-md font-semibold shrink-0 ${statusPillClasses(b.status)}`}
+                        >
+                          {formatStatusLabel(b.status)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-[#55657a] tabular-nums">
+                        <span>
+                          {formatDisplayDate(b.bookingDate)} · {formatSlotTime(b.startTime)}
+                        </span>
+                        <span className="font-semibold text-[#182638]">
+                          {rupees(b.totalPaid)} / {rupees(b.totalAmount)}
+                          {b.balanceAmount > 0 && (
+                            <span className="text-amber-700 ml-1.5">(Bal {rupees(b.balanceAmount)})</span>
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left text-xs text-[#182638]">
                   <thead className="bg-[#f7f9fc] border-b border-[#dfe6ed] font-semibold text-[#55657a]">
                     <tr>
@@ -1750,14 +2272,14 @@ export default function AdminReportsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredBookings.length === 0 ? (
+                    {paginatedBookings.length === 0 ? (
                       <tr>
                         <td colSpan={9} className="py-10 text-center text-[#55657a]">
                           No bookings match the current filter.
                         </td>
                       </tr>
                     ) : (
-                      filteredBookings.map((b: any) => (
+                      paginatedBookings.map((b: any) => (
                         <tr key={b.id} className="hover:bg-slate-50/70">
                           <td className="px-4 py-2.5 tabular-nums text-xs font-semibold text-[#245bcb]">
                             <Link
@@ -1849,6 +2371,32 @@ export default function AdminReportsPage() {
                   )}
                 </table>
               </div>
+
+              {totalBookingsPages > 1 && (
+                <div className="px-4 sm:px-5 py-3 border-t border-slate-100 bg-white/45 flex items-center justify-between text-xs text-[#55657a] tabular-nums">
+                  <span>
+                    Page {bookingsPage} of {totalBookingsPages} ({filteredBookings.length} bookings)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={bookingsPage <= 1}
+                      onClick={() => setBookingsPage((p) => Math.max(1, p - 1))}
+                      className="px-3 py-1.5 rounded-lg border border-[#dfe6ed] bg-white font-semibold text-[#182638] disabled:opacity-40"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bookingsPage >= totalBookingsPages}
+                      onClick={() => setBookingsPage((p) => Math.min(totalBookingsPages, p + 1))}
+                      className="px-3 py-1.5 rounded-lg border border-[#dfe6ed] bg-white font-semibold text-[#182638] disabled:opacity-40"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </>

@@ -312,13 +312,9 @@ describe("Step 2 — Operations Automation, Balances, Reports & Modal Guards", (
     const anyUser = await prisma.user.findFirst({ select: { id: true } });
     expect(anyUser?.id).toBeTruthy();
     const settings = await prisma.poolSetting.findUnique({ where: { id: "singleton_settings" } });
-    const pubEnd = settings?.publicEndHour ?? 16;
-    const targetMorningIst = new Date(`${getPoolDate()}T10:00:00+05:30`);
-    if (getPoolHour(new Date()) >= pubEnd) {
-      // Pin time inside public hours cleanly so walk-in cutoff check does not fire during evening runs
-      vi.useFakeTimers();
-      vi.setSystemTime(targetMorningIst);
-    }
+    // Pin to an isolated morning instant in public hours so live today bookings/holds never interfere
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2099-02-01T10:00:00+05:30"));
 
     try {
       vi.spyOn(sessionLib, "getCurrentUser").mockResolvedValue({
